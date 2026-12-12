@@ -318,9 +318,6 @@ func (h *Handler) panelButton(c tele.Context) error {
 			}
 			return h.handleCreatorFeatureInput(c, flow, text)
 		}
-		if handled, err := h.handleCreatorFlowButton(c, text); handled {
-			return err
-		}
 		if flow, ok := h.creatorFlowFor(userID); ok {
 			return h.handleCreatorFlow(c, flow, text)
 		}

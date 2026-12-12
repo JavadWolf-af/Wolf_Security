@@ -357,7 +357,7 @@ func (h *Handler) completeOwnerAction(c tele.Context, flow ownerActionFlow, repo
 			return c.Send("❌ ثبت اخطار ناموفق بود.")
 		}
 		_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "warning", TargetID: target.TelegramID, Username: target.Username, Details: reason})
-		_ = h.bot.Send(&tele.Chat{ID: flow.GroupID}, fmt.Sprintf("⚠️ به %s اخطار داده شد.\n📝 علت: %s\n🔢 تعداد اخطارها: %d", html.EscapeString(memberDisplay(target)), html.EscapeString(reason), count), &tele.SendOptions{ParseMode: tele.ModeHTML})
+		_, _ = h.bot.Send(&tele.Chat{ID: flow.GroupID}, fmt.Sprintf("⚠️ به %s اخطار داده شد.\n📝 علت: %s\n🔢 تعداد اخطارها: %d", html.EscapeString(memberDisplay(target)), html.EscapeString(reason), count), &tele.SendOptions{ParseMode: tele.ModeHTML})
 		return h.finishOwnerAction(c, "✅ اخطار در گروه ثبت شد.")
 	}
 	return c.Send("عملیات ناشناخته است.")

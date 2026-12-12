@@ -489,7 +489,8 @@ func (h *Handler) logGroupAction(ctx context.Context, repo *moderation.Repositor
 }
 
 func (h *Handler) replyGroup(c tele.Context, message string) error {
-	return h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyTo: c.Message(), ParseMode: tele.ModeHTML})
+	_, err := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyTo: c.Message(), ParseMode: tele.ModeHTML})
+	return err
 }
 
 func formatModerationMembers(title string, members []moderation.Member) string {
