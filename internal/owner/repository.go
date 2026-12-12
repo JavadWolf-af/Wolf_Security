@@ -68,6 +68,19 @@ func (r *Repository) FindBotUserByUsername(ctx context.Context, username string)
 	return user, nil
 }
 
+// FindOwnerByUsername resolves a registered group owner by their current or
+// last-known Telegram username. Only registered owners are returned.
+func (r *Repository) FindOwnerByUsername(ctx context.Context, username string) (Owner, error) {
+	username = strings.TrimPrefix(strings.TrimSpace(username), "@")
+	var o Owner
+	err := r.db.QueryRowContext(ctx, ownerSelectWithProfile+` WHERE LOWER(COALESCE(NULLIF(o.username, ''), u.username, ''))=LOWER(?) OR LOWER(u.username)=LOWER(?) ORDER BY o.created_at DESC LIMIT 1`, username, username).
+		Scan(&o.TelegramID, &o.Username, &o.FirstName, &o.LastName, &o.GroupChatID, &o.GroupTitle, &o.Active)
+	if err != nil {
+		return Owner{}, err
+	}
+	return o, nil
+}
+
 func (r *Repository) AddOwner(ctx context.Context, o Owner) error {
 	var count int
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_owners WHERE telegram_id=? OR group_chat_id=?`, o.TelegramID, o.GroupChatID).Scan(&count); err != nil {
@@ -107,6 +120,7 @@ func (r *Repository) SearchOwners(ctx context.Context, query string, limit int) 
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
+	query = strings.TrimPrefix(strings.TrimSpace(query), "@")
 	like := "%" + query + "%"
 	rows, err := r.db.QueryContext(ctx, ownerSelectWithProfile+` WHERE CAST(o.telegram_id AS CHAR) LIKE ? OR CAST(o.group_chat_id AS CHAR) LIKE ? OR COALESCE(NULLIF(o.username, ''), u.username, '') LIKE ? OR COALESCE(NULLIF(o.first_name, ''), u.first_name, '') LIKE ? OR COALESCE(NULLIF(o.last_name, ''), u.last_name, '') LIKE ? OR o.group_title LIKE ? ORDER BY o.created_at DESC LIMIT ?`, like, like, like, like, like, like, limit)
 	if err != nil {

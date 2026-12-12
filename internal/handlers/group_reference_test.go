@@ -71,6 +71,9 @@ func TestFormatOwnersUsesUsernameWhenProfileNameIsMissing(t *testing.T) {
 	if !strings.Contains(formatted, "@group_owner") {
 		t.Fatalf("expected the username to be displayed as the fallback name, got %q", formatted)
 	}
+	if !strings.Contains(formatted, "\u200F<b>👤 نام مالک:") {
+		t.Fatalf("expected owner name line to start with an RTL mark and Persian label, got %q", formatted)
+	}
 	if strings.Contains(formatted, "بدون نام") {
 		t.Fatalf("owner list must not show the old 'بدون نام' placeholder, got %q", formatted)
 	}

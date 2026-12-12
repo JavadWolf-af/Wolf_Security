@@ -178,33 +178,33 @@ func (h *Handler) promptCreatorFlow(c tele.Context, flow creatorFlow) error {
 		prompt = "🔍 شناسه عددی، نام کاربری یا نام گروه را برای جستجو ارسال کنید."
 	case flowOwnerSetActive:
 		if flow.Values["active"] == "true" {
-			prompt = "🆔 شناسه عددی مالک موردنظر برای فعال‌سازی را ارسال کنید."
+			prompt = "🆔 شناسه عددی مالک یا یوزرنیم او (مانند @username) را برای فعال‌سازی ارسال کنید."
 		} else {
-			prompt = "🆔 شناسه عددی مالک موردنظر برای غیرفعال‌سازی را ارسال کنید."
+			prompt = "🆔 شناسه عددی مالک یا یوزرنیم او (مانند @username) را برای غیرفعال‌سازی ارسال کنید."
 		}
 	case flowOwnerDelete:
-		prompt = "🗑 شناسه عددی مالک موردنظر برای حذف را ارسال کنید. حذف فقط دسترسی مالک را پاک می‌کند و دیتابیس گروه را نگه می‌دارد."
+		prompt = "🗑 شناسه عددی یا یوزرنیم مالک (مانند @username) را برای حذف ارسال کنید. حذف فقط دسترسی مالک را پاک می‌کند و دیتابیس گروه را نگه می‌دارد."
 	case flowOwnerDeleteConfirm:
 		prompt = fmt.Sprintf("⚠️ آیا از حذف رکورد مالک <code>%s</code> مطمئن هستید؟\nبرای تأیید فقط کلمه «حذف» را ارسال کنید.", html.EscapeString(flow.Values["telegram_id"]))
 	case flowMandatoryChatID:
 		switch flow.Values["action"] {
 		case "select_old":
-			prompt = "🆔 شناسه عددی مقصد فعلی را ارسال کنید؛ سپس مقصد جدید را معرفی می‌کنید."
+			prompt = "🔎 شناسه عددی، @username یا لینک عمومی/پیام مقصد فعلی را ارسال کنید؛ سپس مقصد جدید را معرفی می‌کنید."
 		case "update":
-			prompt = "🔗 شناسه عددی یا @username مقصد جدید را ارسال کنید."
+			prompt = "🔗 شناسه عددی، @username یا لینک تلگرام مقصد جدید را ارسال کنید. لینک عمومی و لینک پیام خصوصی از نوع t.me/c نیز پشتیبانی می‌شود."
 		case "add":
 			if flow.Values["kind"] == "channel" {
-				prompt = "📣 شناسه عددی یا @username کانال را ارسال کنید.\n\nربات باید در کانال ادمین باشد تا عضویت کاربران را بررسی کند."
+				prompt = "📣 شناسه عددی، @username یا لینک عمومی/پیام خصوصی کانال را ارسال کنید.\n\nربات باید در کانال ادمین باشد تا عضویت کاربران را بررسی کند. لینک دعوت خصوصی به‌تنهایی شناسه کانال را مشخص نمی‌کند."
 			} else {
-				prompt = "👥 شناسه عددی یا @username گروه را ارسال کنید.\n\nربات باید در گروه ادمین باشد تا عضویت کاربران را بررسی کند."
+				prompt = "👥 شناسه عددی، @username یا لینک عمومی/پیام خصوصی گروه را ارسال کنید.\n\nربات باید در گروه ادمین باشد تا عضویت کاربران را بررسی کند. لینک دعوت خصوصی به‌تنهایی شناسه گروه را مشخص نمی‌کند."
 			}
 		}
 	case flowMandatoryInvite:
 		prompt = "🔗 لینک دعوت معتبر این مقصد را با قالب https://t.me/ ارسال کنید."
 	case flowMandatoryDelete:
-		prompt = "🗑 شناسه عددی کانال یا گروهی را که باید از جوین اجباری حذف شود ارسال کنید."
+		prompt = "🗑 شناسه عددی، @username یا لینک کانال/گروهی را که باید از جوین اجباری حذف شود ارسال کنید."
 	case flowMandatoryCheck:
-		prompt = "🆔 شناسه عددی کاربری را که می‌خواهید عضویتش بررسی شود ارسال کنید."
+		prompt = "🆔 شناسه عددی یا یوزرنیم کاربری (مانند @username) را که می‌خواهید عضویتش بررسی شود ارسال کنید. کاربر باید قبلاً ربات را /start کرده باشد تا از روی یوزرنیم قابل شناسایی باشد."
 	case flowMandatoryToggle:
 		prompt = "برای فعال‌کردن جوین اجباری «فعال» و برای غیرفعال‌کردن آن «غیرفعال» را ارسال کنید."
 	default:
@@ -312,7 +312,7 @@ func formatOwners(owners []owner.Owner, title string) string {
 		if item.Username != "" {
 			username = "@" + item.Username
 		}
-		fmt.Fprintf(&b, "\n\n<b>%d. %s</b> — %s\n🆔 مالک: <code>%d</code>\n🔗 کاربری: <code>%s</code>\n🏷 گروه: <b>%s</b>\n🆔 گروه: <code>%d</code>", i+1, html.EscapeString(name), state, item.TelegramID, html.EscapeString(shortenText(username, 40)), html.EscapeString(shortenText(item.GroupTitle, 56)), item.GroupChatID)
+		fmt.Fprintf(&b, "\n\n\u200F<b>👤 نام مالک: %s</b> — %s\n\u200F🔢 ردیف: <code>%d</code>\n\u200F🆔 شناسه مالک: <code>%d</code>\n\u200F🔗 نام کاربری: <code>%s</code>\n\u200F🏷 نام گروه: <b>%s</b>\n\u200F🆔 شناسه گروه: <code>%d</code>", html.EscapeString(name), state, i+1, item.TelegramID, html.EscapeString(shortenText(username, 40)), html.EscapeString(shortenText(item.GroupTitle, 56)), item.GroupChatID)
 	}
 	if len(owners) == 10 {
 		b.WriteString("\n\n<i>حداکثر ۱۰ مورد اخیر نمایش داده شده است.</i>")
@@ -491,10 +491,11 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		return c.Send(formatOwners(owners, "🔍 <b>نتیجه جستجوی مالکان</b>"), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
 
 	case flowOwnerSetActive:
-		id, err := strconv.ParseInt(input, 10, 64)
-		if err != nil || id <= 0 {
-			return c.Send("❌ شناسه مالک باید عددی و مثبت باشد. دوباره ارسال کنید.")
+		registeredOwner, err := h.resolveOwnerIdentifier(ctx, input)
+		if err != nil {
+			return c.Send("❌ مالک با این شناسه یا یوزرنیم پیدا نشد. شناسه عددی یا @username ثبت‌شده را ارسال کنید.")
 		}
+		id := registeredOwner.TelegramID
 		active := flow.Values["active"] == "true"
 		if err := h.owners.SetOwnerActive(ctx, id, active); err != nil {
 			return c.Send("❌ مالک پیدا نشد یا تغییر وضعیت انجام نشد.")
@@ -507,10 +508,11 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		return c.Send(fmt.Sprintf("✅ دسترسی مالک با شناسه <code>%d</code> %s.", id, state), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
 
 	case flowOwnerDelete:
-		id, err := strconv.ParseInt(input, 10, 64)
-		if err != nil || id <= 0 {
-			return c.Send("❌ شناسه مالک باید عددی و مثبت باشد. دوباره ارسال کنید.")
+		registeredOwner, err := h.resolveOwnerIdentifier(ctx, input)
+		if err != nil {
+			return c.Send("❌ مالک با این شناسه یا یوزرنیم پیدا نشد. شناسه عددی یا @username ثبت‌شده را ارسال کنید.")
 		}
+		id := registeredOwner.TelegramID
 		h.setCreatorFlow(c.Sender().ID, flowOwnerDeleteConfirm, map[string]string{"telegram_id": strconv.FormatInt(id, 10)})
 		next, _ := h.creatorFlowFor(c.Sender().ID)
 		return h.promptCreatorFlow(c, next)
@@ -529,33 +531,34 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 
 	case flowMandatoryChatID:
 		if flow.Values["action"] == "select_old" {
-			oldID, err := strconv.ParseInt(input, 10, 64)
-			if err != nil {
-				return c.Send("❌ شناسه مقصد باید عددی باشد. دوباره ارسال کنید.")
+			oldChatFromTelegram, resolveErr := h.resolveChatInput(input)
+			if resolveErr != nil {
+				return c.Send(chatInputErrorMessage(resolveErr))
 			}
-			oldChat, err := h.owners.FindMandatoryChat(ctx, oldID)
+			oldChat, err := h.owners.FindMandatoryChat(ctx, oldChatFromTelegram.ID)
 			if err != nil {
-				return c.Send("❌ مقصد فعلی در فهرست جوین اجباری پیدا نشد.")
+				return c.Send("❌ این کانال یا گروه در فهرست جوین اجباری پیدا نشد. شناسه، یوزرنیم یا لینک مقصد ثبت‌شده را بررسی کنید.")
 			}
-			h.setCreatorFlow(c.Sender().ID, flowMandatoryChatID, map[string]string{"action": "update", "old_id": strconv.FormatInt(oldID, 10), "old_type": oldChat.Type})
+			h.setCreatorFlow(c.Sender().ID, flowMandatoryChatID, map[string]string{"action": "update", "old_id": strconv.FormatInt(oldChatFromTelegram.ID, 10), "old_type": oldChat.Type})
 			next, _ := h.creatorFlowFor(c.Sender().ID)
 			return h.promptCreatorFlow(c, next)
 		}
 		return h.resolveAndSaveMandatoryChat(c, flow, input)
 
 	case flowMandatoryInvite:
-		invite := input
-		if !strings.HasPrefix(invite, "https://t.me/") {
-			return c.Send("❌ لینک دعوت معتبر با قالب https://t.me/ ارسال کنید.")
+		inviteRef, inviteErr := parseGroupReference(input)
+		if inviteErr != nil || !inviteRef.PrivateInvite {
+			return c.Send("❌ لینک دعوت خصوصی معتبر مانند https://t.me/+... یا https://t.me/joinchat/... ارسال کنید.")
 		}
-		flow.Values["invite_url"] = invite
+		flow.Values["invite_url"] = inviteRef.InviteURL
 		return h.persistMandatoryChat(c, flow)
 
 	case flowMandatoryDelete:
-		id, err := strconv.ParseInt(input, 10, 64)
-		if err != nil {
-			return c.Send("❌ شناسه مقصد باید عددی باشد.")
+		chat, resolveErr := h.resolveChatInput(input)
+		if resolveErr != nil {
+			return c.Send(chatInputErrorMessage(resolveErr))
 		}
+		id := chat.ID
 		if err := h.owners.DeleteMandatoryChat(ctx, id); err != nil {
 			return c.Send("❌ مقصد پیدا نشد یا حذف آن ناموفق بود.")
 		}
@@ -563,9 +566,9 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		return c.Send("✅ مقصد از فهرست جوین اجباری حذف شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorMandatoryMenu()})
 
 	case flowMandatoryCheck:
-		userID, err := strconv.ParseInt(input, 10, 64)
-		if err != nil || userID <= 0 {
-			return c.Send("❌ شناسه کاربر باید عددی و مثبت باشد.")
+		userID, err := h.resolveUserIdentifier(ctx, input)
+		if err != nil {
+			return c.Send("❌ کاربر پیدا نشد. شناسه عددی یا @username کاربری را بفرستید که قبلاً ربات را /start کرده باشد.")
 		}
 		chats, err := h.owners.MandatoryChats(ctx)
 		if err != nil {
@@ -615,30 +618,95 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 	return nil
 }
 
-func (h *Handler) resolveAndSaveMandatoryChat(c tele.Context, flow creatorFlow, input string) error {
-	var chat *tele.Chat
-	var err error
-	if strings.HasPrefix(input, "@") {
-		chat, err = h.bot.ChatByUsername(input)
-	} else {
-		id, parseErr := strconv.ParseInt(input, 10, 64)
-		if parseErr != nil {
-			return c.Send("❌ شناسه عددی یا @username معتبر ارسال کنید.")
+// resolveOwnerIdentifier accepts either a numeric Telegram ID or a registered owner's username.
+func (h *Handler) resolveOwnerIdentifier(ctx context.Context, input string) (owner.Owner, error) {
+	input = strings.TrimSpace(input)
+	if id, err := strconv.ParseInt(input, 10, 64); err == nil {
+		if id <= 0 {
+			return owner.Owner{}, fmt.Errorf("owner Telegram ID must be positive")
 		}
-		chat, err = h.bot.ChatByID(id)
+		return h.owners.FindByTelegramID(ctx, id)
 	}
-	if err != nil || chat == nil {
-		return c.Send("❌ کانال یا گروه از تلگرام دریافت نشد. شناسه یا نام کاربری را بررسی کنید و مطمئن شوید ربات به آن دسترسی دارد.")
+	username := strings.TrimPrefix(input, "@")
+	if !validGroupUsername(username) {
+		return owner.Owner{}, fmt.Errorf("invalid owner username")
+	}
+	return h.owners.FindOwnerByUsername(ctx, username)
+}
+
+// resolveUserIdentifier accepts a numeric ID or a username already known to this bot.
+func (h *Handler) resolveUserIdentifier(ctx context.Context, input string) (int64, error) {
+	input = strings.TrimSpace(input)
+	if id, err := strconv.ParseInt(input, 10, 64); err == nil {
+		if id <= 0 {
+			return 0, fmt.Errorf("user ID must be positive")
+		}
+		return id, nil
+	}
+	username := strings.TrimPrefix(input, "@")
+	if !validGroupUsername(username) {
+		return 0, fmt.Errorf("invalid Telegram username")
+	}
+	known, err := h.owners.FindBotUserByUsername(ctx, username)
+	if err != nil {
+		return 0, err
+	}
+	return known.TelegramID, nil
+}
+
+// resolveChatInput converts a numeric chat ID, public username, public URL,
+// or t.me/c private message URL into a Telegram Chat using the Bot API.
+func (h *Handler) resolveChatInput(input string) (*tele.Chat, error) {
+	ref, err := parseGroupReference(input)
+	if err != nil {
+		return nil, err
+	}
+	if ref.PrivateInvite {
+		return nil, errPrivateInviteNeedsChatID
+	}
+	var chat *tele.Chat
+	if ref.Username != "" {
+		chat, err = h.bot.ChatByUsername(ref.Username)
+	} else {
+		chat, err = h.bot.ChatByID(ref.ChatID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if chat == nil {
+		return nil, fmt.Errorf("Telegram returned an empty chat")
+	}
+	return chat, nil
+}
+
+func chatInputErrorMessage(err error) string {
+	if errors.Is(err, errPrivateInviteNeedsChatID) {
+		return "🔒 لینک دعوت خصوصی به‌تنهایی شناسه مقصد را در اختیار Bot API قرار نمی‌دهد. برای مقصد خصوصی، ربات را ادمین کنید و شناسه عددی یا لینک پیام خصوصی آن به‌شکل https://t.me/c/... را بفرستید."
+	}
+	return "❌ مقصد از تلگرام شناسایی نشد. شناسه عددی، @username، لینک عمومی یا لینک پیام خصوصی https://t.me/c/... را بررسی کنید و مطمئن شوید ربات به مقصد دسترسی دارد."
+}
+
+func (h *Handler) resolveAndSaveMandatoryChat(c tele.Context, flow creatorFlow, input string) error {
+	chat, err := h.resolveChatInput(input)
+	if err != nil {
+		return c.Send(chatInputErrorMessage(err))
 	}
 	if chat.Type != tele.ChatChannel && chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
 		return c.Send("❌ مقصد باید کانال، گروه یا سوپرگروه باشد.")
 	}
 	kind := flow.Values["kind"]
-	if kind == "channel" && chat.Type != tele.ChatChannel {
-		return c.Send("❌ این شناسه متعلق به کانال نیست. یک کانال وارد کنید.")
+	if kind == "" {
+		kind = flow.Values["old_type"]
 	}
-	if kind == "group" && chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
-		return c.Send("❌ این شناسه متعلق به گروه یا سوپرگروه نیست. یک گروه وارد کنید.")
+	if kind == "channel" || kind == string(tele.ChatChannel) {
+		if chat.Type != tele.ChatChannel {
+			return c.Send("❌ این مقصد کانال نیست. یک کانال وارد کنید.")
+		}
+	}
+	if kind == "group" || kind == string(tele.ChatGroup) || kind == string(tele.ChatSuperGroup) {
+		if chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
+			return c.Send("❌ این مقصد گروه یا سوپرگروه نیست. یک گروه وارد کنید.")
+		}
 	}
 	member, memberErr := h.bot.ChatMemberOf(chat, h.bot.Me)
 	if memberErr != nil || member == nil || (member.Role != tele.Administrator && member.Role != tele.Creator) {
