@@ -39,6 +39,7 @@ type Handler struct {
 func Register(b *tele.Bot, cfg config.Config, owners *owner.Repository, groups *groupstore.Store, logger *slog.Logger) {
 	h := &Handler{cfg: cfg, bot: b, owners: owners, groups: groups, log: logger, flows: make(map[int64]creatorFlow)}
 	b.Handle("/start", h.start)
+	b.Handle("/wolf_register", h.registerPrivateGroupFromGroup)
 	b.Handle(tele.OnText, h.panelButton)
 }
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 var ErrOwnerAlreadyExists = errors.New("owner or group is already registered")
@@ -24,14 +25,47 @@ type Repository struct{ db *sql.DB }
 
 func NewRepository(db *sql.DB) *Repository { return &Repository{db: db} }
 
+const ownerSelectWithProfile = `
+SELECT o.telegram_id,
+       COALESCE(NULLIF(o.username, ''), u.username, ''),
+       COALESCE(NULLIF(o.first_name, ''), u.first_name, ''),
+       COALESCE(NULLIF(o.last_name, ''), u.last_name, ''),
+       o.group_chat_id, o.group_title, o.active
+FROM group_owners AS o
+LEFT JOIN bot_users AS u ON u.telegram_id = o.telegram_id`
+
 func (r *Repository) FindByTelegramID(ctx context.Context, id int64) (Owner, error) {
 	var o Owner
-	err := r.db.QueryRowContext(ctx, `SELECT telegram_id, username, first_name, last_name, group_chat_id, group_title, active FROM group_owners WHERE telegram_id=?`, id).
+	err := r.db.QueryRowContext(ctx, ownerSelectWithProfile+` WHERE o.telegram_id=?`, id).
 		Scan(&o.TelegramID, &o.Username, &o.FirstName, &o.LastName, &o.GroupChatID, &o.GroupTitle, &o.Active)
 	if err != nil {
 		return Owner{}, err
 	}
 	return o, nil
+}
+
+// FindBotUserByTelegramID returns the public profile captured when a user starts the bot.
+func (r *Repository) FindBotUserByTelegramID(ctx context.Context, id int64) (Owner, error) {
+	var user Owner
+	err := r.db.QueryRowContext(ctx, `SELECT telegram_id, username, first_name, last_name FROM bot_users WHERE telegram_id=?`, id).
+		Scan(&user.TelegramID, &user.Username, &user.FirstName, &user.LastName)
+	if err != nil {
+		return Owner{}, err
+	}
+	return user, nil
+}
+
+// FindBotUserByUsername only finds users who have already interacted with this bot.
+// Telegram's Bot API does not provide a global user search by username.
+func (r *Repository) FindBotUserByUsername(ctx context.Context, username string) (Owner, error) {
+	username = strings.TrimPrefix(strings.TrimSpace(username), "@")
+	var user Owner
+	err := r.db.QueryRowContext(ctx, `SELECT telegram_id, username, first_name, last_name FROM bot_users WHERE LOWER(username)=LOWER(?) ORDER BY last_seen_at DESC LIMIT 1`, username).
+		Scan(&user.TelegramID, &user.Username, &user.FirstName, &user.LastName)
+	if err != nil {
+		return Owner{}, err
+	}
+	return user, nil
 }
 
 func (r *Repository) AddOwner(ctx context.Context, o Owner) error {
@@ -53,7 +87,7 @@ func (r *Repository) ListOwners(ctx context.Context, limit int) ([]Owner, error)
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT telegram_id, username, first_name, last_name, group_chat_id, group_title, active FROM group_owners ORDER BY created_at DESC LIMIT ?`, limit)
+	rows, err := r.db.QueryContext(ctx, ownerSelectWithProfile+` ORDER BY o.created_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +108,7 @@ func (r *Repository) SearchOwners(ctx context.Context, query string, limit int) 
 		limit = 20
 	}
 	like := "%" + query + "%"
-	rows, err := r.db.QueryContext(ctx, `SELECT telegram_id, username, first_name, last_name, group_chat_id, group_title, active FROM group_owners WHERE CAST(telegram_id AS CHAR) LIKE ? OR CAST(group_chat_id AS CHAR) LIKE ? OR username LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR group_title LIKE ? ORDER BY created_at DESC LIMIT ?`, like, like, like, like, like, like, limit)
+	rows, err := r.db.QueryContext(ctx, ownerSelectWithProfile+` WHERE CAST(o.telegram_id AS CHAR) LIKE ? OR CAST(o.group_chat_id AS CHAR) LIKE ? OR COALESCE(NULLIF(o.username, ''), u.username, '') LIKE ? OR COALESCE(NULLIF(o.first_name, ''), u.first_name, '') LIKE ? OR COALESCE(NULLIF(o.last_name, ''), u.last_name, '') LIKE ? OR o.group_title LIKE ? ORDER BY o.created_at DESC LIMIT ?`, like, like, like, like, like, like, limit)
 	if err != nil {
 		return nil, err
 	}

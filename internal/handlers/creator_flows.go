@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"html"
 	"strconv"
@@ -23,12 +25,13 @@ const (
 )
 
 const (
-	flowOwnerAddTelegramID creatorFlowStep = "owner_add_telegram_id"
-	flowOwnerAddGroupID    creatorFlowStep = "owner_add_group_id"
-	flowOwnerSearch        creatorFlowStep = "owner_search"
-	flowOwnerSetActive     creatorFlowStep = "owner_set_active"
-	flowOwnerDelete        creatorFlowStep = "owner_delete"
-	flowOwnerDeleteConfirm creatorFlowStep = "owner_delete_confirm"
+	flowOwnerAddTelegramID     creatorFlowStep = "owner_add_telegram_id"
+	flowOwnerAddGroupID        creatorFlowStep = "owner_add_group_id"
+	flowOwnerAwaitPrivateGroup creatorFlowStep = "owner_await_private_group"
+	flowOwnerSearch            creatorFlowStep = "owner_search"
+	flowOwnerSetActive         creatorFlowStep = "owner_set_active"
+	flowOwnerDelete            creatorFlowStep = "owner_delete"
+	flowOwnerDeleteConfirm     creatorFlowStep = "owner_delete_confirm"
 
 	flowMandatoryChatID creatorFlowStep = "mandatory_chat_id"
 	flowMandatoryInvite creatorFlowStep = "mandatory_invite"
@@ -162,9 +165,15 @@ func (h *Handler) promptCreatorFlow(c tele.Context, flow creatorFlow) error {
 	var prompt string
 	switch flow.Step {
 	case flowOwnerAddTelegramID:
-		prompt = "🆔 شناسه عددی تلگرام مالک جدید را ارسال کنید."
+		prompt = "🆔 شناسه عددی مالک جدید یا یوزرنیم او (مانند @username) را ارسال کنید.\n\nبرای ثبت با یوزرنیم، مالک باید قبلاً حداقل یک‌بار ربات را /start کرده باشد تا ربات بتواند شناسه عددی او را از اطلاعات شناخته‌شده بازیابی کند."
 	case flowOwnerAddGroupID:
-		prompt = fmt.Sprintf("🆔 شناسه عددی گروه یا سوپرگروه مربوط به مالک <code>%s</code> را ارسال کنید.\n\nربات باید از قبل در گروه ادمین و دارای مجوز حذف پیام و مسدودسازی اعضا باشد.", html.EscapeString(flow.Values["telegram_id"]))
+		ownerLabel := flow.Values["telegram_id"]
+		if flow.Values["username"] != "" {
+			ownerLabel += " (@" + flow.Values["username"] + ")"
+		}
+		prompt = fmt.Sprintf("🏷 گروه مربوط به مالک <code>%s</code> را معرفی کنید.\n\nمی‌توانید یکی از این موارد را بفرستید:\n• شناسه عددی گروه\n• @username عمومی\n• لینک عمومی مثل https://t.me/groupname\n• لینک پیام خصوصی مثل https://t.me/c/...\n• لینک دعوت خصوصی مثل https://t.me/+...\n\nربات باید در گروه ادمین و دارای مجوز حذف پیام و مسدودسازی اعضا باشد.", html.EscapeString(ownerLabel))
+	case flowOwnerAwaitPrivateGroup:
+		prompt = "🔒 لینک دعوت خصوصی دریافت شد. تلگرام از طریق Bot API شناسه گروه را مستقیماً از لینک دعوت برنمی‌گرداند.\n\nحالا مالک موردنظر باید ربات را به همان گروه اضافه کند، آن را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند و سپس دستور /wolf_register را داخل همان گروه ارسال کند.\n\nپس از دریافت دستور از مالک ثبت‌شونده، شناسه گروه شناسایی و ثبت می‌شود."
 	case flowOwnerSearch:
 		prompt = "🔍 شناسه عددی، نام کاربری یا نام گروه را برای جستجو ارسال کنید."
 	case flowOwnerSetActive:
@@ -288,8 +297,11 @@ func formatOwners(owners []owner.Owner, title string) string {
 	}
 	for i, item := range owners {
 		name := strings.TrimSpace(item.FirstName + " " + item.LastName)
+		if name == "" && item.Username != "" {
+			name = "@" + item.Username
+		}
 		if name == "" {
-			name = "بدون نام"
+			name = "نام پس از اولین /start ثبت می‌شود"
 		}
 		name = shortenText(name, 48)
 		state := "⛔ غیرفعال"
@@ -314,6 +326,41 @@ func shortenText(value string, maxRunes int) string {
 		return value
 	}
 	return string(runes[:maxRunes-1]) + "…"
+}
+
+func (h *Handler) saveOwnerForChat(ctx context.Context, values map[string]string, chat *tele.Chat) error {
+	if chat == nil || (chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup) {
+		return fmt.Errorf("target is not a group or supergroup")
+	}
+	if err := h.verifyGroupBotRights(chat.ID); err != nil {
+		return fmt.Errorf("bot must be an administrator with delete-message and restrict-member rights: %w", err)
+	}
+	if err := h.groups.Provision(ctx, chat.ID); err != nil {
+		return fmt.Errorf("provision group database and storage: %w", err)
+	}
+	telegramID, err := strconv.ParseInt(values["telegram_id"], 10, 64)
+	if err != nil || telegramID <= 0 {
+		return fmt.Errorf("invalid pending owner Telegram ID")
+	}
+	return h.owners.AddOwner(ctx, owner.Owner{
+		TelegramID:  telegramID,
+		Username:    values["username"],
+		FirstName:   values["first_name"],
+		LastName:    values["last_name"],
+		GroupChatID: chat.ID,
+		GroupTitle:  chat.Title,
+	})
+}
+
+func (h *Handler) ownerRegistrationError(c tele.Context, groupID int64, err error) error {
+	if errors.Is(err, owner.ErrOwnerAlreadyExists) {
+		return c.Send("⚠️ این مالک یا گروه قبلاً ثبت شده است. فهرست مالکان را بررسی کنید.")
+	}
+	if strings.Contains(err.Error(), "administrator") || strings.Contains(err.Error(), "rights") {
+		return c.Send("⛔ ثبت گروه انجام نشد. ابتدا ربات را در گروه ادمین کنید و مجوز حذف پیام و مسدودسازی اعضا را بدهید.")
+	}
+	h.log.Error("register group owner", "group_id", groupID, "error", err)
+	return c.Send("❌ ثبت مالک یا ایجاد دیتابیس اختصاصی گروه ناموفق بود. گزارش سرور را بررسی کنید.")
 }
 
 func (h *Handler) showMandatoryStatus(c tele.Context) error {
@@ -355,46 +402,84 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 
 	switch flow.Step {
 	case flowOwnerAddTelegramID:
-		id, err := strconv.ParseInt(input, 10, 64)
-		if err != nil || id <= 0 {
-			return c.Send("❌ شناسه باید یک عدد صحیح و مثبت باشد. دوباره ارسال کنید.")
+		var profile owner.Owner
+		var telegramID int64
+		if id, parseErr := strconv.ParseInt(input, 10, 64); parseErr == nil {
+			if id <= 0 {
+				return c.Send("❌ شناسه عددی مالک باید مثبت باشد.")
+			}
+			telegramID = id
+			known, lookupErr := h.owners.FindBotUserByTelegramID(ctx, id)
+			if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+				h.log.Error("lookup owner Telegram profile", "telegram_id", id, "error", lookupErr)
+				return c.Send("❌ دریافت اطلاعات مالک از دیتابیس ناموفق بود.")
+			}
+			if lookupErr == nil {
+				profile = known
+			}
+		} else {
+			username := strings.TrimPrefix(strings.TrimSpace(input), "@")
+			if !validGroupUsername(username) {
+				return c.Send("❌ شناسه عددی یا یوزرنیم معتبر مانند @username ارسال کنید.")
+			}
+			known, lookupErr := h.owners.FindBotUserByUsername(ctx, username)
+			if errors.Is(lookupErr, sql.ErrNoRows) {
+				return c.Send("❌ این یوزرنیم در کاربران شناخته‌شده ربات پیدا نشد. مالک باید ابتدا ربات را /start کند؛ سپس دوباره یوزرنیم را ارسال کنید. تلگرام اجازه جستجوی عمومی شناسه کاربران فقط با یوزرنیم را به ربات نمی‌دهد.")
+			}
+			if lookupErr != nil {
+				h.log.Error("lookup owner by username", "username", username, "error", lookupErr)
+				return c.Send("❌ جستجوی مالک در دیتابیس ناموفق بود.")
+			}
+			profile = known
+			telegramID = known.TelegramID
 		}
-		if id == h.cfg.SuperOwnerID {
+		if telegramID == h.cfg.SuperOwnerID {
 			return c.Send("این شناسه متعلق به مالک سازنده است و نمی‌تواند به‌عنوان مالک گروه ثبت شود.")
 		}
-		h.setCreatorFlow(c.Sender().ID, flowOwnerAddGroupID, map[string]string{"telegram_id": strconv.FormatInt(id, 10)})
+		values := map[string]string{
+			"telegram_id": strconv.FormatInt(telegramID, 10),
+			"username":    profile.Username,
+			"first_name":  profile.FirstName,
+			"last_name":   profile.LastName,
+		}
+		h.setCreatorFlow(c.Sender().ID, flowOwnerAddGroupID, values)
 		next, _ := h.creatorFlowFor(c.Sender().ID)
 		return h.promptCreatorFlow(c, next)
 
 	case flowOwnerAddGroupID:
-		groupID, err := strconv.ParseInt(input, 10, 64)
-		if err != nil || groupID >= 0 {
-			return c.Send("❌ شناسه گروه باید عددی و معمولاً با ‎-100‎ شروع شود. دوباره ارسال کنید.")
+		ref, parseErr := parseGroupReference(input)
+		if parseErr != nil {
+			return c.Send("❌ ورودی گروه معتبر نیست. شناسه عددی، @username یا لینک معتبر تلگرام ارسال کنید.")
 		}
-		chat, err := h.bot.ChatByID(groupID)
-		if err != nil || chat == nil {
-			return c.Send("❌ گروه از تلگرام دریافت نشد. شناسه را بررسی کنید و مطمئن شوید ربات به گروه دسترسی دارد.")
+		if ref.PrivateInvite {
+			values := cloneFlowValues(flow.Values)
+			values["invite_url"] = ref.InviteURL
+			h.setCreatorFlow(c.Sender().ID, flowOwnerAwaitPrivateGroup, values)
+			next, _ := h.creatorFlowFor(c.Sender().ID)
+			return h.promptCreatorFlow(c, next)
+		}
+		var chat *tele.Chat
+		var lookupErr error
+		if ref.Username != "" {
+			chat, lookupErr = h.bot.ChatByUsername(ref.Username)
+		} else {
+			chat, lookupErr = h.bot.ChatByID(ref.ChatID)
+		}
+		if lookupErr != nil || chat == nil {
+			return c.Send("❌ گروه از تلگرام دریافت نشد. شناسه یا لینک را بررسی کنید و مطمئن شوید ربات به گروه دسترسی دارد و از قبل به آن اضافه شده است.")
 		}
 		if chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
-			return c.Send("❌ شناسه واردشده متعلق به گروه یا سوپرگروه نیست.")
+			return c.Send("❌ لینک یا شناسه واردشده متعلق به گروه یا سوپرگروه نیست.")
 		}
-		if err := h.verifyGroupBotRights(groupID); err != nil {
-			return c.Send("⛔ ثبت گروه انجام نشد. ابتدا ربات را با مجوز حذف پیام و مسدودسازی اعضا ادمین کنید و دوباره تلاش کنید.")
-		}
-		if err := h.groups.Provision(ctx, groupID); err != nil {
-			h.log.Error("provision group while registering owner", "group_id", groupID, "error", err)
-			return c.Send("❌ ایجاد دیتابیس اختصاصی گروه ناموفق بود. اتصال و مجوزهای MySQL را بررسی کنید.")
-		}
-		telegramID, _ := strconv.ParseInt(flow.Values["telegram_id"], 10, 64)
-		if err := h.owners.AddOwner(ctx, owner.Owner{TelegramID: telegramID, GroupChatID: groupID, GroupTitle: chat.Title}); err != nil {
-			if err == owner.ErrOwnerAlreadyExists {
-				return c.Send("⚠️ این مالک یا گروه قبلاً ثبت شده است. شناسه دیگری وارد کنید یا ابتدا رکورد قبلی را بررسی کنید.")
-			}
-			h.log.Error("register group owner", "telegram_id", telegramID, "group_id", groupID, "error", err)
-			return c.Send("❌ ثبت مالک در دیتابیس ناموفق بود.")
+		if err := h.saveOwnerForChat(ctx, flow.Values, chat); err != nil {
+			return h.ownerRegistrationError(c, chat.ID, err)
 		}
 		h.clearCreatorFlow(c.Sender().ID)
-		return c.Send(fmt.Sprintf("✅ مالک گروه با موفقیت ثبت شد.\n\n👤 شناسه مالک: <code>%d</code>\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n\nدیتابیس و پوشه اختصاصی گروه ساخته شد.", telegramID, html.EscapeString(chat.Title), groupID), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
+		telegramID, _ := strconv.ParseInt(flow.Values["telegram_id"], 10, 64)
+		return c.Send(fmt.Sprintf("✅ مالک گروه با موفقیت ثبت شد.\n\n👤 شناسه مالک: <code>%d</code>\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n\nدیتابیس و پوشه اختصاصی گروه ساخته شد.", telegramID, html.EscapeString(chat.Title), chat.ID), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
+
+	case flowOwnerAwaitPrivateGroup:
+		return c.Send("⏳ منتظر هستیم مالک ثبت‌شونده دستور /wolf_register را داخل همان گروه ارسال کند. ابتدا ربات باید در آن گروه ادمین شده باشد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorFlowKeyboard()})
 
 	case flowOwnerSearch:
 		owners, err := h.owners.SearchOwners(ctx, input, 10)
@@ -611,4 +696,30 @@ func (h *Handler) persistMandatoryChat(c tele.Context, flow creatorFlow) error {
 		actionText = "با مقصد جدید جایگزین شد"
 	}
 	return c.Send(fmt.Sprintf("✅ مقصد %s.\n\n🏷 عنوان: <b>%s</b>\n🆔 شناسه: <code>%d</code>\nنوع: %s", actionText, html.EscapeString(chat.Title), chatID, html.EscapeString(chat.Type)), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorMandatoryMenu()})
+}
+
+// registerPrivateGroupFromGroup completes owner registration for private groups.
+// The intended owner must send this command from the target group after adding the bot as admin.
+func (h *Handler) registerPrivateGroupFromGroup(c tele.Context) error {
+	if c.Chat() == nil || (c.Chat().Type != tele.ChatGroup && c.Chat().Type != tele.ChatSuperGroup) || c.Sender() == nil {
+		return c.Send("این دستور باید داخل گروه خصوصی موردنظر ارسال شود.")
+	}
+	flow, ok := h.creatorFlowFor(h.cfg.SuperOwnerID)
+	if !ok || flow.Step != flowOwnerAwaitPrivateGroup {
+		return c.Send("در حال حاضر ثبت گروه خصوصی در انتظار تکمیل نیست.")
+	}
+	ownerID, err := strconv.ParseInt(flow.Values["telegram_id"], 10, 64)
+	if err != nil || ownerID <= 0 {
+		return c.Send("❌ اطلاعات مالک در فرایند ثبت معتبر نیست. سازنده باید عملیات ثبت را دوباره آغاز کند.")
+	}
+	if c.Sender().ID != ownerID {
+		return c.Send("⛔ فقط همان مالک گروهی که برای ثبت انتخاب شده است می‌تواند این دستور را اجرا کند.")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := h.saveOwnerForChat(ctx, flow.Values, c.Chat()); err != nil {
+		return h.ownerRegistrationError(c, c.Chat().ID, err)
+	}
+	h.clearCreatorFlow(h.cfg.SuperOwnerID)
+	return c.Send(fmt.Sprintf("✅ این گروه با موفقیت برای شما در Wolf Security ثبت شد.\n\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n👤 شناسه مالک: <code>%d</code>", html.EscapeString(c.Chat().Title), c.Chat().ID, ownerID), &tele.SendOptions{ParseMode: tele.ModeHTML})
 }
