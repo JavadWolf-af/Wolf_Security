@@ -15,8 +15,8 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    name: Test and compile
+  build-and-release:
+    name: Test, Build and Release
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -26,7 +26,9 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          # go mod tidy creates go.sum when it is missing.
+          # Disable caching here so a missing go.sum cannot break cache setup.
+          cache: false
 
       - name: Resolve dependencies and generate go.sum
         run: go mod tidy
@@ -39,31 +41,6 @@ jobs:
 
       - name: Run tests
         run: go test ./...
-
-      - name: Build application
-        run: go build -trimpath -ldflags='-s -w' -o /tmp/wolf_security ./cmd/wolf-security
-
-  release:
-    name: Publish Linux AMD64 release
-    # Publish a release automatically only after a successful push to the default development branch.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Resolve dependencies
-        run: go mod tidy
-
-      - name: Verify downloaded modules
-        run: go mod verify
 
       - name: Build Linux AMD64 binary and package
         env:
@@ -81,10 +58,10 @@ jobs:
           test -s wolf_security_linux_amd64.tar.gz
           test -s checksums.txt
 
-      - name: Create GitHub Release
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         uses: softprops/action-gh-release@v3
         with:
-          # Generate a unique release tag for every successful push run.
           tag_name: v1.0.${{ github.run_number }}
           name: Wolf Security v1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
