@@ -1,11 +1,14 @@
-name: Build and Release
+name: Wolf Security Build and Release
 
 on:
   push:
-    branches: [main, master]
-    tags: ['v*']
+    branches:
+      - main
+      - master
   pull_request:
-    branches: [main, master]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -16,57 +19,78 @@ jobs:
     name: Test and compile
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
+
       - name: Resolve dependencies and generate go.sum
         run: go mod tidy
+
       - name: Verify downloaded modules
         run: go mod verify
-      - name: Vet
+
+      - name: Run go vet
         run: go vet ./...
-      - name: Test
+
+      - name: Run tests
         run: go test ./...
-      - name: Build
+
+      - name: Build application
         run: go build -trimpath -ldflags='-s -w' -o /tmp/wolf_security ./cmd/wolf-security
 
   release:
-    name: Publish Linux release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test]
+    name: Publish Linux AMD64 release
+    # Publish a release automatically only after a successful push to the default development branch.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: test
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
-      - name: Resolve dependencies and generate go.sum
+
+      - name: Resolve dependencies
         run: go mod tidy
+
       - name: Verify downloaded modules
         run: go mod verify
-      - name: Build Linux AMD64
+
+      - name: Build Linux AMD64 binary and package
         env:
           CGO_ENABLED: '0'
           GOOS: linux
           GOARCH: amd64
         run: |
+          set -euo pipefail
           mkdir -p dist
           go build -trimpath -ldflags='-s -w' -o dist/wolf_security ./cmd/wolf-security
           cp .env.example dist/.env.example
-          cp scripts/update.sh dist/update
+          install -m 0755 scripts/update.sh dist/update
           tar -C dist -czf wolf_security_linux_amd64.tar.gz wolf_security .env.example update
           sha256sum wolf_security_linux_amd64.tar.gz > checksums.txt
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+          test -s wolf_security_linux_amd64.tar.gz
+          test -s checksums.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
         with:
+          # Generate a unique release tag for every successful push run.
+          tag_name: v1.0.${{ github.run_number }}
+          name: Wolf Security v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
+          make_latest: true
+          fail_on_unmatched_files: true
           files: |
             wolf_security_linux_amd64.tar.gz
             checksums.txt
