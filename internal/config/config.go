@@ -83,7 +83,13 @@ func loadDotEnv(path string) {
 		if key == "" {
 			continue
 		}
-		if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') || (value[0] == '\'' && value[len(value)-1] == '\'')) {
+		if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
+			if decoded, err := strconv.Unquote(value); err == nil {
+				value = decoded
+			} else {
+				value = value[1 : len(value)-1]
+			}
+		} else if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
 			value = value[1 : len(value)-1]
 		}
 		if _, exists := os.LookupEnv(key); !exists {

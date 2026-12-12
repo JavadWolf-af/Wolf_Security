@@ -37,20 +37,25 @@ PY
 }
 
 TOKEN="${GITHUB_TOKEN:-$(read_env_value GITHUB_TOKEN)}"
-AUTH=()
-if [[ -n "$TOKEN" ]]; then AUTH=(-H "Authorization: Bearer ${TOKEN}"); fi
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
-
-JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "${AUTH[@]}" "$API")"
-ASSET_URL="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"]=="wolf_security_linux_amd64.tar.gz"), ""))' <<<"$JSON")"
-CHECKSUM_URL="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"]=="checksums.txt"), ""))' <<<"$JSON")"
-if [[ -z "$ASSET_URL" || -z "$CHECKSUM_URL" ]]; then echo "Latest release is missing required assets." >&2; exit 1; fi
+if [[ -z "$TOKEN" ]]; then echo "GITHUB_TOKEN is required for this private repository." >&2; exit 1; fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-curl -fsSL "${AUTH[@]}" "$ASSET_URL" -o "$TMP/release.tar.gz"
-curl -fsSL "${AUTH[@]}" "$CHECKSUM_URL" -o "$TMP/checksums.txt"
+AUTH_CONFIG="$TMP/github-auth.conf"
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" > "$AUTH_CONFIG"
+chmod 0600 "$AUTH_CONFIG"
+unset TOKEN
+
+JSON_FILE="$TMP/release.json"
+curl --config "$AUTH_CONFIG" -fsSL -H 'Accept: application/vnd.github+json' "$API" -o "$JSON_FILE"
+ASSET_URL="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"]=="wolf_security_linux_amd64.tar.gz"), ""))' "$JSON_FILE")"
+CHECKSUM_URL="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"]=="checksums.txt"), ""))' "$JSON_FILE")"
+if [[ -z "$ASSET_URL" || -z "$CHECKSUM_URL" ]]; then echo "Latest release is missing required assets." >&2; exit 1; fi
+
+curl --config "$AUTH_CONFIG" -fsSL "$ASSET_URL" -o "$TMP/release.tar.gz"
+curl --config "$AUTH_CONFIG" -fsSL "$CHECKSUM_URL" -o "$TMP/checksums.txt"
 (cd "$TMP" && grep 'wolf_security_linux_amd64.tar.gz$' checksums.txt | sha256sum -c -)
 tar -xzf "$TMP/release.tar.gz" -C "$TMP"
 test -s "$TMP/wolf_security"

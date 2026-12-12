@@ -52,18 +52,17 @@ storage/groups/          داده‌های فایل هر گروه
 
 ## تنظیمات
 
-```bash
-cp .env.example .env
-chmod 600 .env
-```
-
-مقادیر زیر را تکمیل کن:
+در نصب سرور، اسکریپت نصب فایل `/opt/wolf_security/.env` را به‌صورت خودکار ایجاد می‌کند و در اجرای اول این مقادیر را می‌پرسد:
 
 - `BOT_TOKEN`: توکن ربات از BotFather
 - `SUPER_OWNER_ID`: شناسه عددی مالک سازنده
-- `MYSQL_DSN`: DSN اتصال MySQL با دیتابیس مرکزی `wolf_security`
-- `GROUP_STORAGE_DIR`: مسیر ذخیره پوشه‌های گروه
-- `GITHUB_TOKEN`: فقط برای مخزن خصوصی و اسکریپت دریافت Release لازم است.
+- `MYSQL_DSN`: DSN اتصال MySQL؛ دیتابیس مرکزی `wolf_security` باید از قبل ساخته شده باشد.
+- `GITHUB_TOKEN`: برای دریافت Release از این مخزن خصوصی، با دسترسی Contents: Read.
+- `APP_ENV`، `LOG_LEVEL`، `GROUP_STORAGE_DIR` و `POLLING_TIMEOUT`: در نصب اول پرسیده می‌شوند و با Enter می‌توان مقدار پیش‌فرض را پذیرفت. مسیر پوشه گروه باید داخل `/opt/wolf_security` باشد تا مجوزهای سرویس محدود و امن بماند.
+
+مقادیر محرمانه هنگام ورود نمایش داده نمی‌شوند و همه مقادیر با مجوز فایل `0600` در `.env` ذخیره می‌شوند.
+
+در اجرای مجدد نصب، مقادیر معتبر موجود در `.env` حفظ می‌شوند و دوباره پرسیده نمی‌شوند؛ فقط مقادیر ضروریِ خالی یا نامعتبر درخواست می‌شوند. برای تغییر دستی تنظیمات، فایل `/opt/wolf_security/.env` را ویرایش کن.
 
 نمونه DSN:
 
@@ -71,7 +70,7 @@ chmod 600 .env
 wolf_security:STRONG_PASSWORD@tcp(127.0.0.1:3306)/wolf_security?charset=utf8mb4&parseTime=True&loc=Local
 ```
 
-اگر رمز شامل `#`، فاصله یا نویسه‌هایی است که در فایل Environment ممکن است تفسیر شوند، مقدار DSN را در `.env` داخل کوتیشن قرار بده.
+اسکریپت نصب مقدار DSN را به‌صورت امن و کوتیشن‌شده در `.env` ذخیره می‌کند؛ لازم نیست آن را دستی داخل کوتیشن قرار بدهی.
 
 ## ثبت مالک گروه در نسخه اول
 
@@ -94,6 +93,28 @@ VALUES (-1001234567890, 'کانال پشتیبانی', 'wolf_support', 'https://
 
 برای مقصد خصوصی، `chat_username` را خالی بگذار و لینک دعوت معتبر را در `invite_url` ثبت کن.
 
+## مدیریت وابستگی‌های Go
+
+فایل‌های `go.mod` و `go.sum` باید هر دو در ریشه مخزن و در Git ثبت شوند. فایل `go.sum` قفل نسخه‌ها نیست؛ هش‌های رمزنگاری‌شده ماژول‌ها را برای اعتبارسنجی محتوای دانلودشده نگه می‌دارد.
+
+پس از هر تغییر در importها یا وابستگی‌ها، از ریشه پروژه اجرا کن:
+
+```bash
+go mod tidy
+go mod verify
+go test ./...
+```
+
+سپس هر دو فایل را Commit کن:
+
+```bash
+git add go.mod go.sum
+git commit -m "chore: update Go dependencies"
+git push
+```
+
+Workflow نیز پیش از تست و ساخت Release دستور `go mod tidy` را اجرا می‌کند تا نبودن `go.sum` در مخزن باعث خطای مستقیم کامپایل نشود؛ با این حال، نگهداری `go.sum` در خود مخزن روش توصیه‌شده برای ساخت‌های قابل تکرار است.
+
 ## اجرای محلی
 
 ```bash
@@ -104,17 +125,13 @@ go run ./cmd/wolf-security
 
 ## نصب روی سرور
 
-پس از انتشار یک تگ مانند `v1.0.0`، برای مخزن عمومی:
+پس از انتشار یک GitHub Release، دستور تک‌خطی نصب را اجرا کن. اسکریپت در اولین اجرا مقادیر ضروری را می‌پرسد و در `/opt/wolf_security/.env` ذخیره می‌کند؛ در اجراهای بعدی، مقادیر ذخیره‌شده را دوباره نمی‌پرسد و فقط موارد ناقص را دریافت می‌کند.
+
+برای مخزن خصوصی، خودِ دریافت فایل نصب‌کننده از GitHub نیز باید با دسترسی احراز هویت‌شده انجام شود. توکن را داخل تاریخچه Shell یا چت قرار نده؛ از روش امن احراز هویت GitHub استفاده کن. توکن ذخیره‌شده در `.env` برای دریافت Releaseهای بعدی توسط دستور آپدیت استفاده می‌شود.
+
+پس از نصب، برای بررسی سرویس:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/JavadWolf-af/Wolf_Security/main/scripts/install.sh | sudo bash
-```
-
-برای مخزن خصوصی، اسکریپت نصب را از clone احراز هویت‌شده اجرا کن و `GITHUB_TOKEN` را در محیط اجرا قرار بده. پس از نصب، `.env` را در `/opt/wolf_security/.env` کامل کن و سرویس را اجرا کن:
-
-```bash
-sudo nano /opt/wolf_security/.env
-sudo systemctl start wolf_security.service
 sudo systemctl status wolf_security.service
 ```
 
@@ -133,8 +150,8 @@ sudo update wolf_security
 ## انتشار GitHub
 
 - Push و Pull Request: اجرای `go vet`, `go test` و build.
-- Push تگ `v*`: بعد از سبز شدن job تست، ساخت فایل `wolf_security_linux_amd64.tar.gz` و `checksums.txt` و انتشار GitHub Release.
-- سبز شدن build عادی روی branch به‌تنهایی Release ایجاد نمی‌کند؛ برای انتشار باید تگ نسخه ارسال شود.
+- Push موفق به `main` یا `master`: ساخت فایل `wolf_security_linux_amd64.tar.gz` و `checksums.txt` و انتشار خودکار GitHub Release با شماره اجرای Workflow.
+- Pull Request فقط تست و build می‌شود و Release منتشر نمی‌کند.
 
 ## مجوزهای ربات در گروه
 
