@@ -15,6 +15,13 @@ import (
 
 type creatorFlowStep string
 
+type creatorMenu string
+
+const (
+	creatorMenuGroups    creatorMenu = "groups"
+	creatorMenuMandatory creatorMenu = "mandatory"
+)
+
 const (
 	flowOwnerAddTelegramID creatorFlowStep = "owner_add_telegram_id"
 	flowOwnerAddGroupID    creatorFlowStep = "owner_add_group_id"
@@ -30,19 +37,82 @@ const (
 	flowMandatoryToggle creatorFlowStep = "mandatory_toggle"
 )
 
-type creatorFlow struct {
-	Step   creatorFlowStep
-	Values map[string]string
+type creatorFlowSnapshot struct {
+	Step     creatorFlowStep
+	Values   map[string]string
+	Menu     creatorMenu
+	Previous *creatorFlowSnapshot
 }
 
-func (h *Handler) setCreatorFlow(userID int64, step creatorFlowStep, values map[string]string) {
-	h.flowMu.Lock()
-	defer h.flowMu.Unlock()
+type creatorFlow struct {
+	Step     creatorFlowStep
+	Values   map[string]string
+	Menu     creatorMenu
+	Previous *creatorFlowSnapshot
+}
+
+func cloneFlowValues(values map[string]string) map[string]string {
 	copyValues := make(map[string]string, len(values))
 	for key, value := range values {
 		copyValues[key] = value
 	}
-	h.flows[userID] = creatorFlow{Step: step, Values: copyValues}
+	return copyValues
+}
+
+func cloneFlowSnapshot(snapshot *creatorFlowSnapshot) *creatorFlowSnapshot {
+	if snapshot == nil {
+		return nil
+	}
+	return &creatorFlowSnapshot{
+		Step:     snapshot.Step,
+		Values:   cloneFlowValues(snapshot.Values),
+		Menu:     snapshot.Menu,
+		Previous: cloneFlowSnapshot(snapshot.Previous),
+	}
+}
+
+func snapshotCreatorFlow(flow creatorFlow) *creatorFlowSnapshot {
+	return &creatorFlowSnapshot{
+		Step:     flow.Step,
+		Values:   cloneFlowValues(flow.Values),
+		Menu:     flow.Menu,
+		Previous: cloneFlowSnapshot(flow.Previous),
+	}
+}
+
+// beginCreatorFlow starts a new operation from one of the creator's submenu pages.
+func (h *Handler) beginCreatorFlow(userID int64, step creatorFlowStep, values map[string]string, menu creatorMenu) {
+	h.flowMu.Lock()
+	h.flows[userID] = creatorFlow{Step: step, Values: cloneFlowValues(values), Menu: menu}
+	h.flowMu.Unlock()
+}
+
+// setCreatorFlow advances a multi-step operation and keeps the previous stage for Back navigation.
+func (h *Handler) setCreatorFlow(userID int64, step creatorFlowStep, values map[string]string) {
+	h.flowMu.Lock()
+	defer h.flowMu.Unlock()
+
+	next := creatorFlow{Step: step, Values: cloneFlowValues(values)}
+	if current, ok := h.flows[userID]; ok {
+		next.Menu = current.Menu
+		next.Previous = snapshotCreatorFlow(current)
+	}
+	h.flows[userID] = next
+}
+
+func (h *Handler) restoreCreatorFlow(userID int64, snapshot *creatorFlowSnapshot) {
+	h.flowMu.Lock()
+	defer h.flowMu.Unlock()
+	if snapshot == nil {
+		delete(h.flows, userID)
+		return
+	}
+	h.flows[userID] = creatorFlow{
+		Step:     snapshot.Step,
+		Values:   cloneFlowValues(snapshot.Values),
+		Menu:     snapshot.Menu,
+		Previous: cloneFlowSnapshot(snapshot.Previous),
+	}
 }
 
 func (h *Handler) creatorFlowFor(userID int64) (creatorFlow, bool) {
@@ -52,11 +122,8 @@ func (h *Handler) creatorFlowFor(userID int64) (creatorFlow, bool) {
 	if !ok {
 		return creatorFlow{}, false
 	}
-	copyValues := make(map[string]string, len(flow.Values))
-	for key, value := range flow.Values {
-		copyValues[key] = value
-	}
-	flow.Values = copyValues
+	flow.Values = cloneFlowValues(flow.Values)
+	flow.Previous = cloneFlowSnapshot(flow.Previous)
 	return flow, true
 }
 
@@ -66,49 +133,135 @@ func (h *Handler) clearCreatorFlow(userID int64) {
 	h.flowMu.Unlock()
 }
 
+func (h *Handler) showCreatorMenu(c tele.Context, menu creatorMenu) error {
+	h.clearCreatorFlow(c.Sender().ID)
+	switch menu {
+	case creatorMenuGroups:
+		return c.Send("<b>👥 مدیریت گروه‌ها</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
+	case creatorMenuMandatory:
+		return c.Send("<b>📢 مدیریت کانال و گروه اجباری</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorMandatoryMenu()})
+	default:
+		return c.Send(h.creatorDashboard(c.Sender()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorPanel()})
+	}
+}
+
+func (h *Handler) handleCreatorBack(c tele.Context) error {
+	flow, ok := h.creatorFlowFor(c.Sender().ID)
+	if !ok {
+		return nil
+	}
+	if flow.Previous != nil {
+		h.restoreCreatorFlow(c.Sender().ID, flow.Previous)
+		previous, _ := h.creatorFlowFor(c.Sender().ID)
+		return h.promptCreatorFlow(c, previous)
+	}
+	return h.showCreatorMenu(c, flow.Menu)
+}
+
+func (h *Handler) promptCreatorFlow(c tele.Context, flow creatorFlow) error {
+	var prompt string
+	switch flow.Step {
+	case flowOwnerAddTelegramID:
+		prompt = "🆔 شناسه عددی تلگرام مالک جدید را ارسال کنید."
+	case flowOwnerAddGroupID:
+		prompt = fmt.Sprintf("🆔 شناسه عددی گروه یا سوپرگروه مربوط به مالک <code>%s</code> را ارسال کنید.\n\nربات باید از قبل در گروه ادمین و دارای مجوز حذف پیام و مسدودسازی اعضا باشد.", html.EscapeString(flow.Values["telegram_id"]))
+	case flowOwnerSearch:
+		prompt = "🔍 شناسه عددی، نام کاربری یا نام گروه را برای جستجو ارسال کنید."
+	case flowOwnerSetActive:
+		if flow.Values["active"] == "true" {
+			prompt = "🆔 شناسه عددی مالک موردنظر برای فعال‌سازی را ارسال کنید."
+		} else {
+			prompt = "🆔 شناسه عددی مالک موردنظر برای غیرفعال‌سازی را ارسال کنید."
+		}
+	case flowOwnerDelete:
+		prompt = "🗑 شناسه عددی مالک موردنظر برای حذف را ارسال کنید. حذف فقط دسترسی مالک را پاک می‌کند و دیتابیس گروه را نگه می‌دارد."
+	case flowOwnerDeleteConfirm:
+		prompt = fmt.Sprintf("⚠️ آیا از حذف رکورد مالک <code>%s</code> مطمئن هستید؟\nبرای تأیید فقط کلمه «حذف» را ارسال کنید.", html.EscapeString(flow.Values["telegram_id"]))
+	case flowMandatoryChatID:
+		switch flow.Values["action"] {
+		case "select_old":
+			prompt = "🆔 شناسه عددی مقصد فعلی را ارسال کنید؛ سپس مقصد جدید را معرفی می‌کنید."
+		case "update":
+			prompt = "🔗 شناسه عددی یا @username مقصد جدید را ارسال کنید."
+		case "add":
+			if flow.Values["kind"] == "channel" {
+				prompt = "📣 شناسه عددی یا @username کانال را ارسال کنید.\n\nربات باید در کانال ادمین باشد تا عضویت کاربران را بررسی کند."
+			} else {
+				prompt = "👥 شناسه عددی یا @username گروه را ارسال کنید.\n\nربات باید در گروه ادمین باشد تا عضویت کاربران را بررسی کند."
+			}
+		}
+	case flowMandatoryInvite:
+		prompt = "🔗 لینک دعوت معتبر این مقصد را با قالب https://t.me/ ارسال کنید."
+	case flowMandatoryDelete:
+		prompt = "🗑 شناسه عددی کانال یا گروهی را که باید از جوین اجباری حذف شود ارسال کنید."
+	case flowMandatoryCheck:
+		prompt = "🆔 شناسه عددی کاربری را که می‌خواهید عضویتش بررسی شود ارسال کنید."
+	case flowMandatoryToggle:
+		prompt = "برای فعال‌کردن جوین اجباری «فعال» و برای غیرفعال‌کردن آن «غیرفعال» را ارسال کنید."
+	default:
+		return h.showCreatorMenu(c, flow.Menu)
+	}
+	prompt += "\n\nبرای برگشت به مرحله قبل، دکمه بازگشت را بزنید؛ برای لغو کامل عملیات /cancel را ارسال کنید."
+	return c.Send(prompt, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFlowKeyboard()})
+}
+
 func (h *Handler) handleCreatorButton(c tele.Context, text string) (bool, error) {
+	userID := c.Sender().ID
 	switch text {
 	case keyboards.CreatorGroups:
-		h.clearCreatorFlow(c.Sender().ID)
+		h.clearCreatorFlow(userID)
 		return true, c.Send("<b>👥 مدیریت گروه‌ها</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
 	case keyboards.CreatorMandatory:
-		h.clearCreatorFlow(c.Sender().ID)
+		h.clearCreatorFlow(userID)
 		return true, c.Send("<b>📢 مدیریت کانال و گروه اجباری</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorMandatoryMenu()})
+	case keyboards.CreatorBackToPanel:
+		h.clearCreatorFlow(userID)
+		return true, c.Send(h.creatorDashboard(c.Sender()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorPanel()})
 	case keyboards.CreatorAddOwner:
-		h.setCreatorFlow(c.Sender().ID, flowOwnerAddTelegramID, nil)
-		return true, c.Send("🆔 شناسه عددی تلگرام مالک جدید را ارسال کنید.\n\nبرای لغو، /cancel را بفرستید.")
+		h.beginCreatorFlow(userID, flowOwnerAddTelegramID, nil, creatorMenuGroups)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.CreatorListOwners:
-		h.clearCreatorFlow(c.Sender().ID)
+		h.clearCreatorFlow(userID)
 		return true, h.sendOwnerList(c)
 	case keyboards.CreatorSearchOwner:
-		h.setCreatorFlow(c.Sender().ID, flowOwnerSearch, nil)
-		return true, c.Send("🔍 شناسه عددی، نام کاربری یا نام گروه را برای جستجو ارسال کنید.\n\nبرای لغو، /cancel را بفرستید.")
+		h.beginCreatorFlow(userID, flowOwnerSearch, nil, creatorMenuGroups)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.CreatorEnableOwner:
-		h.setCreatorFlow(c.Sender().ID, flowOwnerSetActive, map[string]string{"active": "true"})
-		return true, c.Send("🆔 شناسه عددی مالک موردنظر برای فعال‌سازی را ارسال کنید.")
+		h.beginCreatorFlow(userID, flowOwnerSetActive, map[string]string{"active": "true"}, creatorMenuGroups)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.CreatorDisableOwner:
-		h.setCreatorFlow(c.Sender().ID, flowOwnerSetActive, map[string]string{"active": "false"})
-		return true, c.Send("🆔 شناسه عددی مالک موردنظر برای غیرفعال‌سازی را ارسال کنید.")
+		h.beginCreatorFlow(userID, flowOwnerSetActive, map[string]string{"active": "false"}, creatorMenuGroups)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.CreatorDeleteOwner:
-		h.setCreatorFlow(c.Sender().ID, flowOwnerDelete, nil)
-		return true, c.Send("🗑 شناسه عددی مالک موردنظر برای حذف را ارسال کنید.\n\nحذف مالک قابل بازگشت نیست و فقط رکورد دسترسی او را حذف می‌کند.")
+		h.beginCreatorFlow(userID, flowOwnerDelete, nil, creatorMenuGroups)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.MandatoryAddChannel:
-		h.setCreatorFlow(c.Sender().ID, flowMandatoryChatID, map[string]string{"action": "add", "kind": "channel"})
-		return true, c.Send("📣 شناسه عددی یا @username کانال را ارسال کنید.\n\nربات باید در کانال ادمین باشد تا عضویت کاربران را بررسی کند.")
+		h.beginCreatorFlow(userID, flowMandatoryChatID, map[string]string{"action": "add", "kind": "channel"}, creatorMenuMandatory)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.MandatoryAddGroup:
-		h.setCreatorFlow(c.Sender().ID, flowMandatoryChatID, map[string]string{"action": "add", "kind": "group"})
-		return true, c.Send("👥 شناسه عددی یا @username گروه را ارسال کنید.\n\nربات باید در گروه ادمین باشد تا عضویت کاربران را بررسی کند.")
+		h.beginCreatorFlow(userID, flowMandatoryChatID, map[string]string{"action": "add", "kind": "group"}, creatorMenuMandatory)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.MandatoryEdit:
-		h.setCreatorFlow(c.Sender().ID, flowMandatoryChatID, map[string]string{"action": "select_old"})
-		return true, c.Send("🆔 شناسه عددی مقصد فعلی را ارسال کنید؛ سپس مقصد جدید را معرفی می‌کنید.")
+		h.beginCreatorFlow(userID, flowMandatoryChatID, map[string]string{"action": "select_old"}, creatorMenuMandatory)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.MandatoryDelete:
-		h.setCreatorFlow(c.Sender().ID, flowMandatoryDelete, nil)
-		return true, c.Send("🗑 شناسه عددی کانال یا گروهی را که باید از جوین اجباری حذف شود ارسال کنید.")
+		h.beginCreatorFlow(userID, flowMandatoryDelete, nil, creatorMenuMandatory)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.MandatoryCheck:
-		h.setCreatorFlow(c.Sender().ID, flowMandatoryCheck, nil)
-		return true, c.Send("🆔 شناسه عددی کاربری را که می‌خواهید عضویتش بررسی شود ارسال کنید.")
+		h.beginCreatorFlow(userID, flowMandatoryCheck, nil, creatorMenuMandatory)
+		flow, _ := h.creatorFlowFor(userID)
+		return true, h.promptCreatorFlow(c, flow)
 	case keyboards.MandatoryStatus:
-		h.clearCreatorFlow(c.Sender().ID)
+		h.clearCreatorFlow(userID)
 		return true, h.showMandatoryStatus(c)
 	default:
 		return false, nil
@@ -121,7 +274,7 @@ func (h *Handler) sendOwnerList(c tele.Context) error {
 	owners, err := h.owners.ListOwners(ctx, 10)
 	if err != nil {
 		h.log.Error("list group owners", "error", err)
-		return c.Send("❌ دریافت فهرست مالکان ناموفق بود.")
+		return c.Send("❌ دریافت فهرست مالکان ناموفق بود.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorGroupsMenu()})
 	}
 	return c.Send(formatOwners(owners, "📋 <b>فهرست مالکان گروه</b>"), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
 }
@@ -169,7 +322,7 @@ func (h *Handler) showMandatoryStatus(c tele.Context) error {
 	chats, err := h.owners.AllMandatoryChats(ctx)
 	if err != nil {
 		h.log.Error("list mandatory chats", "error", err)
-		return c.Send("❌ دریافت وضعیت جوین اجباری ناموفق بود.")
+		return c.Send("❌ دریافت وضعیت جوین اجباری ناموفق بود.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorMandatoryMenu()})
 	}
 	var b strings.Builder
 	b.WriteString("<b>🔔 وضعیت جوین اجباری</b>")
@@ -187,16 +340,15 @@ func (h *Handler) showMandatoryStatus(c tele.Context) error {
 	if len(chats) == 0 {
 		return c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorMandatoryMenu()})
 	}
-	b.WriteString("\n\nبرای تغییر وضعیت همه مقصدها، «فعال» یا «غیرفعال» را ارسال کنید. برای لغو /cancel را بفرستید.")
-	h.setCreatorFlow(c.Sender().ID, flowMandatoryToggle, nil)
-	return c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	b.WriteString("\n\nبرای تغییر وضعیت همه مقصدها، «فعال» یا «غیرفعال» را ارسال کنید. برای برگشت، دکمه بازگشت را بزنید.")
+	h.beginCreatorFlow(c.Sender().ID, flowMandatoryToggle, nil, creatorMenuMandatory)
+	return c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFlowKeyboard()})
 }
 
 func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input string) error {
 	input = strings.TrimSpace(input)
 	if input == "/cancel" || input == "لغو" || input == "انصراف" {
-		h.clearCreatorFlow(c.Sender().ID)
-		return c.Send("عملیات لغو شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorPanel()})
+		return h.showCreatorMenu(c, flow.Menu)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -211,7 +363,8 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 			return c.Send("این شناسه متعلق به مالک سازنده است و نمی‌تواند به‌عنوان مالک گروه ثبت شود.")
 		}
 		h.setCreatorFlow(c.Sender().ID, flowOwnerAddGroupID, map[string]string{"telegram_id": strconv.FormatInt(id, 10)})
-		return c.Send("🆔 حالا شناسه عددی گروه یا سوپرگروه را ارسال کنید.\n\nربات باید از قبل در آن گروه ادمین و دارای مجوز حذف پیام و مسدودسازی اعضا باشد.")
+		next, _ := h.creatorFlowFor(c.Sender().ID)
+		return h.promptCreatorFlow(c, next)
 
 	case flowOwnerAddGroupID:
 		groupID, err := strconv.ParseInt(input, 10, 64)
@@ -274,7 +427,8 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 			return c.Send("❌ شناسه مالک باید عددی و مثبت باشد. دوباره ارسال کنید.")
 		}
 		h.setCreatorFlow(c.Sender().ID, flowOwnerDeleteConfirm, map[string]string{"telegram_id": strconv.FormatInt(id, 10)})
-		return c.Send(fmt.Sprintf("⚠️ آیا از حذف رکورد مالک <code>%d</code> مطمئن هستید؟\nبرای تأیید فقط کلمه «حذف» را ارسال کنید. برای لغو /cancel را بفرستید.", id), &tele.SendOptions{ParseMode: tele.ModeHTML})
+		next, _ := h.creatorFlowFor(c.Sender().ID)
+		return h.promptCreatorFlow(c, next)
 
 	case flowOwnerDeleteConfirm:
 		if input != "حذف" {
@@ -299,7 +453,8 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 				return c.Send("❌ مقصد فعلی در فهرست جوین اجباری پیدا نشد.")
 			}
 			h.setCreatorFlow(c.Sender().ID, flowMandatoryChatID, map[string]string{"action": "update", "old_id": strconv.FormatInt(oldID, 10), "old_type": oldChat.Type})
-			return c.Send("🔗 شناسه عددی یا @username مقصد جدید را ارسال کنید.")
+			next, _ := h.creatorFlowFor(c.Sender().ID)
+			return h.promptCreatorFlow(c, next)
 		}
 		return h.resolveAndSaveMandatoryChat(c, flow, input)
 
@@ -421,7 +576,8 @@ func (h *Handler) resolveAndSaveMandatoryChat(c tele.Context, flow creatorFlow, 
 	}
 	if inviteURL == "" {
 		h.setCreatorFlow(c.Sender().ID, flowMandatoryInvite, values)
-		return c.Send("🔗 لینک دعوت این مقصد خصوصی است یا از تلگرام دریافت نشد. لینک دعوت معتبر را ارسال کنید.")
+		next, _ := h.creatorFlowFor(c.Sender().ID)
+		return h.promptCreatorFlow(c, next)
 	}
 	return h.persistMandatoryChat(c, creatorFlow{Step: flowMandatoryInvite, Values: values})
 }

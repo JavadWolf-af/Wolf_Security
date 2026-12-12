@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"html"
 	"log/slog"
@@ -18,23 +19,12 @@ import (
 	tele "gopkg.in/telebot.v4"
 )
 
-const welcome = `<b>WOLF SECURITY</b>
+const unregisteredStartMessage = `<b>🐺 WOLF SECURITY</b>
 
-سیستم امنیت و مدیریت گروه تلگرام
+برای اضافه کردن ربات به گروه خود، لطفاً به سازنده ربات پیام بدهید:
+<a href="https://t.me/javadwolf">@javadwolf</a>
 
-سلام، به Wolf Security خوش آمدید! 🐺
-
-ربات شما برای مدیریت و محافظت از گروه‌های تلگرام آماده است.
-
-<b>امکانات ربات:</b>
-- 🛡️ مدیریت اعضا و دسترسی‌ها
-- 🚫 بن و رفع بن
-- 🔇 سکوت و رفع سکوت
-- ⚠️ سیستم اخطار
-- 👑 مدیریت مدیران و کاربران ویژه
-- ⚙️ پنل تنظیمات اختصاصی گروه
-
-برای شروع، از دکمه‌های زیر استفاده کنید.`
+<i>سازنده ربات</i>`
 
 type Handler struct {
 	cfg    config.Config
@@ -64,32 +54,33 @@ func (h *Handler) start(c tele.Context) error {
 	h.clearCreatorFlow(user.ID)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	firstStart, recordErr := h.owners.RecordStart(ctx, user.ID, user.Username, user.FirstName, user.LastName)
-	if recordErr != nil {
-		h.log.Error("record bot user start", "user_id", user.ID, "error", recordErr)
-	} else if firstStart {
-		if err := c.Send(welcome, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
-			return err
-		}
+	if _, err := h.owners.RecordStart(ctx, user.ID, user.Username, user.FirstName, user.LastName); err != nil {
+		h.log.Error("record bot user start", "user_id", user.ID, "error", err)
 	}
+
+	// The creator is identified only by the numeric ID stored in .env.
 	if user.ID == h.cfg.SuperOwnerID {
 		return c.Send(h.creatorDashboard(user), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorPanel()})
 	}
+
+	o, err := h.owners.FindByTelegramID(ctx, user.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c.Send(unregisteredStartMessage, &tele.SendOptions{
+			ParseMode:   tele.ModeHTML,
+			ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true},
+		})
+	}
+	if err != nil {
+		h.log.Error("find group owner", "user_id", user.ID, "error", err)
+		return c.Send("⚠️ دریافت اطلاعات حساب شما با خطا مواجه شد. لطفاً چند لحظه بعد دوباره /start را ارسال کنید.")
+	}
+
 	if err := h.owners.UpdateOwnerProfile(ctx, user.ID, user.Username, user.FirstName, user.LastName); err != nil {
 		h.log.Error("update owner profile", "user_id", user.ID, "error", err)
 	}
-	o, err := h.owners.FindByTelegramID(ctx, user.ID)
-	if err != nil {
-		if err != sql.ErrNoRows {
-			h.log.Error("find group owner", "user_id", user.ID, "error", err)
-		}
-		if firstStart {
-			return nil
-		}
-		return c.Send(welcome, &tele.SendOptions{ParseMode: tele.ModeHTML})
-	}
+	o.Username, o.FirstName, o.LastName = user.Username, user.FirstName, user.LastName
 	if !o.Active {
-		return c.Send("⛔️ دسترسی مالک گروه شما در حال حاضر غیرفعال است.")
+		return c.Send("⛔️ دسترسی مالک گروه شما در حال حاضر غیرفعال است.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 	unjoined, err := h.verifyMandatoryMembership(user.ID)
 	if err != nil {
@@ -115,11 +106,11 @@ func (h *Handler) start(c tele.Context) error {
 			}
 		}
 		message.WriteString("\nپس از عضویت، دوباره /start را ارسال کنید.")
-		return c.Send(message.String(), &tele.SendOptions{ParseMode: tele.ModeHTML})
+		return c.Send(message.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 	if err := h.verifyGroupBotRights(o.GroupChatID); err != nil {
 		h.log.Warn("group bot permissions not ready", "group_id", o.GroupChatID, "error", err)
-		return c.Send("⚠️ ربات در گروه ثبت‌شده ادمین نیست یا مجوزهای لازم را ندارد.\n\nمالک گروه باید ربات را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند. سپس دوباره /start را ارسال کنید.")
+		return c.Send("⚠️ ربات در گروه ثبت‌شده ادمین نیست یا مجوزهای لازم را ندارد.\n\nمالک گروه باید ربات را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند. سپس دوباره /start را ارسال کنید.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 	if err := h.groups.Provision(ctx, o.GroupChatID); err != nil {
 		h.log.Error("provision group storage", "group_id", o.GroupChatID, "error", err)
@@ -251,9 +242,15 @@ func (h *Handler) panelButton(c tele.Context) error {
 
 	// Creator operations are available only to the numeric super-owner ID.
 	if userID == h.cfg.SuperOwnerID {
+		if text == keyboards.CreatorBackStep {
+			return h.handleCreatorBack(c)
+		}
 		if text == "/cancel" || text == "لغو" || text == "انصراف" {
-			h.clearCreatorFlow(userID)
-			return c.Send("عملیات جاری لغو شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorPanel()})
+			flow, ok := h.creatorFlowFor(userID)
+			if !ok {
+				return c.Send("عملیات فعالی وجود ندارد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorPanel()})
+			}
+			return h.showCreatorMenu(c, flow.Menu)
 		}
 		if handled, err := h.handleCreatorButton(c, text); handled {
 			return err
@@ -263,16 +260,35 @@ func (h *Handler) panelButton(c tele.Context) error {
 		}
 	}
 
-	switch text {
-	case keyboards.OwnerGroup, keyboards.OwnerAdmins, keyboards.OwnerSpecial, keyboards.OwnerMembers:
-		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-		defer cancel()
-		o, err := h.owners.FindByTelegramID(ctx, userID)
-		if err != nil || !o.Active {
-			return nil
-		}
-		return c.Send("این بخش در مرحله بعد توسعه داده می‌شود.")
-	default:
-		return nil
+	if handled, err := h.handleGroupOwnerButton(c, text); handled {
+		return err
 	}
+	return nil
+}
+
+func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, error) {
+	switch text {
+	case keyboards.OwnerGroup, keyboards.OwnerAdmins, keyboards.OwnerSpecial, keyboards.OwnerMembers, keyboards.OwnerBackToPanel:
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		o, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
+		if err != nil || !o.Active {
+			return true, c.Send("⛔ این پنل فقط برای مالک گروه فعال است.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+		}
+
+		switch text {
+		case keyboards.OwnerBackToPanel:
+			return true, c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
+		case keyboards.OwnerGroup:
+			message := "<b>⚙️ مدیریت گروه</b>\n\n" + h.groupDashboard(ctx, o)
+			return true, c.Send(message, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
+		case keyboards.OwnerAdmins:
+			return true, c.Send("<b>🛡️ مدیریت مدیران</b>\n\nاین بخش برای مدیریت فهرست مدیران اختصاصی گروه در نظر گرفته شده است. عملیات افزودن، مشاهده و حذف مدیران در مرحله بعد طبق جزئیات مورد تأیید شما پیاده‌سازی می‌شود.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
+		case keyboards.OwnerSpecial:
+			return true, c.Send("<b>⭐ مدیریت کاربران ویژه</b>\n\nاین بخش برای مدیریت فهرست کاربران ویژه گروه در نظر گرفته شده است. عملیات افزودن، مشاهده و حذف کاربران ویژه در مرحله بعد طبق جزئیات مورد تأیید شما پیاده‌سازی می‌شود.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
+		case keyboards.OwnerMembers:
+			return true, c.Send("<b>👥 مدیریت اعضا</b>\n\nاین بخش برای مدیریت اعضای گروه در نظر گرفته شده است. ابزارهای مدیریتی اعضا در مرحله بعد طبق جزئیات مورد تأیید شما پیاده‌سازی می‌شود.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
+		}
+	}
+	return false, nil
 }
