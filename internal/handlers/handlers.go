@@ -69,7 +69,7 @@ func (h *Handler) start(c tele.Context) error {
 		}
 	}
 	if user.ID == h.cfg.SuperOwnerID {
-		return c.Send(h.creatorDashboard(user), keyboards.CreatorPanel(), &tele.SendOptions{ParseMode: tele.ModeHTML})
+		return c.Send(h.creatorDashboard(user), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorPanel()})
 	}
 	if err := h.owners.UpdateOwnerProfile(ctx, user.ID, user.Username, user.FirstName, user.LastName); err != nil {
 		h.log.Error("update owner profile", "user_id", user.ID, "error", err)
@@ -121,7 +121,7 @@ func (h *Handler) start(c tele.Context) error {
 		h.log.Error("provision group storage", "group_id", o.GroupChatID, "error", err)
 		return c.Send("❌ آماده‌سازی پایگاه داده اختصاصی گروه ناموفق بود. لطفاً با سازنده ربات تماس بگیرید.")
 	}
-	return c.Send(h.groupDashboard(ctx, o), keyboards.GroupOwnerPanel(), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	return c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
 }
 
 func (h *Handler) creatorDashboard(user *tele.User) string {
