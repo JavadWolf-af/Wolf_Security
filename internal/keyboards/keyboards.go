@@ -5,34 +5,69 @@ import tele "gopkg.in/telebot.v4"
 const (
 	CreatorGroups    = "👥 مدیریت گروه‌ها"
 	CreatorMandatory = "📢 مدیریت کانال و گروه اجباری"
-	OwnerGroup       = "⚙️ مدیریت گروه"
-	OwnerAdmins      = "🛡️ مدیریت مدیران"
-	OwnerSpecial     = "⭐ مدیریت ویژه"
-	OwnerMembers     = "👥 مدیریت اعضا"
+
+	CreatorAddOwner     = "➕ ثبت مالک جدید"
+	CreatorListOwners   = "📋 فهرست مالکان"
+	CreatorSearchOwner  = "🔍 جستجوی مالک"
+	CreatorEnableOwner  = "✅ فعال‌سازی مالک"
+	CreatorDisableOwner = "⛔ غیرفعال‌سازی مالک"
+	CreatorDeleteOwner  = "🗑 حذف مالک"
+
+	MandatoryAddChannel = "📣 افزودن کانال"
+	MandatoryAddGroup   = "👥 افزودن گروه"
+	MandatoryEdit       = "✏️ تغییر مقصد عضویت"
+	MandatoryDelete     = "🗑 حذف مقصد"
+	MandatoryCheck      = "🔎 بررسی عضویت"
+	MandatoryStatus     = "🔔 وضعیت جوین اجباری"
+
+	OwnerGroup   = "⚙️ مدیریت گروه"
+	OwnerAdmins  = "🛡️ مدیریت مدیران"
+	OwnerSpecial = "⭐ مدیریت ویژه"
+	OwnerMembers = "👥 مدیریت اعضا"
 )
 
-// CreatorPanel contains only the two buttons explicitly approved for phase one.
+func styled(m *tele.ReplyMarkup, text string, style tele.ButtonStyle) tele.Btn {
+	button := m.Text(text)
+	button.Style = style
+	return button
+}
+
+// CreatorPanel intentionally keeps only the two approved top-level buttons.
 func CreatorPanel() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
-	groups := m.Text(CreatorGroups)
-	groups.Style = tele.ButtonStylePrimary
-	mandatory := m.Text(CreatorMandatory)
-	mandatory.Style = tele.ButtonStyleSuccess
-	m.Reply(m.Row(groups, mandatory))
+	m.Reply(m.Row(
+		styled(m, CreatorGroups, tele.ButtonStylePrimary),
+		styled(m, CreatorMandatory, tele.ButtonStyleSuccess),
+	))
 	return m
 }
 
-// GroupOwnerPanel contains only the four buttons explicitly approved for phase one.
+func CreatorGroupsMenu() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(
+		m.Row(styled(m, CreatorAddOwner, tele.ButtonStyleSuccess), styled(m, CreatorListOwners, tele.ButtonStylePrimary)),
+		m.Row(styled(m, CreatorSearchOwner, tele.ButtonStylePrimary), styled(m, CreatorEnableOwner, tele.ButtonStyleSuccess)),
+		m.Row(styled(m, CreatorDisableOwner, tele.ButtonStyleDanger), styled(m, CreatorDeleteOwner, tele.ButtonStyleDanger)),
+	)
+	return m
+}
+
+func CreatorMandatoryMenu() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(
+		m.Row(styled(m, MandatoryAddChannel, tele.ButtonStyleSuccess), styled(m, MandatoryAddGroup, tele.ButtonStylePrimary)),
+		m.Row(styled(m, MandatoryEdit, tele.ButtonStylePrimary), styled(m, MandatoryDelete, tele.ButtonStyleDanger)),
+		m.Row(styled(m, MandatoryCheck, tele.ButtonStyleSuccess), styled(m, MandatoryStatus, tele.ButtonStylePrimary)),
+	)
+	return m
+}
+
+// GroupOwnerPanel contains the four approved buttons for group owners.
 func GroupOwnerPanel() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
-	group := m.Text(OwnerGroup)
-	group.Style = tele.ButtonStylePrimary
-	admins := m.Text(OwnerAdmins)
-	admins.Style = tele.ButtonStyleSuccess
-	special := m.Text(OwnerSpecial)
-	special.Style = tele.ButtonStyleSuccess
-	members := m.Text(OwnerMembers)
-	members.Style = tele.ButtonStylePrimary
-	m.Reply(m.Row(group, admins), m.Row(special, members))
+	m.Reply(
+		m.Row(styled(m, OwnerGroup, tele.ButtonStylePrimary), styled(m, OwnerAdmins, tele.ButtonStyleSuccess)),
+		m.Row(styled(m, OwnerSpecial, tele.ButtonStyleSuccess), styled(m, OwnerMembers, tele.ButtonStylePrimary)),
+	)
 	return m
 }

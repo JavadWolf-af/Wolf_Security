@@ -6,35 +6,45 @@ import (
 	tele "gopkg.in/telebot.v4"
 )
 
-func TestCreatorPanelHasOnlyTwoStyledReplyButtons(t *testing.T) {
-	m := CreatorPanel()
-	if len(m.ReplyKeyboard) != 1 || len(m.ReplyKeyboard[0]) != 2 {
-		t.Fatalf("expected one row with two buttons, got %#v", m.ReplyKeyboard)
+func assertTwoButtonsPerRow(t *testing.T, markup *tele.ReplyMarkup, rows int) {
+	t.Helper()
+	if len(markup.ReplyKeyboard) != rows {
+		t.Fatalf("expected %d reply keyboard rows, got %d", rows, len(markup.ReplyKeyboard))
 	}
-	if len(m.InlineKeyboard) != 0 {
-		t.Fatal("creator panel must not contain inline buttons")
+	if len(markup.InlineKeyboard) != 0 {
+		t.Fatal("keyboard must use Reply Keyboard, not Inline Keyboard")
 	}
-	if m.ReplyKeyboard[0][0].Style != tele.ButtonStylePrimary || m.ReplyKeyboard[0][1].Style != tele.ButtonStyleSuccess {
-		t.Fatal("creator button styles are incorrect")
-	}
-}
-
-func TestGroupOwnerPanelHasOnlyFourStyledReplyButtons(t *testing.T) {
-	m := GroupOwnerPanel()
-	if len(m.ReplyKeyboard) != 2 {
-		t.Fatalf("expected two rows, got %d", len(m.ReplyKeyboard))
-	}
-	if len(m.ReplyKeyboard[0]) != 2 || len(m.ReplyKeyboard[1]) != 2 {
-		t.Fatal("each owner panel row must contain exactly two buttons")
-	}
-	if len(m.InlineKeyboard) != 0 {
-		t.Fatal("owner panel must not contain inline buttons")
-	}
-	for _, row := range m.ReplyKeyboard {
+	for rowIndex, row := range markup.ReplyKeyboard {
+		if len(row) != 2 {
+			t.Fatalf("row %d must contain exactly two buttons, got %d", rowIndex+1, len(row))
+		}
 		for _, button := range row {
 			if button.Style == "" {
-				t.Fatalf("button %q has no style", button.Text)
+				t.Fatalf("button %q has no visual style", button.Text)
 			}
 		}
 	}
+}
+
+func TestCreatorPanelHasOnlyTwoStyledReplyButtons(t *testing.T) {
+	m := CreatorPanel()
+	assertTwoButtonsPerRow(t, m, 1)
+	if m.ReplyKeyboard[0][0].Text != CreatorGroups || m.ReplyKeyboard[0][1].Text != CreatorMandatory {
+		t.Fatalf("unexpected creator root buttons: %#v", m.ReplyKeyboard[0])
+	}
+}
+
+func TestCreatorGroupsMenuHasSixButtonsInTwoColumns(t *testing.T) {
+	m := CreatorGroupsMenu()
+	assertTwoButtonsPerRow(t, m, 3)
+}
+
+func TestCreatorMandatoryMenuHasSixButtonsInTwoColumns(t *testing.T) {
+	m := CreatorMandatoryMenu()
+	assertTwoButtonsPerRow(t, m, 3)
+}
+
+func TestGroupOwnerPanelHasFourStyledButtons(t *testing.T) {
+	m := GroupOwnerPanel()
+	assertTwoButtonsPerRow(t, m, 2)
 }

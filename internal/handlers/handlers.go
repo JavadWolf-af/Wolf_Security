@@ -7,6 +7,7 @@ import (
 	"html"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/JavadWolf-af/Wolf_Security/internal/config"
@@ -41,10 +42,12 @@ type Handler struct {
 	owners *owner.Repository
 	groups *groupstore.Store
 	log    *slog.Logger
+	flowMu sync.Mutex
+	flows  map[int64]creatorFlow
 }
 
 func Register(b *tele.Bot, cfg config.Config, owners *owner.Repository, groups *groupstore.Store, logger *slog.Logger) {
-	h := &Handler{cfg: cfg, bot: b, owners: owners, groups: groups, log: logger}
+	h := &Handler{cfg: cfg, bot: b, owners: owners, groups: groups, log: logger, flows: make(map[int64]creatorFlow)}
 	b.Handle("/start", h.start)
 	b.Handle(tele.OnText, h.panelButton)
 }
@@ -58,6 +61,7 @@ func (h *Handler) start(c tele.Context) error {
 		return nil
 	}
 
+	h.clearCreatorFlow(user.ID)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	firstStart, recordErr := h.owners.RecordStart(ctx, user.ID, user.Username, user.FirstName, user.LastName)
@@ -242,17 +246,28 @@ func (h *Handler) panelButton(c tele.Context) error {
 	if c.Chat() == nil || c.Chat().Type != tele.ChatPrivate || c.Sender() == nil {
 		return nil
 	}
+	userID := c.Sender().ID
 	text := strings.TrimSpace(c.Text())
-	switch text {
-	case keyboards.CreatorGroups, keyboards.CreatorMandatory:
-		if c.Sender().ID != h.cfg.SuperOwnerID {
-			return nil
+
+	// Creator operations are available only to the numeric super-owner ID.
+	if userID == h.cfg.SuperOwnerID {
+		if text == "/cancel" || text == "لغو" || text == "انصراف" {
+			h.clearCreatorFlow(userID)
+			return c.Send("عملیات جاری لغو شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorPanel()})
 		}
-		return c.Send("این بخش در مرحله بعد توسعه داده می‌شود.")
+		if handled, err := h.handleCreatorButton(c, text); handled {
+			return err
+		}
+		if flow, ok := h.creatorFlowFor(userID); ok {
+			return h.handleCreatorFlow(c, flow, text)
+		}
+	}
+
+	switch text {
 	case keyboards.OwnerGroup, keyboards.OwnerAdmins, keyboards.OwnerSpecial, keyboards.OwnerMembers:
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
-		o, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
+		o, err := h.owners.FindByTelegramID(ctx, userID)
 		if err != nil || !o.Active {
 			return nil
 		}
