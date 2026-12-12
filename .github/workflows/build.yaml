@@ -23,8 +23,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Download modules
-        run: go mod download
+      - name: Resolve dependencies and generate go.sum
+        run: go mod tidy
+      - name: Verify downloaded modules
+        run: go mod verify
       - name: Vet
         run: go vet ./...
       - name: Test
@@ -45,6 +47,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Resolve dependencies and generate go.sum
+        run: go mod tidy
+      - name: Verify downloaded modules
+        run: go mod verify
       - name: Build Linux AMD64
         env:
           CGO_ENABLED: '0'
