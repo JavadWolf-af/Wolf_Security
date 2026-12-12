@@ -12,17 +12,16 @@ fail() { echo "[ERROR] $*" >&2; exit 1; }
 info() { echo "[Wolf Security] $*"; }
 
 [[ "${EUID}" -eq 0 ]] || fail "Run with sudo/root."
-for cmd in curl python3 tar install systemctl; do
+for cmd in curl python3 tar install systemctl mysql sha256sum; do
   command -v "$cmd" >/dev/null 2>&1 || fail "Required command not found: $cmd"
 done
-[[ -r /dev/tty && -w /dev/tty ]] || fail "An interactive terminal is required for the first-time configuration."
+[[ -r /dev/tty && -w /dev/tty ]] || fail "An interactive terminal is required for first-time configuration."
 
 install -d -m 0750 "$INSTALL_DIR"
 umask 077
 touch "$ENV_FILE"
 chmod 0600 "$ENV_FILE"
 
-# Read a single key from .env without sourcing/evaluating the file.
 read_env_value() {
   python3 - "$ENV_FILE" "$1" <<'PY'
 import json, sys
@@ -55,8 +54,6 @@ for line in reversed(lines):
 PY
 }
 
-# Update one .env key atomically. Values are JSON-quoted, which is compatible
-# with systemd EnvironmentFile and the Go dotenv loader used by this project.
 write_env_value() {
   local key="$1" value="$2"
   ENV_KEY="$key" ENV_VALUE="$value" python3 - "$ENV_FILE" <<'PY'
@@ -103,18 +100,10 @@ PY
 is_valid_value() {
   local key="$1" value="$2"
   case "$key" in
-    BOT_TOKEN)
-      [[ "$value" =~ ^[0-9]{5,}:[A-Za-z0-9_-]+$ ]]
-      ;;
-    SUPER_OWNER_ID)
-      [[ "$value" =~ ^[1-9][0-9]*$ && "$value" != "123456789" ]]
-      ;;
-    APP_ENV)
-      [[ "$value" == "production" || "$value" == "development" ]]
-      ;;
-    LOG_LEVEL)
-      [[ "$value" == "debug" || "$value" == "info" || "$value" == "warn" || "$value" == "error" ]]
-      ;;
+    BOT_TOKEN) [[ "$value" =~ ^[0-9]{5,}:[A-Za-z0-9_-]+$ ]] ;;
+    SUPER_OWNER_ID) [[ "$value" =~ ^[1-9][0-9]*$ && "$value" != "123456789" ]] ;;
+    APP_ENV) [[ "$value" == "production" || "$value" == "development" ]] ;;
+    LOG_LEVEL) [[ "$value" == "debug" || "$value" == "info" || "$value" == "warn" || "$value" == "error" ]] ;;
     GROUP_STORAGE_DIR)
       [[ "$value" == /* && "$value" != *[[:space:]]* ]] || return 1
       python3 - "$value" "$INSTALL_DIR" <<'PYDIR'
@@ -138,9 +127,7 @@ positive = any(float(number) > 0 for number, _ in parts)
 raise SystemExit(0 if valid and positive else 1)
 PYDURATION
       ;;
-    *)
-      [[ -n "$value" ]]
-      ;;
+    *) [[ -n "$value" ]] ;;
   esac
 }
 
@@ -151,14 +138,12 @@ prompt_required() {
     info "$label already exists in .env; keeping the saved value."
     return 0
   fi
-
   while true; do
+    printf '%s: ' "$label" > /dev/tty
     if [[ "$secret" == "true" ]]; then
-      printf '%s: ' "$label" > /dev/tty
       IFS= read -r -s value < /dev/tty
       printf '\n' > /dev/tty
     else
-      printf '%s: ' "$label" > /dev/tty
       IFS= read -r value < /dev/tty
     fi
     if is_valid_value "$key" "$value"; then
@@ -190,91 +175,61 @@ prompt_with_default() {
   done
 }
 
-info "First-time configuration (saved values will not be requested again)."
+ensure_mysql_database() {
+  local dsn user password host port database
+  dsn="$(read_env_value MYSQL_DSN)"
+  if [[ -n "$dsn" ]]; then
+    mapfile -t parsed < <(python3 - "$dsn" <<'PYDSN'
+import re, sys
+m = re.match(r"^([^:]+):([^@]+)@tcp\(([^):]+):([0-9]+)\)/([^?]+)", sys.argv[1])
+if m:
+    print("\n".join(m.groups()))
+PYDSN
+    )
+    if [[ "${#parsed[@]}" -eq 5 ]]; then
+      user="${parsed[0]}"; password="${parsed[1]}"; host="${parsed[2]}"; port="${parsed[3]}"; database="${parsed[4]}"
+      if MYSQL_PWD="$password" mysql --protocol=tcp --host="$host" --port="$port" --user="$user" "$database" -Nse 'SELECT 1' >/dev/null 2>&1; then
+        info "MySQL database and credentials already exist in .env; keeping the saved credentials."
+        return 0
+      fi
+    fi
+  fi
+
+  info "Creating/verifying the Wolf Security MySQL database and dedicated user automatically..."
+  mysql --protocol=socket --user=root -Nse 'SELECT 1' >/dev/null 2>&1 || fail "Cannot access MySQL as local root via socket. Enable local root socket authentication or grant root access before installation. No database password is requested or stored by this installer."
+
+  user="wolf_security"
+  password="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+  database="wolf_security"
+  mysql --protocol=socket --user=root <<SQL
+CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '${user}'@'127.0.0.1' IDENTIFIED BY '${password}';
+ALTER USER '${user}'@'127.0.0.1' IDENTIFIED BY '${password}';
+GRANT ALL PRIVILEGES ON \`${database}\`.* TO '${user}'@'127.0.0.1';
+GRANT CREATE ON *.* TO '${user}'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON \`wolf\\_group\\_%\`.* TO '${user}'@'127.0.0.1';
+FLUSH PRIVILEGES;
+SQL
+  dsn="${user}:${password}@tcp(127.0.0.1:3306)/${database}?parseTime=true&charset=utf8mb4"
+  write_env_value MYSQL_DSN "$dsn"
+  unset password dsn
+  info "MySQL database, dedicated user, and random 256-bit password are ready; DSN saved in .env."
+}
+
+info "First-time configuration (valid saved values will not be requested again)."
 prompt_required BOT_TOKEN "Telegram Bot Token (from BotFather)" true
 prompt_required SUPER_OWNER_ID "Numeric Telegram ID of the super owner" false
+ensure_mysql_database
 prompt_with_default APP_ENV "Application environment" "production"
 prompt_with_default LOG_LEVEL "Log level (debug/info/warn/error)" "info"
 prompt_with_default GROUP_STORAGE_DIR "Group data directory (inside /opt/wolf_security, no spaces)" "${INSTALL_DIR}/storage/groups"
 prompt_with_default POLLING_TIMEOUT "Telegram polling timeout" "10s"
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-
-# Provision the local MySQL database and a dedicated application account.
-# A 256-bit random password is generated automatically and stored only in .env;
-# reruns preserve a password previously generated by this installer.
-ensure_mysql_database() {
-  local current_dsn password client_cnf generated_dsn_re
-  MYSQL_CLI="$(command -v mysql || command -v mariadb || true)"
-  [[ -n "$MYSQL_CLI" ]] || fail "MySQL client is missing. Install and start MySQL before running this installer."
-
-  if ! systemctl is-active --quiet mysql.service && ! systemctl is-active --quiet mariadb.service; then
-    if systemctl cat mysql.service >/dev/null 2>&1; then
-      systemctl start mysql.service || fail "Could not start mysql.service."
-    elif systemctl cat mariadb.service >/dev/null 2>&1; then
-      systemctl start mariadb.service || fail "Could not start mariadb.service."
-    else
-      fail "No mysql.service or mariadb.service was found. Install MySQL and try again."
-    fi
-  fi
-
-  if ! "$MYSQL_CLI" --protocol=socket --user=root --batch --skip-column-names -e 'SELECT 1' >/dev/null 2>&1; then
-    fail "Cannot access MySQL as root through the local socket. Run the installer on the MySQL host with root socket authentication enabled."
-  fi
-
-  current_dsn="$(read_env_value MYSQL_DSN)"
-  generated_dsn_re='^wolf_security:([a-f0-9]{64})@tcp\(127\.0\.0\.1:3306\)/wolf_security\?charset=utf8mb4&parseTime=true&loc=Local$'
-  if [[ "$current_dsn" =~ $generated_dsn_re ]]; then
-    password="${BASH_REMATCH[1]}"
-  else
-    password="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-  fi
-
-  MYSQL_DSN="wolf_security:${password}@tcp(127.0.0.1:3306)/wolf_security?charset=utf8mb4&parseTime=true&loc=Local"
-  write_env_value MYSQL_DSN "$MYSQL_DSN"
-
-  # The generated password is hexadecimal, so it is safe in this SQL string.
-  if ! "$MYSQL_CLI" --protocol=socket --user=root <<SQL
-CREATE DATABASE IF NOT EXISTS \`wolf_security\`
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'wolf_security'@'127.0.0.1' IDENTIFIED BY '${password}';
-ALTER USER 'wolf_security'@'127.0.0.1' IDENTIFIED BY '${password}';
-GRANT ALL PRIVILEGES ON \`wolf_security\`.* TO 'wolf_security'@'127.0.0.1';
-GRANT CREATE ON *.* TO 'wolf_security'@'127.0.0.1';
-GRANT ALL PRIVILEGES ON \`wolf\_group\_%\`.* TO 'wolf_security'@'127.0.0.1';
-FLUSH PRIVILEGES;
-SQL
-  then
-    fail "Could not create/configure the Wolf Security MySQL database and account."
-  fi
-
-  # Verify that the application credentials really work over the same TCP
-  # connection used by the Go MySQL driver. The temporary file is mode 0600.
-  client_cnf="$TMP/mysql-client.cnf"
-  cat > "$client_cnf" <<CNF
-[client]
-user=wolf_security
-password=${password}
-host=127.0.0.1
-port=3306
-protocol=tcp
-database=wolf_security
-CNF
-  chmod 0600 "$client_cnf"
-  if ! "$MYSQL_CLI" --defaults-extra-file="$client_cnf" --batch --skip-column-names -e 'SELECT 1' >/dev/null 2>&1; then
-    fail "MySQL account was created, but its TCP connection test failed."
-  fi
-
-  unset password current_dsn
-  info "MySQL database, dedicated user, and random strong password were created/verified automatically."
-}
-
-ensure_mysql_database
-
 info "Downloading the latest public GitHub Release..."
-if ! curl -fsSL --retry 2 -H 'Accept: application/vnd.github+json' -H 'User-Agent: Wolf-Security-Installer' "$API" -o "$TMP/release.json"; then
-  fail "Could not read the latest public Release. Check that a GitHub Release has been published."
-fi
+curl -fsSL --retry 2 -H 'Accept: application/vnd.github+json' -H 'User-Agent: Wolf-Security-Installer' "$API" -o "$TMP/release.json" || fail "Could not read the latest public GitHub Release. Make sure a Release has been published."
+
 ASSET_URL="$(python3 - "$TMP/release.json" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
@@ -285,9 +240,20 @@ for asset in data.get("assets", []):
         break
 PY
 )"
-[[ -n "$ASSET_URL" ]] || fail "Latest Release does not contain wolf_security_linux_amd64.tar.gz."
-
-curl -fsSL --retry 2 -H 'User-Agent: Wolf-Security-Installer' "$ASSET_URL" -o "$TMP/release.tar.gz" || fail "Could not download the public Release asset."
+CHECKSUM_URL="$(python3 - "$TMP/release.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+for asset in data.get("assets", []):
+    if asset.get("name") == "checksums.txt":
+        print(asset.get("browser_download_url", ""))
+        break
+PY
+)"
+[[ -n "$ASSET_URL" && -n "$CHECKSUM_URL" ]] || fail "Latest public Release is missing the binary or checksum asset."
+curl -fsSL --retry 2 -H 'User-Agent: Wolf-Security-Installer' "$ASSET_URL" -o "$TMP/release.tar.gz" || fail "Could not download the Release asset."
+curl -fsSL --retry 2 -H 'User-Agent: Wolf-Security-Installer' "$CHECKSUM_URL" -o "$TMP/checksums.txt" || fail "Could not download the checksum asset."
+(cd "$TMP" && grep 'wolf_security_linux_amd64.tar.gz$' checksums.txt | sha256sum -c -) || fail "Release checksum verification failed."
 tar -xzf "$TMP/release.tar.gz" -C "$TMP"
 [[ -s "$TMP/wolf_security" ]] || fail "Release archive does not contain the wolf_security executable."
 
@@ -333,4 +299,4 @@ if ! systemctl restart "$SERVICE"; then
   fail "Installation files are in place, but the service did not start. Check MySQL and .env."
 fi
 info "Installation completed and Wolf Security is running."
-info "Configuration saved at ${ENV_FILE}; future runs reuse it and ask only for missing values."
+info "Configuration saved at ${ENV_FILE}; future runs reuse valid values and ask only for missing values."

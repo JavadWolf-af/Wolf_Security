@@ -46,6 +46,7 @@ func main() {
 		log.Fatalf("owner repository check failed: %v", err)
 	}
 	groups := groupstore.New(cfg.MySQLDSN, cfg.GroupStorage)
+	defer groups.Close()
 	handlers.Register(bot, cfg, repo, groups, logger)
 
 	stop := make(chan os.Signal, 1)

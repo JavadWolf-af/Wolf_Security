@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 var ErrOwnerAlreadyExists = errors.New("owner or group is already registered")
@@ -101,6 +102,24 @@ func (r *Repository) ListOwners(ctx context.Context, limit int) ([]Owner, error)
 		limit = 50
 	}
 	rows, err := r.db.QueryContext(ctx, ownerSelectWithProfile+` ORDER BY o.created_at DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var owners []Owner
+	for rows.Next() {
+		var o Owner
+		if err := rows.Scan(&o.TelegramID, &o.Username, &o.FirstName, &o.LastName, &o.GroupChatID, &o.GroupTitle, &o.Active); err != nil {
+			return nil, err
+		}
+		owners = append(owners, o)
+	}
+	return owners, rows.Err()
+}
+
+// ListAllOwners returns all registered owners for broadcasts and cross-panel summaries.
+func (r *Repository) ListAllOwners(ctx context.Context) ([]Owner, error) {
+	rows, err := r.db.QueryContext(ctx, ownerSelectWithProfile+` ORDER BY o.created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -292,3 +311,94 @@ func (r *Repository) UpdateOwnerProfile(ctx context.Context, id int64, username,
 	_, err := r.db.ExecContext(ctx, `UPDATE group_owners SET username=?, first_name=?, last_name=? WHERE telegram_id=?`, username, firstName, lastName, id)
 	return err
 }
+
+// FindByGroupChatID returns the owner record attached to a Telegram group.
+func (r *Repository) FindByGroupChatID(ctx context.Context, groupID int64) (Owner, error) {
+	var o Owner
+	err := r.db.QueryRowContext(ctx, ownerSelectWithProfile+` WHERE o.group_chat_id=? LIMIT 1`, groupID).
+		Scan(&o.TelegramID, &o.Username, &o.FirstName, &o.LastName, &o.GroupChatID, &o.GroupTitle, &o.Active)
+	return o, err
+}
+
+// GroupChatIDs returns all registered group identifiers, including inactive owners,
+// because scheduled moderation actions must still be completed for every provisioned group.
+func (r *Repository) GroupChatIDs(ctx context.Context) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT group_chat_id FROM group_owners ORDER BY group_chat_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (r *Repository) Overview(ctx context.Context) (activeOwners, inactiveOwners, activeGroups, knownUsers, mandatoryChats int64, err error) {
+	if err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_owners WHERE active=TRUE`).Scan(&activeOwners); err != nil {
+		return
+	}
+	if err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_owners WHERE active=FALSE`).Scan(&inactiveOwners); err != nil {
+		return
+	}
+	if err = r.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT group_chat_id) FROM group_owners WHERE active=TRUE`).Scan(&activeGroups); err != nil {
+		return
+	}
+	if err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM bot_users`).Scan(&knownUsers); err != nil {
+		return
+	}
+	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mandatory_chats WHERE active=TRUE`).Scan(&mandatoryChats)
+	return
+}
+
+type AuditEntry struct {
+	ActorID   int64
+	Action    string
+	Scope     string
+	Details   string
+	CreatedAt time.Time
+}
+
+func (r *Repository) RecordAudit(ctx context.Context, actorID int64, action, scope, details string) error {
+	_, err := r.db.ExecContext(ctx, `INSERT INTO audit_logs (actor_id, action, scope, details) VALUES (?, ?, ?, ?)`, actorID, action, scope, details)
+	return err
+}
+
+func (r *Repository) RecentAudit(ctx context.Context, limit int) ([]AuditEntry, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT actor_id, action, scope, details, created_at FROM audit_logs ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []AuditEntry
+	for rows.Next() {
+		var e AuditEntry
+		if err := rows.Scan(&e.ActorID, &e.Action, &e.Scope, &e.Details, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		result = append(result, e)
+	}
+	return result, rows.Err()
+}
+
+func (r *Repository) Setting(ctx context.Context, key string) (string, error) {
+	var value string
+	err := r.db.QueryRowContext(ctx, `SELECT setting_value FROM system_settings WHERE setting_key=?`, key).Scan(&value)
+	return value, err
+}
+
+func (r *Repository) SetSetting(ctx context.Context, key, value string) error {
+	_, err := r.db.ExecContext(ctx, `INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, key, value)
+	return err
+}
+
+// DBPing checks connectivity to the central MySQL database.
+func (r *Repository) DBPing(ctx context.Context) error { return r.db.PingContext(ctx) }

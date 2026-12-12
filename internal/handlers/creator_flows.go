@@ -219,12 +219,15 @@ func (h *Handler) handleCreatorButton(c tele.Context, text string) (bool, error)
 	switch text {
 	case keyboards.CreatorGroups:
 		h.clearCreatorFlow(userID)
+		h.clearFeatureFlow(userID)
 		return true, c.Send("<b>👥 مدیریت گروه‌ها</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
 	case keyboards.CreatorMandatory:
 		h.clearCreatorFlow(userID)
+		h.clearFeatureFlow(userID)
 		return true, c.Send("<b>📢 مدیریت کانال و گروه اجباری</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorMandatoryMenu()})
 	case keyboards.CreatorBackToPanel:
 		h.clearCreatorFlow(userID)
+		h.clearFeatureFlow(userID)
 		return true, c.Send(h.creatorDashboard(c.Sender()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorPanel()})
 	case keyboards.CreatorAddOwner:
 		h.beginCreatorFlow(userID, flowOwnerAddTelegramID, nil, creatorMenuGroups)
@@ -342,7 +345,7 @@ func (h *Handler) saveOwnerForChat(ctx context.Context, values map[string]string
 	if err != nil || telegramID <= 0 {
 		return fmt.Errorf("invalid pending owner Telegram ID")
 	}
-	return h.owners.AddOwner(ctx, owner.Owner{
+	err = h.owners.AddOwner(ctx, owner.Owner{
 		TelegramID:  telegramID,
 		Username:    values["username"],
 		FirstName:   values["first_name"],
@@ -350,6 +353,10 @@ func (h *Handler) saveOwnerForChat(ctx context.Context, values map[string]string
 		GroupChatID: chat.ID,
 		GroupTitle:  chat.Title,
 	})
+	if err == nil {
+		_ = h.owners.RecordAudit(ctx, h.cfg.SuperOwnerID, "owner_registered", "owners", fmt.Sprintf("owner=%d group=%d", telegramID, chat.ID))
+	}
+	return err
 }
 
 func (h *Handler) ownerRegistrationError(c tele.Context, groupID int64, err error) error {
@@ -500,6 +507,11 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		if err := h.owners.SetOwnerActive(ctx, id, active); err != nil {
 			return c.Send("❌ مالک پیدا نشد یا تغییر وضعیت انجام نشد.")
 		}
+		stateForLog := "inactive"
+		if active {
+			stateForLog = "active"
+		}
+		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "owner_status", "owners", fmt.Sprintf("owner=%d status=%s", id, stateForLog))
 		h.clearCreatorFlow(c.Sender().ID)
 		state := "غیرفعال شد"
 		if active {
@@ -526,6 +538,7 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		if err := h.owners.DeleteOwner(ctx, id); err != nil {
 			return c.Send("❌ مالک پیدا نشد یا حذف انجام نشد.")
 		}
+		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "owner_deleted", "owners", fmt.Sprintf("owner=%d", id))
 		h.clearCreatorFlow(c.Sender().ID)
 		return c.Send(fmt.Sprintf("✅ رکورد مالک <code>%d</code> حذف شد. دیتابیس گروه برای جلوگیری از حذف ناخواسته اطلاعات، باقی می‌ماند.", id), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
 
@@ -562,6 +575,7 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		if err := h.owners.DeleteMandatoryChat(ctx, id); err != nil {
 			return c.Send("❌ مقصد پیدا نشد یا حذف آن ناموفق بود.")
 		}
+		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "mandatory_deleted", "mandatory", fmt.Sprintf("chat=%d", id))
 		h.clearCreatorFlow(c.Sender().ID)
 		return c.Send("✅ مقصد از فهرست جوین اجباری حذف شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorMandatoryMenu()})
 
@@ -608,6 +622,11 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		if err := h.owners.SetMandatoryActive(ctx, active); err != nil {
 			return c.Send("❌ تغییر وضعیت جوین اجباری ناموفق بود.")
 		}
+		statusForLog := "off"
+		if active {
+			statusForLog = "on"
+		}
+		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "mandatory_status", "mandatory", statusForLog)
 		h.clearCreatorFlow(c.Sender().ID)
 		state := "غیرفعال شد"
 		if active {
@@ -758,6 +777,7 @@ func (h *Handler) persistMandatoryChat(c tele.Context, flow creatorFlow) error {
 		h.log.Error("save mandatory chat", "chat_id", chatID, "error", err)
 		return c.Send("❌ ذخیره مقصد ناموفق بود. ممکن است این مقصد قبلاً ثبت شده باشد یا شناسه قبلی وجود نداشته باشد.")
 	}
+	_ = h.owners.RecordAudit(ctx, c.Sender().ID, "mandatory_saved", "mandatory", fmt.Sprintf("chat=%d action=%s", chatID, flow.Values["action"]))
 	h.clearCreatorFlow(c.Sender().ID)
 	actionText := "به فهرست جوین اجباری اضافه شد"
 	if flow.Values["action"] == "update" {

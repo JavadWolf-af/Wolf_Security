@@ -74,6 +74,21 @@ func (s *Store) Migrate(ctx context.Context) error {
 			first_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+		`CREATE TABLE IF NOT EXISTS audit_logs (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+			actor_id BIGINT NOT NULL DEFAULT 0,
+			action VARCHAR(64) NOT NULL,
+			scope VARCHAR(64) NOT NULL DEFAULT 'system',
+			details TEXT NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			INDEX idx_audit_created (created_at),
+			INDEX idx_audit_actor (actor_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+		`CREATE TABLE IF NOT EXISTS system_settings (
+			setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
+			setting_value TEXT NOT NULL,
+			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 	for _, stmt := range statements {
 		if _, err := s.DB.ExecContext(ctx, stmt); err != nil {

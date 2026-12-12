@@ -8,16 +8,24 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/go-sql-driver/mysql"
 )
 
-type Store struct{ baseDSN, root string }
+type Store struct {
+	baseDSN string
+	root    string
+	mu      sync.Mutex
+	dbs     map[int64]*sql.DB
+}
 
-func New(baseDSN, root string) *Store { return &Store{baseDSN: baseDSN, root: root} }
+func New(baseDSN, root string) *Store {
+	return &Store{baseDSN: baseDSN, root: root, dbs: make(map[int64]*sql.DB)}
+}
 
-// Provision creates one MySQL database and one filesystem directory per Telegram group.
-// The MySQL account in MYSQL_DSN must have CREATE DATABASE privileges.
+// Provision creates the per-group MySQL database, applies migrations and creates
+// the group's isolated filesystem directories.
 func (s *Store) Provision(ctx context.Context, chatID int64) error {
 	if chatID == 0 {
 		return fmt.Errorf("group chat ID cannot be zero")
@@ -36,32 +44,50 @@ func (s *Store) Provision(ctx context.Context, chatID int64) error {
 	if err := adminDB.PingContext(ctx); err != nil {
 		return fmt.Errorf("connect MySQL server: %w", err)
 	}
-	// name is generated exclusively from a signed integer, not user input.
+	// The database name is derived only from a signed Telegram chat ID.
 	if _, err := adminDB.ExecContext(ctx, "CREATE DATABASE IF NOT EXISTS `"+name+"` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"); err != nil {
 		return fmt.Errorf("create group database %s: %w", name, err)
+	}
+
+	s.mu.Lock()
+	if existing := s.dbs[chatID]; existing != nil {
+		if err := migrateGroup(ctx, existing); err == nil {
+			s.mu.Unlock()
+			return s.ensureDirectories(chatID)
+		}
+		_ = existing.Close()
+		delete(s.dbs, chatID)
 	}
 	cfg.DBName = name
 	groupDB, err := sql.Open("mysql", cfg.FormatDSN())
 	if err != nil {
+		s.mu.Unlock()
 		return err
 	}
-	defer groupDB.Close()
+	groupDB.SetMaxOpenConns(4)
+	groupDB.SetMaxIdleConns(2)
 	if err := groupDB.PingContext(ctx); err != nil {
-		return err
+		_ = groupDB.Close()
+		s.mu.Unlock()
+		return fmt.Errorf("connect group database: %w", err)
 	}
 	if err := migrateGroup(ctx, groupDB); err != nil {
+		_ = groupDB.Close()
+		s.mu.Unlock()
 		return err
 	}
-	folder := filepath.Join(s.root, FolderName(chatID))
-	for _, dir := range []string{folder, filepath.Join(folder, "admins"), filepath.Join(folder, "special"), filepath.Join(folder, "members"), filepath.Join(folder, "settings")} {
-		if err := os.MkdirAll(dir, 0750); err != nil {
-			return fmt.Errorf("create group storage directory: %w", err)
-		}
-	}
-	return nil
+	s.dbs[chatID] = groupDB
+	s.mu.Unlock()
+	return s.ensureDirectories(chatID)
 }
 
+// Open returns the cached connection pool for this group. Pools are closed by Store.Close.
 func (s *Store) Open(ctx context.Context, chatID int64) (*sql.DB, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if db := s.dbs[chatID]; db != nil {
+		return db, nil
+	}
 	cfg, err := mysql.ParseDSN(s.baseDSN)
 	if err != nil {
 		return nil, err
@@ -71,13 +97,48 @@ func (s *Store) Open(ctx context.Context, chatID int64) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(8)
-	db.SetMaxIdleConns(3)
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(2)
 	if err := db.PingContext(ctx); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
+	if err := migrateGroup(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	s.dbs[chatID] = db
 	return db, nil
+}
+
+func (s *Store) ensureDirectories(chatID int64) error {
+	folder := filepath.Join(s.root, FolderName(chatID))
+	for _, dir := range []string{
+		folder,
+		filepath.Join(folder, "admins"),
+		filepath.Join(folder, "special"),
+		filepath.Join(folder, "members"),
+		filepath.Join(folder, "settings"),
+		filepath.Join(folder, "backups"),
+	} {
+		if err := os.MkdirAll(dir, 0750); err != nil {
+			return fmt.Errorf("create group storage directory: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var first error
+	for id, db := range s.dbs {
+		if err := db.Close(); err != nil && first == nil {
+			first = fmt.Errorf("close group database %d: %w", id, err)
+		}
+		delete(s.dbs, id)
+	}
+	return first
 }
 
 func DatabaseName(chatID int64) string {
@@ -87,18 +148,83 @@ func DatabaseName(chatID int64) string {
 	}
 	return "wolf_group_" + id
 }
+
 func FolderName(chatID int64) string { return DatabaseName(chatID) }
 
 func migrateGroup(ctx context.Context, db *sql.DB) error {
 	queries := []string{
-		`CREATE TABLE IF NOT EXISTS group_settings (setting_key VARCHAR(100) PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS admins (telegram_id BIGINT PRIMARY KEY, username VARCHAR(64) NOT NULL DEFAULT '', display_name VARCHAR(255) NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS special_members (telegram_id BIGINT PRIMARY KEY, username VARCHAR(64) NOT NULL DEFAULT '', display_name VARCHAR(255) NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS members (telegram_id BIGINT PRIMARY KEY, username VARCHAR(64) NOT NULL DEFAULT '', display_name VARCHAR(255) NOT NULL DEFAULT '', joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS group_settings (
+			setting_key VARCHAR(100) PRIMARY KEY,
+			setting_value TEXT NOT NULL,
+			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS admins (
+			telegram_id BIGINT PRIMARY KEY,
+			username VARCHAR(64) NOT NULL DEFAULT '',
+			display_name VARCHAR(255) NOT NULL DEFAULT '',
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS special_members (
+			telegram_id BIGINT PRIMARY KEY,
+			username VARCHAR(64) NOT NULL DEFAULT '',
+			display_name VARCHAR(255) NOT NULL DEFAULT '',
+			expires_at_unix BIGINT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS members (
+			telegram_id BIGINT PRIMARY KEY,
+			username VARCHAR(64) NOT NULL DEFAULT '',
+			display_name VARCHAR(255) NOT NULL DEFAULT '',
+			joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+			INDEX idx_members_username (username)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS warnings (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+			user_id BIGINT NOT NULL,
+			username VARCHAR(64) NOT NULL DEFAULT '',
+			display_name VARCHAR(255) NOT NULL DEFAULT '',
+			actor_id BIGINT NOT NULL,
+			reason TEXT NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			INDEX idx_warnings_user (user_id, created_at)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS scheduled_actions (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+			action_type VARCHAR(16) NOT NULL,
+			user_id BIGINT NOT NULL,
+			execute_at_unix BIGINT NOT NULL,
+			actor_id BIGINT NOT NULL DEFAULT 0,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE KEY uniq_scheduled_action (action_type, user_id),
+			INDEX idx_scheduled_due (execute_at_unix)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS moderation_logs (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+			actor_id BIGINT NOT NULL,
+			actor_role VARCHAR(24) NOT NULL,
+			action VARCHAR(40) NOT NULL,
+			target_id BIGINT NOT NULL DEFAULT 0,
+			target_username VARCHAR(64) NOT NULL DEFAULT '',
+			details TEXT NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			INDEX idx_moderation_logs_created (created_at)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	}
-	for _, q := range queries {
-		if _, err := db.ExecContext(ctx, q); err != nil {
+	for _, query := range queries {
+		if _, err := db.ExecContext(ctx, query); err != nil {
 			return fmt.Errorf("migrate group database: %w", err)
+		}
+	}
+
+	// Upgrade databases created by older releases where special_members had no expiry column.
+	var columnCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='special_members' AND COLUMN_NAME='expires_at_unix'`).Scan(&columnCount); err != nil {
+		return fmt.Errorf("check special member expiry column: %w", err)
+	}
+	if columnCount == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE special_members ADD COLUMN expires_at_unix BIGINT NULL AFTER display_name`); err != nil {
+			return fmt.Errorf("add special member expiry column: %w", err)
 		}
 	}
 	return nil

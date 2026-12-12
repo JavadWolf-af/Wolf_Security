@@ -36,11 +36,28 @@ func assertTwoButtonsPerRow(t *testing.T, markup *tele.ReplyMarkup, rows int) {
 	}
 }
 
-func TestCreatorPanelHasOnlyTwoStyledReplyButtons(t *testing.T) {
+func TestCreatorPanelHasNineFeatureButtons(t *testing.T) {
 	m := CreatorPanel()
-	assertTwoButtonsPerRow(t, m, 1)
-	if m.ReplyKeyboard[0][0].Text != CreatorGroups || m.ReplyKeyboard[0][1].Text != CreatorMandatory {
-		t.Fatalf("unexpected creator root buttons: %#v", m.ReplyKeyboard[0])
+	assertStyledRows(t, m)
+	if len(m.ReplyKeyboard) != 5 {
+		t.Fatalf("expected five rows, got %d", len(m.ReplyKeyboard))
+	}
+	expected := [][]string{
+		{CreatorGroups, CreatorMandatory},
+		{CreatorStats, CreatorBroadcast},
+		{CreatorSecurity, CreatorServer},
+		{CreatorAudit, CreatorBackup},
+		{CreatorSettings},
+	}
+	for i, row := range expected {
+		if len(m.ReplyKeyboard[i]) != len(row) {
+			t.Fatalf("row %d expected %d buttons, got %d", i+1, len(row), len(m.ReplyKeyboard[i]))
+		}
+		for j, label := range row {
+			if m.ReplyKeyboard[i][j].Text != label {
+				t.Fatalf("unexpected creator button at row %d col %d", i+1, j+1)
+			}
+		}
 	}
 }
 

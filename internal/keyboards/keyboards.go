@@ -3,11 +3,23 @@ package keyboards
 import tele "gopkg.in/telebot.v4"
 
 const (
-	CreatorGroups    = "👥 مدیریت گروه‌ها"
-	CreatorMandatory = "📢 مدیریت کانال و گروه اجباری"
-
-	CreatorBackToPanel = "🔙 بازگشت به پنل سازنده"
-	CreatorBackStep    = "🔙 بازگشت به مرحله قبل"
+	CreatorGroups          = "👥 مدیریت گروه‌ها"
+	CreatorMandatory       = "📢 مدیریت کانال و گروه اجباری"
+	CreatorStats           = "📊 گزارش و آمار"
+	CreatorBroadcast       = "📣 پیام همگانی"
+	CreatorSecurity        = "🛡️ مدیریت امنیت و دسترسی"
+	CreatorServer          = "🖥️ مدیریت سرور"
+	CreatorAudit           = "📜 گزارش رخدادها"
+	CreatorBackup          = "💾 پشتیبان‌گیری و بازیابی"
+	CreatorSettings        = "⚙️ تنظیمات عمومی ربات"
+	CreatorBackToPanel     = "🔙 بازگشت به پنل سازنده"
+	CreatorBackStep        = "🔙 بازگشت به مرحله قبل"
+	CreatorBroadcastSend   = "✅ ارسال همگانی"
+	CreatorBroadcastCancel = "❌ لغو ارسال"
+	CreatorMaintenanceOn   = "🟢 فعال‌سازی تعمیرات"
+	CreatorMaintenanceOff  = "🔴 غیرفعال‌سازی تعمیرات"
+	CreatorBackupNow       = "📦 ساخت و ارسال پشتیبان"
+	CreatorRestoreHelp     = "♻️ راهنمای بازیابی پشتیبان"
 
 	CreatorAddOwner     = "➕ ثبت مالک جدید"
 	CreatorListOwners   = "📋 فهرست مالکان"
@@ -28,6 +40,20 @@ const (
 	OwnerSpecial     = "⭐ مدیریت ویژه"
 	OwnerMembers     = "👥 مدیریت اعضا"
 	OwnerBackToPanel = "🔙 بازگشت به پنل مالک گروه"
+	OwnerBackStep    = "🔙 بازگشت به مرحله قبل"
+
+	OwnerAdminAdd      = "➕ تنظیم مدیر"
+	OwnerAdminList     = "📋 فهرست مدیران"
+	OwnerAdminRemove   = "🗑 حذف مدیر"
+	OwnerSpecialAdd    = "➕ تنظیم ویژه"
+	OwnerSpecialTimed  = "⏳ تنظیم ویژه زمان‌دار"
+	OwnerSpecialList   = "📋 فهرست ویژه"
+	OwnerSpecialRemove = "🗑 حذف ویژه"
+	OwnerBan           = "🚫 بن دائمی"
+	OwnerBanTimed      = "⏱ بن موقت"
+	OwnerMute          = "🔇 سکوت دائمی"
+	OwnerMuteTimed     = "⏱ سکوت موقت"
+	OwnerWarn          = "⚠️ اخطار"
 )
 
 func styled(m *tele.ReplyMarkup, text string, style tele.ButtonStyle) tele.Btn {
@@ -36,13 +62,15 @@ func styled(m *tele.ReplyMarkup, text string, style tele.ButtonStyle) tele.Btn {
 	return button
 }
 
-// CreatorPanel intentionally keeps only the two approved top-level buttons.
 func CreatorPanel() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
-	m.Reply(m.Row(
-		styled(m, CreatorGroups, tele.ButtonStylePrimary),
-		styled(m, CreatorMandatory, tele.ButtonStyleSuccess),
-	))
+	m.Reply(
+		m.Row(styled(m, CreatorGroups, tele.ButtonStylePrimary), styled(m, CreatorMandatory, tele.ButtonStyleSuccess)),
+		m.Row(styled(m, CreatorStats, tele.ButtonStylePrimary), styled(m, CreatorBroadcast, tele.ButtonStyleSuccess)),
+		m.Row(styled(m, CreatorSecurity, tele.ButtonStylePrimary), styled(m, CreatorServer, tele.ButtonStyleSuccess)),
+		m.Row(styled(m, CreatorAudit, tele.ButtonStylePrimary), styled(m, CreatorBackup, tele.ButtonStyleSuccess)),
+		m.Row(styled(m, CreatorSettings, tele.ButtonStylePrimary)),
+	)
 	return m
 }
 
@@ -68,14 +96,34 @@ func CreatorMandatoryMenu() *tele.ReplyMarkup {
 	return m
 }
 
-// CreatorFlowKeyboard exposes a real Reply Keyboard back action while the creator is entering data.
 func CreatorFlowKeyboard() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(m.Row(styled(m, CreatorBackStep, tele.ButtonStylePrimary)))
 	return m
 }
 
-// GroupOwnerPanel contains exactly the four approved buttons for group owners.
+func CreatorBroadcastKeyboard() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(m.Row(styled(m, CreatorBroadcastSend, tele.ButtonStyleSuccess), styled(m, CreatorBroadcastCancel, tele.ButtonStyleDanger)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+	return m
+}
+
+func CreatorSettingsKeyboard(maintenance bool) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	if maintenance {
+		m.Reply(m.Row(styled(m, CreatorMaintenanceOff, tele.ButtonStyleSuccess)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+	} else {
+		m.Reply(m.Row(styled(m, CreatorMaintenanceOn, tele.ButtonStyleDanger)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+	}
+	return m
+}
+
+func CreatorFeatureBack() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+	return m
+}
+
 func GroupOwnerPanel() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(
@@ -85,9 +133,57 @@ func GroupOwnerPanel() *tele.ReplyMarkup {
 	return m
 }
 
-// GroupOwnerSectionBack is shown inside a group-owner section and returns to its dashboard.
 func GroupOwnerSectionBack() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(m.Row(styled(m, OwnerBackToPanel, tele.ButtonStylePrimary)))
+	return m
+}
+
+func OwnerAdminsMenu() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(
+		m.Row(styled(m, OwnerAdminAdd, tele.ButtonStyleSuccess), styled(m, OwnerAdminList, tele.ButtonStylePrimary)),
+		m.Row(styled(m, OwnerAdminRemove, tele.ButtonStyleDanger)),
+		m.Row(styled(m, OwnerBackToPanel, tele.ButtonStylePrimary)),
+	)
+	return m
+}
+
+func OwnerSpecialMenu() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(
+		m.Row(styled(m, OwnerSpecialAdd, tele.ButtonStyleSuccess), styled(m, OwnerSpecialTimed, tele.ButtonStylePrimary)),
+		m.Row(styled(m, OwnerSpecialList, tele.ButtonStylePrimary), styled(m, OwnerSpecialRemove, tele.ButtonStyleDanger)),
+		m.Row(styled(m, OwnerBackToPanel, tele.ButtonStylePrimary)),
+	)
+	return m
+}
+
+func OwnerMembersMenu() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(
+		m.Row(styled(m, OwnerBan, tele.ButtonStyleDanger), styled(m, OwnerBanTimed, tele.ButtonStylePrimary)),
+		m.Row(styled(m, OwnerMute, tele.ButtonStyleDanger), styled(m, OwnerMuteTimed, tele.ButtonStylePrimary)),
+		m.Row(styled(m, OwnerWarn, tele.ButtonStyleSuccess)),
+		m.Row(styled(m, OwnerBackToPanel, tele.ButtonStylePrimary)),
+	)
+	return m
+}
+
+func OwnerFlowKeyboard() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(m.Row(styled(m, OwnerBackStep, tele.ButtonStylePrimary)))
+	return m
+}
+
+func CreatorBackupMenu() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(m.Row(styled(m, CreatorBackupNow, tele.ButtonStyleSuccess), styled(m, CreatorRestoreHelp, tele.ButtonStylePrimary)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+	return m
+}
+
+func CreatorRestoreConfirmKeyboard() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m.Reply(m.Row(styled(m, "تأیید بازیابی", tele.ButtonStyleDanger), styled(m, "لغو بازیابی", tele.ButtonStylePrimary)))
 	return m
 }
