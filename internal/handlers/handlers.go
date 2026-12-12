@@ -1,0 +1,263 @@
+package handlers
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"html"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/JavadWolf-af/Wolf_Security/internal/config"
+	"github.com/JavadWolf-af/Wolf_Security/internal/groupstore"
+	"github.com/JavadWolf-af/Wolf_Security/internal/keyboards"
+	"github.com/JavadWolf-af/Wolf_Security/internal/owner"
+	"github.com/JavadWolf-af/Wolf_Security/internal/serverinfo"
+	tele "gopkg.in/telebot.v4"
+)
+
+const welcome = `<b>WOLF SECURITY</b>
+
+سیستم امنیت و مدیریت گروه تلگرام
+
+سلام، به Wolf Security خوش آمدید! 🐺
+
+ربات شما برای مدیریت و محافظت از گروه‌های تلگرام آماده است.
+
+<b>امکانات ربات:</b>
+- 🛡️ مدیریت اعضا و دسترسی‌ها
+- 🚫 بن و رفع بن
+- 🔇 سکوت و رفع سکوت
+- ⚠️ سیستم اخطار
+- 👑 مدیریت مدیران و کاربران ویژه
+- ⚙️ پنل تنظیمات اختصاصی گروه
+
+برای شروع، از دکمه‌های زیر استفاده کنید.`
+
+type Handler struct {
+	cfg    config.Config
+	bot    *tele.Bot
+	owners *owner.Repository
+	groups *groupstore.Store
+	log    *slog.Logger
+}
+
+func Register(b *tele.Bot, cfg config.Config, owners *owner.Repository, groups *groupstore.Store, logger *slog.Logger) {
+	h := &Handler{cfg: cfg, bot: b, owners: owners, groups: groups, log: logger}
+	b.Handle("/start", h.start)
+	b.Handle(tele.OnText, h.panelButton)
+}
+
+func (h *Handler) start(c tele.Context) error {
+	if c.Chat() == nil || c.Chat().Type != tele.ChatPrivate {
+		return nil
+	}
+	user := c.Sender()
+	if user == nil {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	firstStart, recordErr := h.owners.RecordStart(ctx, user.ID, user.Username, user.FirstName, user.LastName)
+	if recordErr != nil {
+		h.log.Error("record bot user start", "user_id", user.ID, "error", recordErr)
+	} else if firstStart {
+		if err := c.Send(welcome, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+			return err
+		}
+	}
+	if user.ID == h.cfg.SuperOwnerID {
+		return c.Send(h.creatorDashboard(user), keyboards.CreatorPanel(), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	}
+	if err := h.owners.UpdateOwnerProfile(ctx, user.ID, user.Username, user.FirstName, user.LastName); err != nil {
+		h.log.Error("update owner profile", "user_id", user.ID, "error", err)
+	}
+	o, err := h.owners.FindByTelegramID(ctx, user.ID)
+	if err != nil {
+		if err != sql.ErrNoRows {
+			h.log.Error("find group owner", "user_id", user.ID, "error", err)
+		}
+		if firstStart {
+			return nil
+		}
+		return c.Send(welcome, &tele.SendOptions{ParseMode: tele.ModeHTML})
+	}
+	if !o.Active {
+		return c.Send("⛔️ دسترسی مالک گروه شما در حال حاضر غیرفعال است.")
+	}
+	unjoined, err := h.verifyMandatoryMembership(user.ID)
+	if err != nil {
+		h.log.Error("verify mandatory membership", "user_id", user.ID, "error", err)
+		return c.Send("⚠️ در حال حاضر بررسی عضویت در مقصد پشتیبانی امکان‌پذیر نیست. چند لحظه بعد دوباره /start را بزنید.")
+	}
+	if len(unjoined) > 0 {
+		var message strings.Builder
+		message.WriteString("🔒 برای استفاده از پنل Wolf Security ابتدا در مقصدهای زیر عضو شوید:\n\n")
+		for _, chat := range unjoined {
+			title := chat.Title
+			if title == "" {
+				title = "کانال یا گروه پشتیبانی"
+			}
+			link := chat.InviteURL
+			if link == "" && chat.Username != "" {
+				link = "https://t.me/" + strings.TrimPrefix(chat.Username, "@")
+			}
+			if link != "" {
+				message.WriteString("• <a href=\"" + html.EscapeString(link) + "\">" + html.EscapeString(title) + "</a>\n")
+			} else {
+				message.WriteString("• " + html.EscapeString(title) + "\n")
+			}
+		}
+		message.WriteString("\nپس از عضویت، دوباره /start را ارسال کنید.")
+		return c.Send(message.String(), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	}
+	if err := h.verifyGroupBotRights(o.GroupChatID); err != nil {
+		h.log.Warn("group bot permissions not ready", "group_id", o.GroupChatID, "error", err)
+		return c.Send("⚠️ ربات در گروه ثبت‌شده ادمین نیست یا مجوزهای لازم را ندارد.\n\nمالک گروه باید ربات را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند. سپس دوباره /start را ارسال کنید.")
+	}
+	if err := h.groups.Provision(ctx, o.GroupChatID); err != nil {
+		h.log.Error("provision group storage", "group_id", o.GroupChatID, "error", err)
+		return c.Send("❌ آماده‌سازی پایگاه داده اختصاصی گروه ناموفق بود. لطفاً با سازنده ربات تماس بگیرید.")
+	}
+	return c.Send(h.groupDashboard(ctx, o), keyboards.GroupOwnerPanel(), &tele.SendOptions{ParseMode: tele.ModeHTML})
+}
+
+func (h *Handler) creatorDashboard(user *tele.User) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	owners, groups, err := h.owners.Counts(ctx)
+	if err != nil {
+		h.log.Error("read creator dashboard counts", "error", err)
+	}
+	s := serverinfo.Read()
+	creatorName := strings.TrimSpace(user.FirstName + " " + user.LastName)
+	if creatorName == "" {
+		creatorName = "ثبت نشده"
+	}
+	creatorUsername := "ندارد"
+	if user.Username != "" {
+		creatorUsername = "@" + user.Username
+	}
+	return fmt.Sprintf(`<b>🐺 WOLF SECURITY | پنل سازنده</b>
+
+<b>👑 اطلاعات سازنده</b>
+👤 نام: <b>%s</b>
+🔗 نام کاربری: <code>%s</code>
+🆔 شناسه: <code>%d</code>
+
+<b>🖥️ مشخصات سرور</b>
+🏷️ نام میزبان: <code>%s</code>
+⚙️ سیستم: <code>%s</code>
+🧠 پردازنده: <code>%s</code>
+💾 حافظه مصرفی / کل: <code>%s</code>
+💿 فضای آزاد / کل: <code>%s</code>
+
+<b>📊 آمار سامانه</b>
+👑 مالکان فعال: <code>%d</code>
+🛡️ گروه‌های فعال: <code>%d</code>
+
+<i>سامانه مدیریت و امنیت گروه‌های تلگرام</i>`, html.EscapeString(creatorName), html.EscapeString(creatorUsername), h.cfg.SuperOwnerID, html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), owners, groups)
+}
+
+func (h *Handler) groupDashboard(ctx context.Context, o owner.Owner) string {
+	username := "ندارد"
+	if o.Username != "" {
+		username = "@" + o.Username
+	}
+	name := strings.TrimSpace(o.FirstName + " " + o.LastName)
+	if name == "" {
+		name = "ثبت نشده"
+	}
+	var admins, special, members int64
+	db, err := h.groups.Open(ctx, o.GroupChatID)
+	if err == nil {
+		defer db.Close()
+		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM admins`).Scan(&admins)
+		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM special_members`).Scan(&special)
+		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM members`).Scan(&members)
+	} else {
+		h.log.Error("open group database for dashboard", "group_id", o.GroupChatID, "error", err)
+	}
+	if n, err := h.bot.Len(&tele.Chat{ID: o.GroupChatID}); err == nil {
+		members = int64(n)
+	}
+	return fmt.Sprintf(`<b>🐺 WOLF SECURITY | پنل مالک گروه</b>
+
+<b>👑 اطلاعات مالک</b>
+🆔 شناسه عددی: <code>%d</code>
+👤 نام: <b>%s</b>
+🔗 نام کاربری: <code>%s</code>
+
+<b>🏷️ اطلاعات گروه</b>
+📌 نام گروه: <b>%s</b>
+🆔 شناسه گروه: <code>%d</code>
+
+<b>📊 آمار گروه</b>
+🛡️ مدیران تعریف‌شده: <code>%d</code>
+⭐ کاربران ویژه: <code>%d</code>
+👥 اعضای ثبت‌شده: <code>%d</code>`, o.TelegramID, html.EscapeString(name), html.EscapeString(username), html.EscapeString(o.GroupTitle), o.GroupChatID, admins, special, members)
+}
+
+func (h *Handler) verifyMandatoryMembership(userID int64) ([]owner.MandatoryChat, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	chats, err := h.owners.MandatoryChats(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var unjoined []owner.MandatoryChat
+	for _, chat := range chats {
+		member, err := h.bot.ChatMemberOf(&tele.Chat{ID: chat.ID}, &tele.User{ID: userID})
+		if err != nil {
+			return nil, err
+		}
+		if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
+			unjoined = append(unjoined, chat)
+		}
+	}
+	return unjoined, nil
+}
+
+func (h *Handler) verifyGroupBotRights(groupID int64) error {
+	me := h.bot.Me
+	if me == nil {
+		return fmt.Errorf("bot identity is unavailable")
+	}
+	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, me)
+	if err != nil {
+		return err
+	}
+	if member.Role != tele.Administrator && member.Role != tele.Creator {
+		return fmt.Errorf("bot is not an administrator")
+	}
+	if !member.Rights.CanDeleteMessages || !member.Rights.CanRestrictMembers {
+		return fmt.Errorf("missing can_delete_messages or can_restrict_members")
+	}
+	return nil
+}
+
+func (h *Handler) panelButton(c tele.Context) error {
+	if c.Chat() == nil || c.Chat().Type != tele.ChatPrivate || c.Sender() == nil {
+		return nil
+	}
+	text := strings.TrimSpace(c.Text())
+	switch text {
+	case keyboards.CreatorGroups, keyboards.CreatorMandatory:
+		if c.Sender().ID != h.cfg.SuperOwnerID {
+			return nil
+		}
+		return c.Send("این بخش در مرحله بعد توسعه داده می‌شود.")
+	case keyboards.OwnerGroup, keyboards.OwnerAdmins, keyboards.OwnerSpecial, keyboards.OwnerMembers:
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		o, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
+		if err != nil || !o.Active {
+			return nil
+		}
+		return c.Send("این بخش در مرحله بعد توسعه داده می‌شود.")
+	default:
+		return nil
+	}
+}
