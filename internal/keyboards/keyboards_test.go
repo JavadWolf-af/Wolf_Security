@@ -100,13 +100,16 @@ func TestCreatorMandatoryMenuHasSixButtonsAndBack(t *testing.T) {
 	}
 }
 
-func TestCreatorFlowKeyboardHasBackButton(t *testing.T) {
+func TestCreatorFlowKeyboardHasHelpAndBackButtons(t *testing.T) {
 	m := CreatorFlowKeyboard()
-	if len(m.ReplyKeyboard) != 1 || len(m.ReplyKeyboard[0]) != 1 {
-		t.Fatal("creator flow keyboard must contain one Back button")
+	if len(m.ReplyKeyboard) != 1 || len(m.ReplyKeyboard[0]) != 2 {
+		t.Fatal("creator flow keyboard must contain exactly one Help button and one Back button")
 	}
-	if m.ReplyKeyboard[0][0].Text != CreatorBackStep {
-		t.Fatal("creator flow keyboard has an incorrect Back button")
+	if got := m.ReplyKeyboard[0][0].Text; got != CreatorFlowHelp {
+		t.Fatalf("first creator flow button must be %q, got %q", CreatorFlowHelp, got)
+	}
+	if got := m.ReplyKeyboard[0][1].Text; got != CreatorBackStep {
+		t.Fatalf("second creator flow button must be %q, got %q", CreatorBackStep, got)
 	}
 	assertStyledRows(t, m)
 }
