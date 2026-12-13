@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"html"
@@ -21,13 +22,49 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	registered, err := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
-	if err != nil {
-		return nil // This bot only processes moderation commands in groups registered by the creator.
+	// Parse first so ordinary chat messages never create group databases.
+	command, args, isCommand := parseGroupModerationCommand(msg.Text)
+	if !isCommand {
+		return nil
 	}
-	if c.Sender().ID != h.cfg.SuperOwnerID {
+
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	sender := c.Sender()
+	isCreator := isSuperOwnerID(sender.ID, h.cfg.SuperOwnerID)
+
+	registered, lookupErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
+	groupNeedsProvision := false
+	if errors.Is(lookupErr, sql.ErrNoRows) {
+		// The super owner is intentionally allowed to operate in ANY group
+		// where the bot is present, even when that group has no registered owner.
+		if !isCreator {
+			return nil
+		}
+		groupNeedsProvision = true
+		registered = owner.Owner{GroupChatID: c.Chat().ID, Active: true}
+	} else if lookupErr != nil {
+		h.log.Error("lookup group owner before moderation command", "group_id", c.Chat().ID, "error", lookupErr)
+		if isCreator {
+			return h.replyGroup(c, "❌ بررسی اطلاعات گروه ناموفق بود: "+html.EscapeString(lookupErr.Error()))
+		}
+		return nil
+	}
+
+	// The super owner can use the bot in every group, registered or not.
+	// Provision is idempotent and also repairs a missing database behind an
+	// old storage directory. For other users, initialize only missing storage.
+	if isCreator || groupNeedsProvision || !h.groups.IsProvisioned(c.Chat().ID) {
+		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil {
+			h.log.Error("ensure group moderation storage", "group_id", c.Chat().ID, "error", err)
+			if isCreator {
+				return h.replyGroup(c, "❌ آماده‌سازی دیتابیس گروه ناموفق بود: "+html.EscapeString(err.Error()))
+			}
+			return nil
+		}
+	}
+
+	if !isCreator {
 		if maintenance, e := h.owners.Setting(ctx, "maintenance_mode"); e == nil && strings.EqualFold(maintenance, "on") {
 			return nil
 		}
@@ -36,20 +73,17 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil {
 		h.log.Error("open group moderation database", "group_id", c.Chat().ID, "error", err)
+		if isCreator {
+			return h.replyGroup(c, "❌ اتصال به دیتابیس اختصاصی گروه ناموفق بود: "+html.EscapeString(err.Error()))
+		}
 		return nil
 	}
 	repo := moderation.NewRepository(db)
-	sender := c.Sender()
 	_ = repo.UpsertMember(ctx, moderation.Member{
 		TelegramID: sender.ID,
 		Username:   sender.Username,
 		Name:       strings.TrimSpace(sender.FirstName + " " + sender.LastName),
 	})
-
-	command, args, isCommand := parseGroupModerationCommand(msg.Text)
-	if !isCommand {
-		return nil
-	}
 	if command == "راهنما" || command == "دستورات" {
 		return h.sendGroupCommandGuide(c)
 	}
@@ -186,6 +220,30 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	return nil
 }
 
+// isSuperOwnerID intentionally depends only on the configured numeric ID.
+// Telegram administrator status and group-owner registration never gate the creator.
+func isSuperOwnerID(actorID, superOwnerID int64) bool {
+	return actorID > 0 && superOwnerID > 0 && actorID == superOwnerID
+}
+
+func mergeUniqueGroupIDs(groups ...[]int64) []int64 {
+	seen := make(map[int64]struct{})
+	result := make([]int64, 0)
+	for _, ids := range groups {
+		for _, id := range ids {
+			if id == 0 {
+				continue
+			}
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			result = append(result, id)
+		}
+	}
+	return result
+}
+
 func parseGroupModerationCommand(raw string) (string, []string, bool) {
 	fields := strings.Fields(strings.TrimSpace(raw))
 	if len(fields) == 0 {
@@ -236,9 +294,9 @@ func parseGroupModerationCommand(raw string) (string, []string, bool) {
 }
 
 func (h *Handler) groupActorRole(ctx context.Context, repo *moderation.Repository, registered owner.Owner, actorID int64) (string, bool, error) {
-	// Sending a message in this registered group proves the creator is a current member.
-	// The creator bypasses Telegram role checks by design.
-	if actorID == h.cfg.SuperOwnerID {
+	// Super-owner authorization is based only on the configured numeric ID.
+	// It does not depend on group-owner registration or Telegram administrator role.
+	if isSuperOwnerID(actorID, h.cfg.SuperOwnerID) {
 		return "creator", true, nil
 	}
 	if !registered.Active {
@@ -631,9 +689,16 @@ func (h *Handler) runScheduledModeration(ctx context.Context) {
 			return
 		case <-ticker.C:
 			runCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			ids, err := h.owners.GroupChatIDs(runCtx)
-			if err != nil {
-				h.log.Error("load groups for scheduled moderation", "error", err)
+			registeredIDs, registeredErr := h.owners.GroupChatIDs(runCtx)
+			if registeredErr != nil {
+				h.log.Error("load registered groups for scheduled moderation", "error", registeredErr)
+			}
+			provisionedIDs, provisionedErr := h.groups.ProvisionedChatIDs()
+			if provisionedErr != nil {
+				h.log.Error("load provisioned groups for scheduled moderation", "error", provisionedErr)
+			}
+			ids := mergeUniqueGroupIDs(registeredIDs, provisionedIDs)
+			if len(ids) == 0 && registeredErr != nil && provisionedErr != nil {
 				cancel()
 				continue
 			}

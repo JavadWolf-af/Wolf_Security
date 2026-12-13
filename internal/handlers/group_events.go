@@ -75,3 +75,38 @@ func (h *Handler) handleGroupMembershipEvent(c tele.Context) error {
 	}
 	return nil
 }
+
+// handleBotGroupAdminUpdate provisions the group's isolated database immediately
+// when Telegram reports that this bot has become an administrator. The creator
+// can then issue moderation commands in that group without registering a group
+// owner first.
+func (h *Handler) handleBotGroupAdminUpdate(c tele.Context) error {
+	update := c.ChatMember()
+	if update == nil || update.Chat == nil || !isGroupChat(update.Chat) ||
+		update.NewChatMember == nil || update.NewChatMember.User == nil || h.bot.Me == nil {
+		return nil
+	}
+	if update.NewChatMember.User.ID != h.bot.Me.ID {
+		return nil
+	}
+	newRole := update.NewChatMember.Role
+	if newRole != tele.Administrator && newRole != tele.Creator {
+		return nil
+	}
+	oldRole := tele.Left
+	if update.OldChatMember != nil {
+		oldRole = update.OldChatMember.Role
+	}
+	if oldRole == tele.Administrator || oldRole == tele.Creator {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := h.groups.Provision(ctx, update.Chat.ID); err != nil {
+		h.log.Error("provision group after bot promotion", "group_id", update.Chat.ID, "error", err)
+		return nil
+	}
+	h.log.Info("group storage provisioned after bot became administrator", "group_id", update.Chat.ID)
+	return nil
+}

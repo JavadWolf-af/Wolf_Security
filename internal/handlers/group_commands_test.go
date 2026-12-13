@@ -92,3 +92,24 @@ func TestMinutesFromNowRejectsInvalidAndOverflowDurations(t *testing.T) {
 		t.Fatalf("valid duration should be accepted: %v", err)
 	}
 }
+
+func TestSuperOwnerIsRecognizedWithoutGroupRegistrationOrTelegramRole(t *testing.T) {
+	const superOwnerID int64 = 123456789
+	if !isSuperOwnerID(superOwnerID, superOwnerID) {
+		t.Fatal("configured super owner must be authorized independently of group registration and Telegram role")
+	}
+	if isSuperOwnerID(superOwnerID+1, superOwnerID) {
+		t.Fatal("a different Telegram user must not receive super-owner access")
+	}
+	if isSuperOwnerID(0, superOwnerID) || isSuperOwnerID(superOwnerID, 0) {
+		t.Fatal("zero IDs must never grant super-owner access")
+	}
+}
+
+func TestMergeUniqueGroupIDsIncludesCreatorManagedGroups(t *testing.T) {
+	got := mergeUniqueGroupIDs([]int64{-1001, -1002}, []int64{-1002, -1003, 0})
+	want := []int64{-1001, -1002, -1003}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("mergeUniqueGroupIDs() = %#v, want %#v", got, want)
+	}
+}
