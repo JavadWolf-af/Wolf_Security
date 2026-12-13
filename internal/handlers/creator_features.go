@@ -75,6 +75,15 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	switch text {
+	case keyboards.CreatorFeatureHelp:
+		return true, c.Send(creatorFeaturesHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
+	case keyboards.CreatorBroadcastHelp:
+		return true, c.Send(creatorBroadcastHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorBroadcastKeyboard()})
+	case keyboards.CreatorBackupHelp:
+		return true, c.Send(creatorBackupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorBackupMenu()})
+	case keyboards.CreatorSettingsHelp:
+		maintenance, _ := h.owners.Setting(ctx, "maintenance_mode")
+		return true, c.Send(creatorSettingsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorSettingsKeyboard(strings.EqualFold(maintenance, "on"))})
 	case keyboards.CreatorStats:
 		active, inactive, groups, users, mandatory, err := h.owners.Overview(ctx)
 		if err != nil {
@@ -299,6 +308,9 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 // handleCreatorBroadcastMedia captures Telegram media messages during a broadcast flow.
 // The original message is copied so captions, entities and media stay intact.
 func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
+	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
+		return h.cacheGroupSender(c)
+	}
 	if c.Chat() == nil || c.Chat().Type != tele.ChatPrivate || c.Sender() == nil || c.Sender().ID != h.cfg.SuperOwnerID {
 		return nil
 	}
@@ -325,6 +337,9 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 }
 
 func (h *Handler) handleCreatorDocument(c tele.Context) error {
+	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
+		return h.cacheGroupSender(c)
+	}
 	if c.Chat() != nil && c.Chat().Type == tele.ChatPrivate && c.Sender() != nil && c.Sender().ID == h.cfg.SuperOwnerID {
 		if flow, ok := h.featureFlowFor(c.Sender().ID); ok && flow.Action == "broadcast" {
 			return h.handleCreatorBroadcastMedia(c)

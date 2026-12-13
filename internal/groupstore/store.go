@@ -128,6 +128,42 @@ func (s *Store) ensureDirectories(chatID int64) error {
 	return nil
 }
 
+// IsProvisioned reports whether a group has an isolated storage directory.
+// It lets the bot cache members and run moderation for creator-managed groups
+// before an owner record is assigned in the central database.
+func (s *Store) IsProvisioned(chatID int64) bool {
+	info, err := os.Stat(filepath.Join(s.root, FolderName(chatID)))
+	return err == nil && info.IsDir()
+}
+
+// ProvisionedChatIDs returns group IDs whose isolated storage directories exist.
+// This includes creator-managed groups that have not yet been assigned to an owner.
+func (s *Store) ProvisionedChatIDs() ([]int64, error) {
+	entries, err := os.ReadDir(s.root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	const prefix = "wolf_group_"
+	ids := make([]int64, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		value := strings.TrimPrefix(entry.Name(), prefix)
+		if strings.HasPrefix(value, "n") {
+			value = "-" + strings.TrimPrefix(value, "n")
+		}
+		id, parseErr := strconv.ParseInt(value, 10, 64)
+		if parseErr == nil && id != 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

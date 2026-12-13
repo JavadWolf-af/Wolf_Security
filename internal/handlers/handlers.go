@@ -51,8 +51,22 @@ func Register(b *tele.Bot, cfg config.Config, owners *owner.Repository, groups *
 	b.Handle("/start", h.start)
 	b.Handle("/wolf_register", h.registerPrivateGroupFromGroup)
 	b.Handle(tele.OnText, h.panelButton)
+	b.Handle(tele.OnUserJoined, h.handleGroupMembershipEvent)
+	b.Handle(tele.OnUserLeft, h.handleGroupMembershipEvent)
 	b.Handle(tele.OnMedia, h.handleCreatorBroadcastMedia)
 	b.Handle(tele.OnDocument, h.handleCreatorDocument)
+	// Cache senders from message types that do not pass through OnText/OnMedia,
+	// so usernames can be resolved without a private /start interaction.
+	b.Handle(tele.OnContact, h.cacheGroupSender)
+	b.Handle(tele.OnLocation, h.cacheGroupSender)
+	b.Handle(tele.OnVenue, h.cacheGroupSender)
+	b.Handle(tele.OnDice, h.cacheGroupSender)
+	b.Handle(tele.OnPoll, h.cacheGroupSender)
+	b.Handle(tele.OnGame, h.cacheGroupSender)
+	b.Handle(tele.OnInvoice, h.cacheGroupSender)
+	b.Handle(tele.OnForward, h.cacheGroupSender)
+	b.Handle(tele.OnEdited, h.cacheGroupSender)
+	b.Handle(tele.OnUserShared, h.cacheGroupSender)
 	go h.runScheduledModeration(context.Background())
 }
 

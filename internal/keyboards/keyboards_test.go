@@ -39,8 +39,8 @@ func assertTwoButtonsPerRow(t *testing.T, markup *tele.ReplyMarkup, rows int) {
 func TestCreatorPanelHasNineFeatureButtons(t *testing.T) {
 	m := CreatorPanel()
 	assertStyledRows(t, m)
-	if len(m.ReplyKeyboard) != 5 {
-		t.Fatalf("expected five rows, got %d", len(m.ReplyKeyboard))
+	if len(m.ReplyKeyboard) != 6 {
+		t.Fatalf("expected six rows, got %d", len(m.ReplyKeyboard))
 	}
 	expected := [][]string{
 		{CreatorGroups, CreatorMandatory},
@@ -48,6 +48,7 @@ func TestCreatorPanelHasNineFeatureButtons(t *testing.T) {
 		{CreatorSecurity, CreatorServer},
 		{CreatorAudit, CreatorBackup},
 		{CreatorSettings},
+		{CreatorHelp},
 	}
 	for i, row := range expected {
 		if len(m.ReplyKeyboard[i]) != len(row) {
@@ -64,15 +65,18 @@ func TestCreatorPanelHasNineFeatureButtons(t *testing.T) {
 func TestCreatorGroupsMenuHasSixButtonsAndBack(t *testing.T) {
 	m := CreatorGroupsMenu()
 	assertStyledRows(t, m)
-	if len(m.ReplyKeyboard) != 4 {
-		t.Fatalf("expected four rows including Back, got %d", len(m.ReplyKeyboard))
+	if len(m.ReplyKeyboard) != 5 {
+		t.Fatalf("expected five rows including Help and Back, got %d", len(m.ReplyKeyboard))
 	}
 	for i := 0; i < 3; i++ {
 		if len(m.ReplyKeyboard[i]) != 2 {
 			t.Fatalf("data row %d must contain two buttons", i+1)
 		}
 	}
-	if len(m.ReplyKeyboard[3]) != 1 || m.ReplyKeyboard[3][0].Text != CreatorBackToPanel {
+	if len(m.ReplyKeyboard[3]) != 1 || m.ReplyKeyboard[3][0].Text != CreatorGroupsHelp {
+		t.Fatalf("fourth row must be the groups help button")
+	}
+	if len(m.ReplyKeyboard[4]) != 1 || m.ReplyKeyboard[4][0].Text != CreatorBackToPanel {
 		t.Fatalf("last row must be the creator-panel Back button")
 	}
 }
@@ -80,15 +84,18 @@ func TestCreatorGroupsMenuHasSixButtonsAndBack(t *testing.T) {
 func TestCreatorMandatoryMenuHasSixButtonsAndBack(t *testing.T) {
 	m := CreatorMandatoryMenu()
 	assertStyledRows(t, m)
-	if len(m.ReplyKeyboard) != 4 {
-		t.Fatalf("expected four rows including Back, got %d", len(m.ReplyKeyboard))
+	if len(m.ReplyKeyboard) != 5 {
+		t.Fatalf("expected five rows including Help and Back, got %d", len(m.ReplyKeyboard))
 	}
 	for i := 0; i < 3; i++ {
 		if len(m.ReplyKeyboard[i]) != 2 {
 			t.Fatalf("data row %d must contain two buttons", i+1)
 		}
 	}
-	if len(m.ReplyKeyboard[3]) != 1 || m.ReplyKeyboard[3][0].Text != CreatorBackToPanel {
+	if len(m.ReplyKeyboard[3]) != 1 || m.ReplyKeyboard[3][0].Text != CreatorMandatoryHelp {
+		t.Fatalf("fourth row must be the mandatory help button")
+	}
+	if len(m.ReplyKeyboard[4]) != 1 || m.ReplyKeyboard[4][0].Text != CreatorBackToPanel {
 		t.Fatalf("last row must be the creator-panel Back button")
 	}
 }
@@ -104,18 +111,22 @@ func TestCreatorFlowKeyboardHasBackButton(t *testing.T) {
 	assertStyledRows(t, m)
 }
 
-func TestGroupOwnerPanelHasFourStyledButtons(t *testing.T) {
+func TestGroupOwnerPanelHasFourButtonsAndHelp(t *testing.T) {
 	m := GroupOwnerPanel()
-	assertTwoButtonsPerRow(t, m, 2)
+	assertStyledRows(t, m)
+	if len(m.ReplyKeyboard) != 3 || len(m.ReplyKeyboard[2]) != 1 || m.ReplyKeyboard[2][0].Text != OwnerHelp {
+		t.Fatal("group-owner panel must show four main buttons and a help button")
+	}
+	assertTwoButtonsPerRow(t, &tele.ReplyMarkup{ReplyKeyboard: m.ReplyKeyboard[:2]}, 2)
 }
 
 func TestGroupOwnerSectionHasBackButton(t *testing.T) {
 	m := GroupOwnerSectionBack()
-	if len(m.ReplyKeyboard) != 1 || len(m.ReplyKeyboard[0]) != 1 {
-		t.Fatal("group-owner section keyboard must contain one Back button")
+	if len(m.ReplyKeyboard) != 2 || len(m.ReplyKeyboard[0]) != 1 || len(m.ReplyKeyboard[1]) != 1 {
+		t.Fatal("group-owner section keyboard must contain Help and Back buttons")
 	}
-	if m.ReplyKeyboard[0][0].Text != OwnerBackToPanel {
-		t.Fatal("group-owner section keyboard has an incorrect Back button")
+	if m.ReplyKeyboard[0][0].Text != OwnerGroupHelp || m.ReplyKeyboard[1][0].Text != OwnerBackToPanel {
+		t.Fatal("group-owner section keyboard has incorrect Help/Back buttons")
 	}
 	assertStyledRows(t, m)
 }

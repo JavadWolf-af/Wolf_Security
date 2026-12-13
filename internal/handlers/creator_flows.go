@@ -225,6 +225,14 @@ func (h *Handler) handleCreatorButton(c tele.Context, text string) (bool, error)
 		h.clearCreatorFlow(userID)
 		h.clearFeatureFlow(userID)
 		return true, c.Send("<b>📢 مدیریت کانال و گروه اجباری</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorMandatoryMenu()})
+	case keyboards.CreatorHelp:
+		return true, c.Send(creatorPanelHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorPanel()})
+	case keyboards.CreatorGroupsHelp:
+		return true, c.Send(creatorGroupsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorGroupsMenu()})
+	case keyboards.CreatorMandatoryHelp:
+		return true, c.Send(creatorMandatoryHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorMandatoryMenu()})
+	case keyboards.CreatorFlowHelp:
+		return true, c.Send(creatorFlowHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFlowKeyboard()})
 	case keyboards.CreatorBackToPanel:
 		h.clearCreatorFlow(userID)
 		h.clearFeatureFlow(userID)

@@ -45,6 +45,7 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 	userID := c.Sender().ID
 	switch text {
 	case keyboards.OwnerGroup, keyboards.OwnerAdmins, keyboards.OwnerSpecial, keyboards.OwnerMembers, keyboards.OwnerBackToPanel,
+		keyboards.OwnerHelp, keyboards.OwnerGroupHelp, keyboards.OwnerAdminHelp, keyboards.OwnerSpecialHelp, keyboards.OwnerMembersHelp, keyboards.OwnerFlowHelp,
 		keyboards.OwnerAdminAdd, keyboards.OwnerAdminList, keyboards.OwnerAdminRemove,
 		keyboards.OwnerSpecialAdd, keyboards.OwnerSpecialTimed, keyboards.OwnerSpecialList, keyboards.OwnerSpecialRemove,
 		keyboards.OwnerBan, keyboards.OwnerBanTimed, keyboards.OwnerMute, keyboards.OwnerMuteTimed, keyboards.OwnerWarn:
@@ -62,6 +63,18 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 			return true, c.Send("❌ آماده‌سازی دیتابیس گروه ناموفق بود.")
 		}
 		switch text {
+		case keyboards.OwnerHelp:
+			return true, c.Send(ownerPanelHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
+		case keyboards.OwnerGroupHelp:
+			return true, c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
+		case keyboards.OwnerAdminHelp:
+			return true, c.Send(ownerAdminsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerAdminsMenu()})
+		case keyboards.OwnerSpecialHelp:
+			return true, c.Send(ownerSpecialHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerSpecialMenu()})
+		case keyboards.OwnerMembersHelp:
+			return true, c.Send(ownerMembersHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerMembersMenu()})
+		case keyboards.OwnerFlowHelp:
+			return true, c.Send(ownerFlowHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerBackToPanel:
 			h.clearOwnerAction(userID)
 			return true, c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
@@ -219,7 +232,7 @@ func (h *Handler) handleOwnerActionInput(c tele.Context, flow ownerActionFlow, i
 	repo := moderation.NewRepository(db)
 
 	if flow.Step == "target" {
-		target, err := h.resolveGroupMember(ctx, repo, input)
+		target, err := h.resolveGroupMember(ctx, repo, flow.GroupID, input)
 		if err != nil {
 			return c.Send("❌ کاربر پیدا نشد. شناسه عددی یا @username معتبر ارسال کنید؛ کاربر باید در گروه شناخته شده باشد.")
 		}
@@ -368,7 +381,7 @@ func (h *Handler) finishOwnerAction(c tele.Context, message string) error {
 	return c.Send(message, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
 }
 
-func (h *Handler) resolveGroupMember(ctx context.Context, repo *moderation.Repository, input string) (moderation.Member, error) {
+func (h *Handler) resolveGroupMember(ctx context.Context, repo *moderation.Repository, groupID int64, input string) (moderation.Member, error) {
 	input = strings.TrimSpace(input)
 	if id, ok := parsePositiveMinutes(input); ok {
 		member := moderation.Member{TelegramID: id}
@@ -381,15 +394,11 @@ func (h *Handler) resolveGroupMember(ctx context.Context, repo *moderation.Repos
 	if !validGroupUsername(username) {
 		return moderation.Member{}, errors.New("invalid username")
 	}
-	if member, err := repo.FindMemberByUsername(ctx, username); err == nil {
-		return member, nil
-	}
-	user, err := h.owners.FindBotUserByUsername(ctx, username)
+	member, err := h.resolveKnownGroupUsername(ctx, repo, groupID, username)
 	if err != nil {
-		return moderation.Member{}, err
+		return moderation.Member{}, errors.New("این یوزرنیم برای ربات شناخته‌شده نیست. لازم نیست کاربر /start کند؛ کافی است در گروه پیام بفرستد. در غیر این صورت روی پیام او ریپلای کنید یا شناسه عددی بدهید؛ جستجوی عمومی کاربران با یوزرنیم در Bot API وجود ندارد")
 	}
-	member := moderation.Member{TelegramID: user.TelegramID, Username: user.Username, Name: strings.TrimSpace(user.FirstName + " " + user.LastName)}
-	return member, repo.UpsertMember(ctx, member)
+	return member, nil
 }
 
 func (h *Handler) sendOwnerModerationList(c tele.Context, groupID int64, kind string) error {
