@@ -108,7 +108,7 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		return true, c.Send(msg, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
 	case keyboards.CreatorBroadcast:
 		h.setFeatureFlow(userID, creatorFeatureFlow{Action: "broadcast"})
-		if _, err := c.Send(creatorBroadcastHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+		if err := c.Send(creatorBroadcastHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return true, err
 		}
 		return true, c.Send("📣 پیام همگانی را ارسال کنید. متن، عکس، ویدئو و فایل پشتیبانی می‌شود. پیام برای مالکان فعال ثبت‌شده ارسال خواهد شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorFlowKeyboard()})
@@ -204,7 +204,7 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		}
 		return true, c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
 	case keyboards.CreatorBackup:
-		if _, err := c.Send(creatorBackupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+		if err := c.Send(creatorBackupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return true, err
 		}
 		return true, c.Send("💾 یکی از عملیات پشتیبان‌گیری یا بازیابی را انتخاب کنید.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorBackupMenu()})
@@ -235,7 +235,7 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		if active {
 			status = "روشن"
 		}
-		if _, err := c.Send(creatorSettingsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+		if err := c.Send(creatorSettingsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return true, err
 		}
 		return true, c.Send("<b>⚙️ تنظیمات عمومی ربات</b>\n\n🚧 حالت تعمیرات: <b>"+status+"</b>\n\nدر حالت تعمیرات، کاربران و مالکان گروه امکان استفاده از ربات را ندارند؛ مالک سازنده همچنان دسترسی خواهد داشت.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorSettingsKeyboard(active)})
