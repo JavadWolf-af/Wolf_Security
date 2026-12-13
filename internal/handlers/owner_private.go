@@ -45,7 +45,6 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 	userID := c.Sender().ID
 	switch text {
 	case keyboards.OwnerGroup, keyboards.OwnerAdmins, keyboards.OwnerSpecial, keyboards.OwnerMembers, keyboards.OwnerBackToPanel,
-		keyboards.OwnerHelp, keyboards.OwnerGroupHelp, keyboards.OwnerAdminHelp, keyboards.OwnerSpecialHelp, keyboards.OwnerMembersHelp, keyboards.OwnerFlowHelp,
 		keyboards.OwnerAdminAdd, keyboards.OwnerAdminList, keyboards.OwnerAdminRemove,
 		keyboards.OwnerSpecialAdd, keyboards.OwnerSpecialTimed, keyboards.OwnerSpecialList, keyboards.OwnerSpecialRemove,
 		keyboards.OwnerBan, keyboards.OwnerBanTimed, keyboards.OwnerMute, keyboards.OwnerMuteTimed, keyboards.OwnerWarn:
@@ -63,65 +62,101 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 			return true, c.Send("❌ آماده‌سازی دیتابیس گروه ناموفق بود.")
 		}
 		switch text {
-		case keyboards.OwnerHelp:
-			return true, c.Send(ownerPanelHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
-		case keyboards.OwnerGroupHelp:
-			return true, c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
-		case keyboards.OwnerAdminHelp:
-			return true, c.Send(ownerAdminsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerAdminsMenu()})
-		case keyboards.OwnerSpecialHelp:
-			return true, c.Send(ownerSpecialHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerSpecialMenu()})
-		case keyboards.OwnerMembersHelp:
-			return true, c.Send(ownerMembersHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerMembersMenu()})
-		case keyboards.OwnerFlowHelp:
-			return true, c.Send(ownerFlowHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerBackToPanel:
 			h.clearOwnerAction(userID)
 			return true, c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
 		case keyboards.OwnerGroup:
 			h.clearOwnerAction(userID)
-			return true, c.Send("<b>⚙️ مدیریت گروه</b>\n\n"+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
+			if _, err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+				return true, err
+			}
+			return true, c.Send("<b>⚙️ مشخصات و مدیریت گروه</b>\n\n"+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
 		case keyboards.OwnerAdmins:
 			h.clearOwnerAction(userID)
-			return true, c.Send("<b>🛡️ مدیریت مدیران اختصاصی ربات</b>\n\nاین مدیران مجوز استفاده از دستورات مدیریتی Wolf Security را دارند؛ لزوماً مدیر تلگرامی گروه نمی‌شوند.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerAdminsMenu()})
+			if err := h.sendOwnerSectionGuide(c, "admins"); err != nil {
+				return true, err
+			}
+			return true, c.Send("از دکمه‌های زیر برای مدیریت مدیران اختصاصی Wolf Security استفاده کنید.", &tele.SendOptions{ReplyMarkup: keyboards.OwnerAdminsMenu()})
 		case keyboards.OwnerSpecial:
 			h.clearOwnerAction(userID)
-			return true, c.Send("<b>⭐ مدیریت کاربران ویژه</b>\n\nکاربران ویژه در دیتابیس اختصاصی همین گروه ثبت می‌شوند. اعتبار آن‌ها می‌تواند نامحدود یا زمان‌دار باشد.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerSpecialMenu()})
+			if err := h.sendOwnerSectionGuide(c, "special"); err != nil {
+				return true, err
+			}
+			return true, c.Send("از دکمه‌های زیر برای مدیریت کاربران ویژه استفاده کنید.", &tele.SendOptions{ReplyMarkup: keyboards.OwnerSpecialMenu()})
 		case keyboards.OwnerMembers:
 			h.clearOwnerAction(userID)
-			return true, c.Send("<b>👥 مدیریت اعضای گروه</b>\n\nعملیات بن، سکوت و اخطار از این قسمت در گروه انتخابی شما اجرا می‌شود.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerMembersMenu()})
+			if err := h.sendOwnerSectionGuide(c, "members"); err != nil {
+				return true, err
+			}
+			return true, c.Send("از دکمه‌های زیر برای مدیریت اعضای گروه استفاده کنید.", &tele.SendOptions{ReplyMarkup: keyboards.OwnerMembersMenu()})
 		case keyboards.OwnerAdminList:
+			if err := h.sendOwnerActionGuide(c, "list_admin"); err != nil {
+				return true, err
+			}
 			return true, h.sendOwnerModerationList(c, o.GroupChatID, "admins")
 		case keyboards.OwnerSpecialList:
+			if err := h.sendOwnerActionGuide(c, "list_special"); err != nil {
+				return true, err
+			}
 			return true, h.sendOwnerModerationList(c, o.GroupChatID, "special")
 		case keyboards.OwnerAdminAdd:
+			if err := h.sendOwnerActionGuide(c, "add_admin"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "add_admin", Step: "target", Section: "admins"})
 			return true, c.Send(ownerActionPrompt("add_admin", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerAdminRemove:
+			if err := h.sendOwnerActionGuide(c, "remove_admin"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "remove_admin", Step: "target", Section: "admins"})
 			return true, c.Send(ownerActionPrompt("remove_admin", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerSpecialAdd:
+			if err := h.sendOwnerActionGuide(c, "add_special"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "add_special", Step: "target", Section: "special"})
 			return true, c.Send(ownerActionPrompt("add_special", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerSpecialTimed:
+			if err := h.sendOwnerActionGuide(c, "add_special_timed"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "add_special_timed", Step: "target", Section: "special"})
 			return true, c.Send(ownerActionPrompt("add_special_timed", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerSpecialRemove:
+			if err := h.sendOwnerActionGuide(c, "remove_special"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "remove_special", Step: "target", Section: "special"})
 			return true, c.Send(ownerActionPrompt("remove_special", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerBan:
+			if err := h.sendOwnerActionGuide(c, "ban"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "ban", Step: "target", Section: "members"})
 			return true, c.Send(ownerActionPrompt("ban", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerBanTimed:
+			if err := h.sendOwnerActionGuide(c, "ban_timed"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "ban_timed", Step: "target", Section: "members"})
 			return true, c.Send(ownerActionPrompt("ban_timed", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerMute:
+			if err := h.sendOwnerActionGuide(c, "mute"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "mute", Step: "target", Section: "members"})
 			return true, c.Send(ownerActionPrompt("mute", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerMuteTimed:
+			if err := h.sendOwnerActionGuide(c, "mute_timed"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "mute_timed", Step: "target", Section: "members"})
 			return true, c.Send(ownerActionPrompt("mute_timed", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		case keyboards.OwnerWarn:
+			if err := h.sendOwnerActionGuide(c, "warn"); err != nil {
+				return true, err
+			}
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "warn", Step: "target", Section: "members"})
 			return true, c.Send(ownerActionPrompt("warn", "target"), &tele.SendOptions{ReplyMarkup: keyboards.OwnerFlowKeyboard()})
 		}
@@ -152,12 +187,18 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 
 func (h *Handler) sendOwnerSection(c tele.Context, groupID int64, section string) error {
 	switch section {
-	case "admins":
-		return c.Send("<b>🛡️ مدیریت مدیران اختصاصی ربات</b>\n\nمدیران این فهرست می‌توانند دستورات مجاز Wolf Security را در همین گروه اجرا کنند.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerAdminsMenu()})
-	case "special":
-		return c.Send("<b>⭐ مدیریت کاربران ویژه</b>\n\nکاربران ویژه در دیتابیس همین گروه ثبت می‌شوند.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerSpecialMenu()})
-	case "members":
-		return c.Send("<b>👥 مدیریت اعضای گروه</b>\n\nعملیات بن، سکوت و اخطار از این بخش اجرا می‌شوند.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.OwnerMembersMenu()})
+	case "admins", "special", "members":
+		if err := h.sendOwnerSectionGuide(c, section); err != nil {
+			return err
+		}
+		switch section {
+		case "admins":
+			return c.Send("از دکمه‌های زیر برای مدیریت مدیران اختصاصی Wolf Security استفاده کنید.", &tele.SendOptions{ReplyMarkup: keyboards.OwnerAdminsMenu()})
+		case "special":
+			return c.Send("از دکمه‌های زیر برای مدیریت کاربران ویژه استفاده کنید.", &tele.SendOptions{ReplyMarkup: keyboards.OwnerSpecialMenu()})
+		default:
+			return c.Send("از دکمه‌های زیر برای مدیریت اعضای گروه استفاده کنید.", &tele.SendOptions{ReplyMarkup: keyboards.OwnerMembersMenu()})
+		}
 	default:
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
@@ -165,7 +206,10 @@ func (h *Handler) sendOwnerSection(c tele.Context, groupID int64, section string
 		if err != nil || !o.Active || o.GroupChatID != groupID {
 			return c.Send("مالک گروه پیدا نشد یا دسترسی او تغییر کرده است.")
 		}
-		return c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
+		if _, err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+			return err
+		}
+		return c.Send("<b>⚙️ مشخصات و مدیریت گروه</b>\n\n"+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
 	}
 }
 

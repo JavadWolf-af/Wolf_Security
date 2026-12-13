@@ -12,27 +12,32 @@ type copyCommand struct {
 	value string
 }
 
-// copyCommandsMarkup uses Telegram's inline copy_text buttons. The owner panels
-// themselves remain Reply Keyboards; only the explanatory message uses inline
-// buttons so a command can be copied with one tap.
-func copyCommandsMarkup(commands []copyCommand) *tele.ReplyMarkup {
-	markup := &tele.ReplyMarkup{}
-	rows := make([]tele.Row, 0, (len(commands)+1)/2)
-	for i := 0; i < len(commands); i += 2 {
-		first := markup.CopyText(commands[i].label, commands[i].value)
-		first.Style = tele.ButtonStylePrimary
-		row := markup.Row(first)
-		if i+1 < len(commands) {
-			second := markup.CopyText(commands[i+1].label, commands[i+1].value)
-			second.Style = tele.ButtonStylePrimary
-			row = markup.Row(first, second)
-		}
-		rows = append(rows, row)
+// guideCommandLines renders commands as plain, monospace text. Help messages
+// intentionally have no inline keyboard: users copy a command from the message
+// and send it in the target group chat.
+func guideCommandLines(commands []copyCommand) []string {
+	lines := make([]string, 0, len(commands))
+	for _, command := range commands {
+		label := strings.TrimSpace(strings.TrimPrefix(command.label, "📋"))
+		lines = append(lines, "• <b>"+htmlEscape(label)+"</b>\n<code>"+htmlEscape(command.value)+"</code>")
 	}
-	if len(rows) > 0 {
-		markup.Inline(rows...)
-	}
-	return markup
+	return lines
+}
+
+func buildCommandGuideMessage(title, description string, commands []copyCommand) string {
+	var b strings.Builder
+	b.WriteString(title)
+	b.WriteString("\n\n")
+	b.WriteString(description)
+	b.WriteString("\n\n<b>دستورهای قابل استفاده در گروه</b>\n")
+	b.WriteString(strings.Join(guideCommandLines(commands), "\n"))
+	b.WriteString("\n\n<b>روش انتخاب کاربر</b>\n")
+	b.WriteString("• ریپلای روی پیام کاربر و ارسال دستور بدون شناسه.\n")
+	b.WriteString("• نوشتن یوزرنیم شناخته‌شده برای ربات بعد از دستور؛ نمونه: <code>بن @username</code>.\n")
+	b.WriteString("• نوشتن شناسه عددی بعد از دستور؛ نمونه: <code>بن 123456789</code>.\n")
+	b.WriteString("• برای دستور زمان‌دار، عدد مدت بر حسب دقیقه است؛ نمونه: <code>بن 60 @username</code> یا با ریپلای <code>بن 60</code>.\n")
+	b.WriteString("\nدستورها را در خود گروه ارسال کنید. برای کپی، متن داخل کادر کد را انتخاب و کپی کنید.")
+	return b.String()
 }
 
 func ownerActionGuide(action string) (string, string, []copyCommand, bool) {
@@ -131,16 +136,8 @@ func (h *Handler) sendOwnerActionGuide(c tele.Context, action string) error {
 	if !ok {
 		return fmt.Errorf("unknown owner action guide %q", action)
 	}
-	body := title + "\n\n" + description + "\n\n<b>دستورهای قابل کپی</b>\nروی هر دکمه زیر بزنید تا متن دستور کپی شود؛ سپس آن را در گروه ارسال کنید. برای دستورهای بدون هدف، روی پیام کاربر ریپلای کنید.\n\n" + strings.Join(copyCommandLabels(commands), "\n")
-	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: copyCommandsMarkup(commands)})
-}
-
-func copyCommandLabels(commands []copyCommand) []string {
-	labels := make([]string, 0, len(commands))
-	for _, command := range commands {
-		labels = append(labels, "• "+command.label+": <code>"+htmlEscape(command.value)+"</code>")
-	}
-	return labels
+	body := buildCommandGuideMessage(title, description, commands)
+	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML})
 }
 
 func htmlEscape(value string) string {
@@ -198,11 +195,9 @@ func groupCommandGuide() []copyCommand {
 
 func (h *Handler) sendGroupCommandGuide(c tele.Context) error {
 	commands := groupCommandGuide()
-	body := "<b>🐺 دستورات مدیریتی Wolf Security</b>\n\n" +
-		"دستورها را در همین گروه بفرستید. می‌توانید روی پیام کاربر ریپلای کنید یا شناسه عددی/یوزرنیم شناخته‌شده او را بعد از دستور قرار دهید.\n\n" +
-		strings.Join(copyCommandLabels(commands), "\n") +
-		"\n\nبرای دستورهای زمان‌دار، عدد مدت بر حسب دقیقه است؛ مثلاً ۶۰ یعنی یک ساعت. دستورهای رفع بن و رفع سکوت زمان‌بندی قبلی را نیز لغو می‌کنند."
-	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: copyCommandsMarkup(commands)})
+	description := "این دستورها برای مدیریت اعضا، مدیران اختصاصی، کاربران ویژه و سوابق اخطار همین گروه هستند. دستورهای رفع بن و رفع سکوت، محدودیت و زمان‌بندی مربوط را لغو می‌کنند. مدت‌های زمان‌دار بر حسب دقیقه هستند؛ ۶۰ یعنی یک ساعت."
+	body := buildCommandGuideMessage("<b>🐺 دستورات مدیریتی Wolf Security</b>", description, commands)
+	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML})
 }
 
 // ownerSectionGuideData returns the help content and copyable commands for a
@@ -234,13 +229,13 @@ func ownerSectionGuideData(section string) (string, string, []copyCommand, bool)
 	}
 }
 
-// sendOwnerSectionGuide sends help as a normal chat message. Copy-text buttons
-// are attached to the guide message; the Reply Keyboard has no separate help button.
+// sendOwnerSectionGuide sends a text-only guide. It does not attach an inline
+// keyboard or a separate Help button; commands are displayed as code text.
 func (h *Handler) sendOwnerSectionGuide(c tele.Context, section string) error {
 	title, description, commands, ok := ownerSectionGuideData(section)
 	if !ok {
 		return fmt.Errorf("unknown owner section guide %q", section)
 	}
-	body := title + "\n\n" + description + "\n\n<b>دستورهای این بخش</b>\nروی دکمه هر دستور بزنید تا متن آن کپی شود؛ سپس دستور را در گروه ارسال کنید.\n\n" + strings.Join(copyCommandLabels(commands), "\n")
-	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: copyCommandsMarkup(commands)})
+	body := buildCommandGuideMessage(title, description, commands)
+	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML})
 }

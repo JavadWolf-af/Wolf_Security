@@ -1,6 +1,9 @@
 package handlers
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func hasCopyCommand(commands []copyCommand, value string) bool {
 	for _, command := range commands {
@@ -59,5 +62,19 @@ func TestGroupCommandGuideContainsAllInverseActions(t *testing.T) {
 		if !hasCopyCommand(commands, want) {
 			t.Errorf("group guide is missing %q", want)
 		}
+	}
+}
+
+func TestGuideMessageShowsCommandsAsTextWithoutButtonInstructions(t *testing.T) {
+	commands := []copyCommand{{label: "📋 افزودن مدیر", value: "تنظیم مدیر @username"}}
+	message := buildCommandGuideMessage("<b>مدیریت مدیران</b>", "توضیح بخش", commands)
+	if !strings.Contains(message, "<code>تنظیم مدیر @username</code>") {
+		t.Fatal("guide must render the command as copyable monospace text")
+	}
+	if strings.Contains(message, "روی دکمه") || strings.Contains(message, "دکمه زیر") {
+		t.Fatal("guide must not instruct users to press command-copy buttons")
+	}
+	if !strings.Contains(message, "ریپلای") || !strings.Contains(message, "شناسه عددی") || !strings.Contains(message, "یوزرنیم شناخته‌شده") {
+		t.Fatal("guide must explain all supported target input methods")
 	}
 }
