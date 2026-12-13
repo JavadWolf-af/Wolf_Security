@@ -528,35 +528,79 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *moderation
 	if err := h.ensureTargetCanBeModerated(groupID, target.TelegramID); err != nil {
 		return "", err
 	}
-	rights := tele.Rights{
-		CanSendMessages: false, CanSendAudios: false, CanSendDocuments: false,
-		CanSendPhotos: false, CanSendVideos: false, CanSendVideoNotes: false,
-		CanSendVoiceNotes: false, CanSendPolls: false, CanSendOther: false,
-		CanAddPreviews: false, Independent: true,
+
+	// Keep the first pre-mute permissions. Repeated mute commands must never
+	// replace the original snapshot with the already-restricted permissions.
+	snapshot, err := repo.FindMutePermissionSnapshot(ctx, target.TelegramID)
+	if err != nil {
+		return "", fmt.Errorf("خواندن دسترسی‌های قبلی کاربر ناموفق بود: %w", err)
 	}
+	createdSnapshot := false
+	if snapshot == nil {
+		member, memberErr := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID})
+		if memberErr != nil {
+			return "", fmt.Errorf("دریافت دسترسی‌های فعلی کاربر ناموفق بود: %w", memberErr)
+		}
+		original, captureErr := h.captureOriginalMemberRights(groupID, member)
+		if captureErr != nil {
+			return "", captureErr
+		}
+		if err := repo.SaveMutePermissionSnapshot(ctx, target.TelegramID, original); err != nil {
+			return "", fmt.Errorf("ذخیره دسترسی‌های قبل از سکوت ناموفق بود: %w", err)
+		}
+		createdSnapshot = true
+		// Re-read the canonical row in case two moderation commands raced.
+		snapshot, err = repo.FindMutePermissionSnapshot(ctx, target.TelegramID)
+		if err != nil || snapshot == nil {
+			if err == nil {
+				err = fmt.Errorf("snapshot was not available after saving")
+			}
+			return "", fmt.Errorf("تأیید ذخیره دسترسی‌های قبلی ناموفق بود: %w", err)
+		}
+	}
+
 	var previous *moderation.ScheduledAction
 	if minutes == 0 {
-		var err error
 		previous, err = repo.FindSchedule(ctx, "unmute", target.TelegramID)
 		if err != nil {
+			if createdSnapshot {
+				_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
+			}
 			return "", fmt.Errorf("خواندن زمان‌بندی قبلی سکوت ناموفق بود: %w", err)
 		}
 		if err := repo.CancelSchedule(ctx, "unmute", target.TelegramID); err != nil {
+			if createdSnapshot {
+				_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
+			}
 			return "", fmt.Errorf("حذف زمان‌بندی قبلی سکوت ناموفق بود: %w", err)
 		}
 	}
 
-	if err := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: target.TelegramID}, RestrictedUntil: tele.Forever(), Rights: rights}); err != nil {
+	if err := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{
+		User: &tele.User{ID: target.TelegramID}, RestrictedUntil: tele.Forever(), Rights: mutedMemberRights(),
+	}); err != nil {
 		if previous != nil {
 			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
+		}
+		if createdSnapshot {
+			_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
 		}
 		return "", fmt.Errorf("تلگرام درخواست سکوت را نپذیرفت: %w", err)
 	}
 
 	if minutes > 0 {
 		if err := repo.Schedule(ctx, "unmute", target.TelegramID, actorID, until); err != nil {
-			_ = h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: target.TelegramID}, Rights: tele.NoRestrictions()})
-			return "", fmt.Errorf("ذخیره زمان رفع سکوت ناموفق بود؛ برای جلوگیری از سکوت دائمی ناخواسته، محدودیت برداشته شد: %w", err)
+			// If the timer cannot be persisted, immediately restore the exact
+			// pre-mute rights instead of falling back to tele.NoRestrictions().
+			restoreErr := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{
+				User: &tele.User{ID: target.TelegramID}, Rights: rightsFromMuteSnapshot(*snapshot),
+			})
+			if restoreErr == nil {
+				_ = repo.CancelSchedule(ctx, "unmute", target.TelegramID)
+				_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
+				return "", fmt.Errorf("ذخیره زمان رفع سکوت ناموفق بود؛ دسترسی‌های قبلی کاربر بازیابی شدند: %w", err)
+			}
+			return "", fmt.Errorf("ذخیره زمان رفع سکوت ناموفق بود و بازیابی دسترسی‌ها نیز شکست خورد؛ snapshot برای بازیابی نگه داشته شد: save=%v; restore=%w", err, restoreErr)
 		}
 		_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "temporary_mute", TargetID: target.TelegramID, Username: target.Username, Details: fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))})
 		return fmt.Sprintf("🔇 %s به مدت %d دقیقه سکوت شد.\n⏰ رفع سکوت خودکار: <code>%s</code>", html.EscapeString(memberDisplay(target)), minutes, time.Unix(until, 0).Format("2006-01-02 15:04:05")), nil
@@ -595,21 +639,41 @@ func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *moderati
 	if member.Role == tele.Creator || member.Role == tele.Administrator {
 		return "", errors.New("برای رفع محدودیت مدیر تلگرامی، باید دسترسی مدیریتی او از طریق تلگرام تغییر کند")
 	}
+
+	snapshot, err := repo.FindMutePermissionSnapshot(ctx, target.TelegramID)
+	if err != nil {
+		return "", fmt.Errorf("خواندن دسترسی‌های ذخیره‌شده برای رفع سکوت ناموفق بود: %w", err)
+	}
+	var restoreRights tele.Rights
+	if snapshot != nil {
+		restoreRights = rightsFromMuteSnapshot(*snapshot)
+	} else {
+		// Compatibility path for users muted by older Wolf Security releases:
+		// no original snapshot exists, so restore the current group defaults.
+		restoreRights, err = h.defaultMemberRights(groupID)
+		if err != nil {
+			return "", fmt.Errorf("دسترسی‌های پیش‌فرض گروه برای بازیابی قابل دریافت نیست: %w", err)
+		}
+	}
+
 	previous, err := repo.FindSchedule(ctx, "unmute", target.TelegramID)
 	if err != nil {
-		return "", fmt.Errorf("خواندن زمان‌بندی رفع سکوت ناموفق بود: %w", err)
+		return "", fmt.Errorf("خواندن زمان‌بندی قبلی رفع سکوت ناموفق بود: %w", err)
 	}
 	if err := repo.CancelSchedule(ctx, "unmute", target.TelegramID); err != nil {
 		return "", fmt.Errorf("لغو زمان‌بندی قبلی سکوت ناموفق بود: %w", err)
 	}
-	if err := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: target.TelegramID}, Rights: tele.NoRestrictions()}); err != nil {
+	if err := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: target.TelegramID}, Rights: restoreRights}); err != nil {
 		if previous != nil {
 			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
 		}
-		return "", fmt.Errorf("تلگرام درخواست رفع سکوت را نپذیرفت: %w", err)
+		return "", fmt.Errorf("تلگرام درخواست بازیابی کامل دسترسی‌های قبلی را نپذیرفت: %w", err)
 	}
-	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "unmute", TargetID: target.TelegramID, Username: target.Username, Details: "manual unmute"})
-	return "✅ سکوتِ " + html.EscapeString(memberDisplay(target)) + " برداشته شد.", nil
+	if err := repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID); err != nil {
+		return "", fmt.Errorf("دسترسی‌ها بازیابی شدند، اما پاک‌کردن snapshot ناموفق بود: %w", err)
+	}
+	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "unmute", TargetID: target.TelegramID, Username: target.Username, Details: "restored saved pre-mute permissions"})
+	return "✅ سکوتِ " + html.EscapeString(memberDisplay(target)) + " برداشته شد و دسترسی‌های قبلی او بازیابی شدند.", nil
 }
 
 func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
@@ -718,7 +782,24 @@ func (h *Handler) runScheduledModeration(ctx context.Context) {
 					case "unban":
 						actionErr = h.bot.Unban(&tele.Chat{ID: groupID}, &tele.User{ID: action.UserID}, true)
 					case "unmute":
-						actionErr = h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: action.UserID}, Rights: tele.NoRestrictions()})
+						snapshot, snapshotErr := repo.FindMutePermissionSnapshot(runCtx, action.UserID)
+						if snapshotErr != nil {
+							actionErr = snapshotErr
+							break
+						}
+						var restoreRights tele.Rights
+						if snapshot != nil {
+							restoreRights = rightsFromMuteSnapshot(*snapshot)
+						} else {
+							restoreRights, actionErr = h.defaultMemberRights(groupID)
+							if actionErr != nil {
+								break
+							}
+						}
+						actionErr = h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: action.UserID}, Rights: restoreRights})
+						if actionErr == nil {
+							actionErr = repo.DeleteMutePermissionSnapshot(runCtx, action.UserID)
+						}
 					}
 					if actionErr == nil {
 						_ = repo.DeleteScheduledByID(runCtx, action.ID)
