@@ -204,3 +204,43 @@ func (h *Handler) sendGroupCommandGuide(c tele.Context) error {
 		"\n\nبرای دستورهای زمان‌دار، عدد مدت بر حسب دقیقه است؛ مثلاً ۶۰ یعنی یک ساعت. دستورهای رفع بن و رفع سکوت زمان‌بندی قبلی را نیز لغو می‌کنند."
 	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: copyCommandsMarkup(commands)})
 }
+
+// ownerSectionGuideData returns the help content and copyable commands for a
+// section. It is intentionally separate from the sending function for testing.
+func ownerSectionGuideData(section string) (string, string, []copyCommand, bool) {
+	switch section {
+	case "admins":
+		return "🛡️ <b>راهنمای مدیریت مدیران اختصاصی</b>", "مدیر اختصاصی می‌تواند دستورهای مدیریتی Wolf Security را در همین گروه اجرا کند. این نقش، ادمین تلگرام ایجاد نمی‌کند و فقط در همین گروه اعتبار دارد.", []copyCommand{
+			{"📋 افزودن مدیر با یوزرنیم", "تنظیم مدیر @username"},
+			{"📋 افزودن مدیر با ریپلای", "تنظیم مدیر"},
+			{"📋 فهرست مدیران", "فهرست مدیران"},
+			{"📋 حذف مدیر با یوزرنیم", "حذف مدیر @username"},
+			{"📋 حذف مدیر با ریپلای", "حذف مدیر"},
+		}, true
+	case "special":
+		return "⭐ <b>راهنمای مدیریت کاربران ویژه</b>", "کاربر ویژه در فهرست اختصاصی همین گروه ثبت می‌شود. اعتبار می‌تواند نامحدود یا زمان‌دار باشد؛ مدت زمان بر حسب دقیقه است.", []copyCommand{
+			{"📋 ویژه دائمی", "تنظیم ویژه @username"},
+			{"📋 ویژه دائمی با ریپلای", "تنظیم ویژه"},
+			{"📋 ویژه ۶۰ دقیقه‌ای", "تنظیم ویژه 60 @username"},
+			{"📋 ویژه ۶۰ دقیقه‌ای با ریپلای", "تنظیم ویژه 60"},
+			{"📋 فهرست کاربران ویژه", "فهرست ویژه"},
+			{"📋 حذف ویژه", "حذف ویژه @username"},
+			{"📋 حذف ویژه با ریپلای", "حذف ویژه"},
+		}, true
+	case "members":
+		return "👥 <b>راهنمای مدیریت اعضای گروه</b>", "برای هدف‌گیری عضو می‌توانید روی پیام او ریپلای کنید یا شناسه عددی/یوزرنیم شناخته‌شده را بعد از دستور بنویسید. اعداد زمان‌دار بر حسب دقیقه هستند.", groupCommandGuide(), true
+	default:
+		return "", "", nil, false
+	}
+}
+
+// sendOwnerSectionGuide sends help as a normal chat message. Copy-text buttons
+// are attached to the guide message; the Reply Keyboard has no separate help button.
+func (h *Handler) sendOwnerSectionGuide(c tele.Context, section string) error {
+	title, description, commands, ok := ownerSectionGuideData(section)
+	if !ok {
+		return fmt.Errorf("unknown owner section guide %q", section)
+	}
+	body := title + "\n\n" + description + "\n\n<b>دستورهای این بخش</b>\nروی دکمه هر دستور بزنید تا متن آن کپی شود؛ سپس دستور را در گروه ارسال کنید.\n\n" + strings.Join(copyCommandLabels(commands), "\n")
+	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: copyCommandsMarkup(commands)})
+}

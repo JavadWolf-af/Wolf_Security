@@ -35,7 +35,22 @@ func main() {
 	if err := os.MkdirAll(cfg.GroupStorage, 0750); err != nil {
 		log.Fatalf("create group storage: %v", err)
 	}
-	bot, err := tele.NewBot(tele.Settings{Token: cfg.BotToken, Poller: &tele.LongPoller{Timeout: cfg.PollingTimeout}, OnError: func(err error, ctx tele.Context) { logger.Error("telegram update error", "error", err) }})
+	bot, err := tele.NewBot(tele.Settings{
+		Token: cfg.BotToken,
+		Poller: &tele.LongPoller{
+			Timeout: cfg.PollingTimeout,
+			// chat_member is required for immediate notifications when a user
+			// leaves one of the mandatory membership destinations.
+			AllowedUpdates: []string{
+				"message", "edited_message", "channel_post", "edited_channel_post",
+				"callback_query", "my_chat_member", "chat_member", "chat_join_request",
+				"poll", "poll_answer",
+			},
+		},
+		OnError: func(err error, ctx tele.Context) {
+			logger.Error("telegram update error", "error", err)
+		},
+	})
 	if err != nil {
 		log.Fatalf("telegram bot startup failed: %v", err)
 	}

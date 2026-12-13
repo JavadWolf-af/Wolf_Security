@@ -75,16 +75,10 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	switch text {
-	case keyboards.CreatorFeatureHelp:
-		return true, c.Send(creatorFeaturesHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
-	case keyboards.CreatorBroadcastHelp:
-		return true, c.Send(creatorBroadcastHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorBroadcastKeyboard()})
-	case keyboards.CreatorBackupHelp:
-		return true, c.Send(creatorBackupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorBackupMenu()})
-	case keyboards.CreatorSettingsHelp:
-		maintenance, _ := h.owners.Setting(ctx, "maintenance_mode")
-		return true, c.Send(creatorSettingsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorSettingsKeyboard(strings.EqualFold(maintenance, "on"))})
 	case keyboards.CreatorStats:
+		if err := h.sendCreatorFeatureGuide(c, "stats"); err != nil {
+			return true, err
+		}
 		active, inactive, groups, users, mandatory, err := h.owners.Overview(ctx)
 		if err != nil {
 			return true, c.Send("❌ دریافت آمار سامانه ناموفق بود.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorFeatureBack()})
@@ -114,8 +108,14 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		return true, c.Send(msg, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
 	case keyboards.CreatorBroadcast:
 		h.setFeatureFlow(userID, creatorFeatureFlow{Action: "broadcast"})
-		return true, c.Send("📣 پیام همگانی را ارسال کنید. متن، عکس، ویدئو، فایل و سایر رسانه‌های قابل کپی پشتیبانی می‌شوند. پیام برای تمام مالکان فعال ثبت‌شده ارسال می‌شود.\n\nبرای بازگشت از دکمه زیر استفاده کنید.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorFlowKeyboard()})
+		if _, err := c.Send(creatorBroadcastHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+			return true, err
+		}
+		return true, c.Send("📣 پیام همگانی را ارسال کنید. متن، عکس، ویدئو و فایل پشتیبانی می‌شود. پیام برای مالکان فعال ثبت‌شده ارسال خواهد شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorFlowKeyboard()})
 	case keyboards.CreatorSecurity:
+		if err := h.sendCreatorFeatureGuide(c, "security"); err != nil {
+			return true, err
+		}
 		active, inactive, groups, _, _, err := h.owners.Overview(ctx)
 		if err != nil {
 			return true, c.Send("❌ دریافت وضعیت دسترسی‌ها ناموفق بود.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorFeatureBack()})
@@ -140,12 +140,18 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		b.WriteString("\n\nبرای تغییر وضعیت هر مالک از بخش «مدیریت گروه‌ها» و دکمه‌های فعال‌سازی/غیرفعال‌سازی استفاده کنید.")
 		return true, c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
 	case keyboards.CreatorServer:
+		if err := h.sendCreatorFeatureGuide(c, "server"); err != nil {
+			return true, err
+		}
 		s := serverinfo.Read()
 		if err := h.owners.DBPing(ctx); err != nil {
 			return true, c.Send(fmt.Sprintf("<b>🖥️ مدیریت سرور</b>\n\n🏷 میزبان: <code>%s</code>\n⚙️ سیستم: <code>%s</code>\n🧠 CPU: <code>%s</code>\n💾 RAM: <code>%s</code>\n💿 دیسک: <code>%s</code>\n🧵 Goroutine: <code>%d</code>\n🗄 MySQL: ⛔ %s", html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), runtime.NumGoroutine(), html.EscapeString(err.Error())), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
 		}
 		return true, c.Send(fmt.Sprintf("<b>🖥️ مدیریت سرور</b>\n\n🏷 میزبان: <code>%s</code>\n⚙️ سیستم: <code>%s</code>\n🧠 CPU: <code>%s</code>\n💾 RAM: <code>%s</code>\n💿 دیسک: <code>%s</code>\n🧵 Goroutine: <code>%d</code>\n🗄 MySQL: ✅ متصل", html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), runtime.NumGoroutine()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
 	case keyboards.CreatorAudit:
+		if err := h.sendCreatorFeatureGuide(c, "audit"); err != nil {
+			return true, err
+		}
 		type auditView struct {
 			At      time.Time
 			Actor   int64
@@ -198,7 +204,10 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		}
 		return true, c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorFeatureBack()})
 	case keyboards.CreatorBackup:
-		return true, c.Send("<b>💾 پشتیبان‌گیری و بازیابی</b>\n\nپشتیبان‌گیری شامل دیتابیس مرکزی و دیتابیس تمام گروه‌های ثبت‌شده است.\nبرای بازیابی، فایل .sql یا .sql.gz را ارسال کنید؛ سپس تأیید جداگانه از شما گرفته می‌شود.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorBackupMenu()})
+		if _, err := c.Send(creatorBackupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+			return true, err
+		}
+		return true, c.Send("💾 یکی از عملیات پشتیبان‌گیری یا بازیابی را انتخاب کنید.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorBackupMenu()})
 	case keyboards.CreatorBackupNow:
 		path, err := h.createFullBackup(ctx)
 		if err != nil {
@@ -215,7 +224,7 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 			return true, c.Send("❌ ارسال فایل پشتیبان ناموفق بود؛ نسخه روی سرور ساخته شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorBackupMenu()})
 		}
 		return true, c.Send("✅ فایل پشتیبان برای شما ارسال شد.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorBackupMenu()})
-	case keyboards.CreatorRestoreHelp:
+	case keyboards.CreatorRestoreFile:
 		h.clearRestorePending(userID)
 		h.setFeatureFlow(userID, creatorFeatureFlow{Action: "restore_wait"})
 		return true, c.Send("♻️ فایل پشتیبان .sql یا .sql.gz را به همین گفتگوی خصوصی ارسال کنید. فقط فایل‌های حداکثر ۱۹ مگابایت پذیرفته می‌شوند. پس از دریافت، قبل از اجرای بازیابی تأیید جداگانه گرفته می‌شود.", &tele.SendOptions{ReplyMarkup: keyboards.CreatorFlowKeyboard()})
@@ -225,6 +234,9 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		status := "خاموش"
 		if active {
 			status = "روشن"
+		}
+		if _, err := c.Send(creatorSettingsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+			return true, err
 		}
 		return true, c.Send("<b>⚙️ تنظیمات عمومی ربات</b>\n\n🚧 حالت تعمیرات: <b>"+status+"</b>\n\nدر حالت تعمیرات، کاربران و مالکان گروه امکان استفاده از ربات را ندارند؛ مالک سازنده همچنان دسترسی خواهد داشت.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorSettingsKeyboard(active)})
 	case keyboards.CreatorMaintenanceOn, keyboards.CreatorMaintenanceOff:

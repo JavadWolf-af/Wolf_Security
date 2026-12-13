@@ -40,6 +40,11 @@ type Handler struct {
 	restorePending map[int64]string
 	ownerActionMu  sync.Mutex
 	ownerActions   map[int64]ownerActionFlow
+
+	mandatoryRecheckQueue  chan int64
+	mandatoryRecheckMu     sync.Mutex
+	mandatoryRecheckQueued map[int64]struct{}
+	mandatoryLastPrompt    map[int64]time.Time
 }
 
 func Register(b *tele.Bot, cfg config.Config, owners *owner.Repository, groups *groupstore.Store, logger *slog.Logger) {
@@ -47,12 +52,18 @@ func Register(b *tele.Bot, cfg config.Config, owners *owner.Repository, groups *
 		cfg: cfg, bot: b, owners: owners, groups: groups, log: logger,
 		flows: make(map[int64]creatorFlow), featureFlows: make(map[int64]creatorFeatureFlow),
 		restorePending: make(map[int64]string), ownerActions: make(map[int64]ownerActionFlow),
+		mandatoryRecheckQueue:  make(chan int64, 256),
+		mandatoryRecheckQueued: make(map[int64]struct{}),
+		mandatoryLastPrompt:    make(map[int64]time.Time),
 	}
 	b.Handle("/start", h.start)
 	b.Handle("/wolf_register", h.registerPrivateGroupFromGroup)
 	b.Handle(tele.OnText, h.panelButton)
 	b.Handle(tele.OnUserJoined, h.handleGroupMembershipEvent)
 	b.Handle(tele.OnUserLeft, h.handleGroupMembershipEvent)
+	// chat_member events require the bot to be an administrator in each
+	// mandatory destination and "chat_member" in LongPoller.AllowedUpdates.
+	b.Handle(tele.OnChatMember, h.handleMandatoryChatMemberUpdate)
 	b.Handle(tele.OnMedia, h.handleCreatorBroadcastMedia)
 	b.Handle(tele.OnDocument, h.handleCreatorDocument)
 	// Cache senders from message types that do not pass through OnText/OnMedia,
@@ -68,6 +79,7 @@ func Register(b *tele.Bot, cfg config.Config, owners *owner.Repository, groups *
 	b.Handle(tele.OnEdited, h.cacheGroupSender)
 	b.Handle(tele.OnUserShared, h.cacheGroupSender)
 	go h.runScheduledModeration(context.Background())
+	go h.runMandatoryMembershipWorker(context.Background())
 }
 
 func (h *Handler) start(c tele.Context) error {
@@ -86,7 +98,7 @@ func (h *Handler) start(c tele.Context) error {
 		h.log.Error("record bot user start", "user_id", user.ID, "error", err)
 	}
 
-	// The creator is identified only by the numeric ID stored in .env.
+	// The creator bypasses mandatory membership and maintenance mode.
 	if user.ID == h.cfg.SuperOwnerID {
 		return c.Send(h.creatorDashboard(user), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.CreatorPanel()})
 	}
@@ -94,6 +106,22 @@ func (h *Handler) start(c tele.Context) error {
 		return c.Send("🚧 ربات موقتاً در حالت تعمیرات است. لطفاً بعداً دوباره تلاش کنید.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 
+	// Mandatory membership is checked before looking up an owner record so
+	// ordinary users and not-yet-registered owners see the same join gate.
+	unjoined, err := h.verifyMandatoryMembership(user.ID)
+	if err != nil {
+		h.log.Error("verify mandatory membership", "user_id", user.ID, "error", err)
+		return c.Send("⚠️ در حال حاضر بررسی عضویت در مقصد پشتیبانی امکان‌پذیر نیست. چند لحظه بعد دوباره /start را بزنید.")
+	}
+	if len(unjoined) > 0 {
+		return h.sendMandatoryJoinPrompt(c, unjoined)
+	}
+	return h.sendStartDestination(c, user)
+}
+
+func (h *Handler) sendStartDestination(c tele.Context, user *tele.User) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	o, err := h.owners.FindByTelegramID(ctx, user.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c.Send(unregisteredStartMessage, &tele.SendOptions{
@@ -113,35 +141,11 @@ func (h *Handler) start(c tele.Context) error {
 	if !o.Active {
 		return c.Send("⛔️ دسترسی مالک گروه شما در حال حاضر غیرفعال است.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
-	unjoined, err := h.verifyMandatoryMembership(user.ID)
-	if err != nil {
-		h.log.Error("verify mandatory membership", "user_id", user.ID, "error", err)
-		return c.Send("⚠️ در حال حاضر بررسی عضویت در مقصد پشتیبانی امکان‌پذیر نیست. چند لحظه بعد دوباره /start را بزنید.")
-	}
-	if len(unjoined) > 0 {
-		var message strings.Builder
-		message.WriteString("🔒 برای استفاده از پنل Wolf Security ابتدا در مقصدهای زیر عضو شوید:\n\n")
-		for _, chat := range unjoined {
-			title := chat.Title
-			if title == "" {
-				title = "کانال یا گروه پشتیبانی"
-			}
-			link := chat.InviteURL
-			if link == "" && chat.Username != "" {
-				link = "https://t.me/" + strings.TrimPrefix(chat.Username, "@")
-			}
-			if link != "" {
-				message.WriteString("• <a href=\"" + html.EscapeString(link) + "\">" + html.EscapeString(title) + "</a>\n")
-			} else {
-				message.WriteString("• " + html.EscapeString(title) + "\n")
-			}
-		}
-		message.WriteString("\nپس از عضویت، دوباره /start را ارسال کنید.")
-		return c.Send(message.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
-	}
 	if err := h.verifyGroupBotRights(o.GroupChatID); err != nil {
 		h.log.Warn("group bot permissions not ready", "group_id", o.GroupChatID, "error", err)
-		return c.Send("⚠️ ربات در گروه ثبت‌شده ادمین نیست یا مجوزهای لازم را ندارد.\n\nمالک گروه باید ربات را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند. سپس دوباره /start را ارسال کنید.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+		return c.Send(`⚠️ ربات در گروه ثبت‌شده ادمین نیست یا مجوزهای لازم را ندارد.
+
+مالک گروه باید ربات را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند. سپس دوباره /start را ارسال کنید.`, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 	if err := h.groups.Provision(ctx, o.GroupChatID); err != nil {
 		h.log.Error("provision group storage", "group_id", o.GroupChatID, "error", err)
@@ -275,6 +279,9 @@ func (h *Handler) panelButton(c tele.Context) error {
 	}
 	userID := c.Sender().ID
 	text := strings.TrimSpace(c.Text())
+	if text == keyboards.MandatoryJoinConfirm {
+		return h.handleMandatoryJoinConfirm(c)
+	}
 	if userID != h.cfg.SuperOwnerID {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		maintenance, err := h.owners.Setting(ctx, "maintenance_mode")
