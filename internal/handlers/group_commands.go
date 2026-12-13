@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"html"
@@ -22,96 +21,44 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		return nil
 	}
 
-	command, args, isCommand := parseGroupModerationCommand(msg.Text)
-	if !isCommand {
-		// Store every ordinary text sender so later @username lookups work
-		// without asking members to start the bot in private.
-		return h.cacheGroupSender(c)
-	}
-
-	sender := c.Sender()
-	isCreator := sender.ID == h.cfg.SuperOwnerID
-	h.log.Info("group command received", "group_id", c.Chat().ID, "sender_id", sender.ID,
-		"is_super_owner", isCreator, "command", command)
-
-	if command == "راهنما" || command == "دستورات" {
-		help := groupModerationHelpText()
-		if isCreator {
-			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-			if err := h.groups.Provision(ctx, c.Chat().ID); err != nil {
-				h.log.Error("provision creator group while opening help", "group_id", c.Chat().ID, "error", err)
-				help += "\n\n⚠️ آماده‌سازی دیتابیس این گروه ناموفق بود؛ دسترسی CREATE در MySQL را بررسی کنید."
-			}
-			cancel()
-		}
-		return h.replyGroup(c, help)
-	}
-	if command == "شناسه من" {
-		status := "⛔ شما با شناسه مالک سازنده در .env مطابقت ندارید."
-		if isCreator {
-			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-			if err := h.groups.Provision(ctx, c.Chat().ID); err != nil {
-				h.log.Error("provision creator group during identity check", "group_id", c.Chat().ID, "error", err)
-				status = "✅ شناسه مالک سازنده درست است؛ اما ساخت دیتابیس اختصاصی گروه ناموفق بود."
-			} else {
-				status = "✅ شما به‌عنوان مالک سازنده شناسایی شدید؛ مقام مدیریتی تلگرام لازم نیست."
-			}
-			cancel()
-		}
-		return h.replyGroup(c, fmt.Sprintf("🆔 شناسه عددی تلگرام شما: <code>%d</code>\n%s", sender.ID, status))
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	registered, registrationErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
-	if registrationErr != nil {
-		if !isCreator {
-			return h.replyGroup(c, fmt.Sprintf("⛔ این گروه هنوز توسط سازنده در Wolf Security ثبت نشده است.\n\nشناسه حساب شما: <code>%d</code>\nاگر شما سازنده هستید، مقدار <code>SUPER_OWNER_ID</code> در فایل .env را با شناسه عددی خود بررسی کنید.", sender.ID))
-		}
-		if !errors.Is(registrationErr, sql.ErrNoRows) {
-			h.log.Error("find group registration for creator command", "group_id", c.Chat().ID, "sender_id", sender.ID, "error", registrationErr)
-			return h.replyGroup(c, "⚠️ خواندن اطلاعات ثبت گروه ناموفق بود. اتصال MySQL را بررسی کنید.")
-		}
-		// The configured creator may moderate a group even when it has not
-		// been assigned to a group owner yet. Provision its isolated store now.
-		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil {
-			h.log.Error("provision creator-managed group", "group_id", c.Chat().ID, "error", err)
-			return h.replyGroup(c, "❌ ساخت دیتابیس اختصاصی این گروه ناموفق بود. مجوز CREATE در MySQL را بررسی کنید.")
-		}
-		registered = owner.Owner{}
+	registered, err := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
+	if err != nil {
+		return nil // This bot only processes moderation commands in groups registered by the creator.
 	}
-
-	if !isCreator {
+	if c.Sender().ID != h.cfg.SuperOwnerID {
 		if maintenance, e := h.owners.Setting(ctx, "maintenance_mode"); e == nil && strings.EqualFold(maintenance, "on") {
-			return h.replyGroup(c, "🚧 ربات در حالت تعمیرات است و دستورات مدیریتی موقتاً غیرفعال هستند.")
+			return nil
 		}
 	}
 
 	db, err := h.groups.Open(ctx, c.Chat().ID)
-	if err != nil && isCreator {
-		if provisionErr := h.groups.Provision(ctx, c.Chat().ID); provisionErr == nil {
-			db, err = h.groups.Open(ctx, c.Chat().ID)
-		}
-	}
 	if err != nil {
-		h.log.Error("open group moderation database", "group_id", c.Chat().ID, "sender_id", sender.ID, "error", err)
-		return h.replyGroup(c, "❌ اتصال به دیتابیس اختصاصی گروه ناموفق بود.")
+		h.log.Error("open group moderation database", "group_id", c.Chat().ID, "error", err)
+		return nil
 	}
 	repo := moderation.NewRepository(db)
+	sender := c.Sender()
 	_ = repo.UpsertMember(ctx, moderation.Member{
 		TelegramID: sender.ID,
 		Username:   sender.Username,
 		Name:       strings.TrimSpace(sender.FirstName + " " + sender.LastName),
 	})
 
+	command, args, isCommand := parseGroupModerationCommand(msg.Text)
+	if !isCommand {
+		return nil
+	}
+	if command == "راهنما" || command == "دستورات" {
+		return h.sendGroupCommandGuide(c)
+	}
 	role, allowed, err := h.groupActorRole(ctx, repo, registered, sender.ID)
 	if err != nil {
-		h.log.Error("resolve group actor role", "group_id", c.Chat().ID, "sender_id", sender.ID, "configured_super_owner_id", h.cfg.SuperOwnerID, "error", err)
-		return h.replyGroup(c, "⚠️ بررسی مجوز اجرای دستور ناموفق بود.")
+		return c.Send("⚠️ بررسی مجوز اجرای دستور ناموفق بود.")
 	}
 	if !allowed {
-		h.log.Warn("unauthorized moderation command", "group_id", c.Chat().ID, "sender_id", sender.ID, "configured_super_owner_id", h.cfg.SuperOwnerID, "command", command)
-		return h.replyGroup(c, fmt.Sprintf("⛔ شما مجوز اجرای دستورات مدیریتی Wolf Security را ندارید.\nشناسه عددی حساب شما: <code>%d</code>\nاگر باید مالک سازنده باشید، مقدار <code>SUPER_OWNER_ID</code> در .env را بررسی کنید.", sender.ID))
+		return h.replyGroup(c, "⛔ شما مجوز اجرای دستورات مدیریتی Wolf Security را ندارید.")
 	}
 	if command == "فهرست مدیران" {
 		members, listErr := repo.ListAdmins(ctx, 50)
@@ -132,7 +79,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if err != nil {
 		return h.replyGroup(c, "⚠️ "+err.Error())
 	}
-	if (registered.TelegramID > 0 && target.TelegramID == registered.TelegramID) || target.TelegramID == h.cfg.SuperOwnerID || (h.bot.Me != nil && target.TelegramID == h.bot.Me.ID) {
+	if target.TelegramID == registered.TelegramID || target.TelegramID == h.cfg.SuperOwnerID || (h.bot.Me != nil && target.TelegramID == h.bot.Me.ID) {
 		return h.replyGroup(c, "⛔ این حساب محافظت‌شده است و این عملیات روی آن اجرا نمی‌شود.")
 	}
 	if role == "admin" {
@@ -140,7 +87,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if adminErr != nil {
 			return h.replyGroup(c, "⚠️ بررسی سطح دسترسی کاربر هدف ناموفق بود.")
 		}
-		if isTargetAdmin && (command == "بن" || command == "سیک" || command == "کیک" || command == "اخراج" || command == "سکوت" || command == "اخطار") {
+		if isTargetAdmin && (command == "بن" || command == "سیک" || command == "کیک" || command == "اخراج" || command == "رفع بن" || command == "سکوت" || command == "رفع سکوت" || command == "اخطار" || command == "حذف اخطار") {
 			return h.replyGroup(c, "⛔ مدیران هم‌سطح نمی‌توانند یکدیگر را بن، سکوت یا اخطار کنند.")
 		}
 	}
@@ -194,6 +141,28 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 			return h.replyGroup(c, "❌ اجرای بن ناموفق بود: "+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
+	case "رفع بن":
+		notice, actionErr := h.applyUnban(ctx, c.Chat().ID, repo, sender.ID, role, target)
+		if actionErr != nil {
+			return h.replyGroup(c, "❌ رفع بن ناموفق بود: "+html.EscapeString(actionErr.Error()))
+		}
+		return h.replyGroup(c, notice)
+	case "رفع سکوت":
+		notice, actionErr := h.applyUnmute(ctx, c.Chat().ID, repo, sender.ID, role, target)
+		if actionErr != nil {
+			return h.replyGroup(c, "❌ رفع سکوت ناموفق بود: "+html.EscapeString(actionErr.Error()))
+		}
+		return h.replyGroup(c, notice)
+	case "حذف اخطار":
+		removed, clearErr := repo.ClearWarnings(ctx, target.TelegramID)
+		if clearErr != nil {
+			return h.replyGroup(c, "❌ حذف اخطارها ناموفق بود: "+html.EscapeString(clearErr.Error()))
+		}
+		if removed == 0 {
+			return h.replyGroup(c, "ℹ️ برای این کاربر اخطاری ثبت نشده بود.")
+		}
+		h.logGroupAction(ctx, repo, sender.ID, role, "clear_warnings", target, fmt.Sprintf("%d warnings removed", removed))
+		return h.replyGroup(c, fmt.Sprintf("✅ %d اخطار از سوابق %s حذف شد.", removed, html.EscapeString(memberDisplay(target))))
 	case "سکوت":
 		notice, actionErr := h.applyMute(ctx, c.Chat().ID, repo, sender.ID, role, target, durationMinutes)
 		if actionErr != nil {
@@ -217,39 +186,58 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	return nil
 }
 
-func groupModerationHelpText() string {
-	return "<b>🐺 راهنمای دستورات Wolf Security در گروه</b>\n\n" +
-		"<b>مدیران ربات</b>\n<code>تنظیم مدیر</code> — ریپلای، یا <code>تنظیم مدیر @username</code> / شناسه عددی\n<code>فهرست مدیران</code>\n<code>حذف مدیر</code> — ریپلای یا هدف بعد از دستور\n\n" +
-		"<b>کاربران ویژه</b>\n<code>تنظیم ویژه</code> — نامحدود؛ با ریپلای یا هدف بعد از دستور\n<code>تنظیم ویژه 60</code> — ۶۰ دقیقه با ریپلای؛ یا <code>تنظیم ویژه 60 @username</code>\n<code>فهرست ویژه</code>\n<code>حذف ویژه</code>\n\n" +
-		"<b>مدیریت اعضا</b>\n<code>بن</code> / <code>سیک</code> / <code>اخراج</code> — دائمی\n<code>بن 60</code> / <code>سیک 60</code> / <code>اخراج 60</code> — ۶۰ دقیقه با ریپلای؛ یا <code>بن @username 60</code> / <code>بن 123456789 60</code>\n<code>سکوت</code> — دائمی\n<code>سکوت 60</code> — ۶۰ دقیقه با ریپلای یا همراه هدف\n<code>اخطار</code> — با ریپلای، بدون علت\n<code>اخطار تبلیغ</code> — با ریپلای و علت؛ یا <code>اخطار @username تبلیغ</code>\n\n" +
-		"<b>تعیین هدف</b>\nمی‌توانید روی پیام کاربر ریپلای کنید یا شناسه عددی/@username را بعد از دستور بنویسید. نمونه: <code>بن @username 60</code>، <code>بن 123456789 60</code>، <code>سکوت @username</code>، <code>تنظیم مدیر @username</code>. نیازی به /start نیست؛ اما برای شناسایی یوزرنیم، ربات باید قبلاً آن شخص را در همین گروه دیده باشد (پیام متنی/رسانه‌ای یا ورود به گروه) یا او مدیر تلگرامی گروه باشد. برای یوزرنیم کاملاً ناشناخته، از ریپلای یا شناسه عددی استفاده کنید؛ Bot API جستجوی سراسری کاربران با یوزرنیم ندارد.\n\n<code>راهنما</code> / <code>دستورات</code> — نمایش این راهنما\n<code>شناسه من</code> — نمایش شناسه و بررسی شناسایی مالک سازنده"
-}
-
 func parseGroupModerationCommand(raw string) (string, []string, bool) {
 	fields := strings.Fields(strings.TrimSpace(raw))
 	if len(fields) == 0 {
 		return "", nil, false
 	}
 	joined := strings.Join(fields, " ")
-	commands := []string{
-		"فهرست مدیران", "تنظیم مدیر", "حذف مدیر", "فهرست ویژه", "تنظیم ویژه", "حذف ویژه",
-		"اخطار", "بن", "سیک", "کیک", "اخراج", "سکوت", "راهنما", "دستورات", "شناسه من",
+	aliases := []struct {
+		text      string
+		canonical string
+	}{
+		{"فهرست مدیران", "فهرست مدیران"},
+		{"فهرست ویژه", "فهرست ویژه"},
+		{"رفع اخراج", "رفع بن"},
+		{"حذف اخراج", "رفع بن"},
+		{"رفع سیک", "رفع بن"},
+		{"حذف سیک", "رفع بن"},
+		{"رفع کیک", "رفع بن"},
+		{"حذف کیک", "رفع بن"},
+		{"رفع بن", "رفع بن"},
+		{"حذف بن", "رفع بن"},
+		{"رفع سکوت", "رفع سکوت"},
+		{"حذف سکوت", "رفع سکوت"},
+		{"حذف اخطارها", "حذف اخطار"},
+		{"حذف اخطار", "حذف اخطار"},
+		{"تنظیم مدیر", "تنظیم مدیر"},
+		{"حذف مدیر", "حذف مدیر"},
+		{"تنظیم ویژه", "تنظیم ویژه"},
+		{"حذف ویژه", "حذف ویژه"},
+		{"اخطار", "اخطار"},
+		{"دستورات", "دستورات"},
+		{"راهنما", "راهنما"},
+		{"بن", "بن"},
+		{"سیک", "سیک"},
+		{"کیک", "کیک"},
+		{"اخراج", "اخراج"},
+		{"سکوت", "سکوت"},
 	}
-	for _, command := range commands {
-		if joined == command {
-			return command, nil, true
+	for _, item := range aliases {
+		if joined == item.text {
+			return item.canonical, nil, true
 		}
-		if strings.HasPrefix(joined, command+" ") {
-			args := strings.Fields(strings.TrimSpace(strings.TrimPrefix(joined, command)))
-			return command, args, true
+		if strings.HasPrefix(joined, item.text+" ") {
+			args := strings.Fields(strings.TrimSpace(strings.TrimPrefix(joined, item.text)))
+			return item.canonical, args, true
 		}
 	}
 	return "", nil, false
 }
 
 func (h *Handler) groupActorRole(ctx context.Context, repo *moderation.Repository, registered owner.Owner, actorID int64) (string, bool, error) {
-	// The creator bypasses Telegram role checks in any group where their
-	// account sends a command; the bot still needs Telegram rights to execute actions.
+	// Sending a message in this registered group proves the creator is a current member.
+	// The creator bypasses Telegram role checks by design.
 	if actorID == h.cfg.SuperOwnerID {
 		return "creator", true, nil
 	}
@@ -278,7 +266,6 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *moderation.Repos
 	if msg.ReplyTo != nil && msg.ReplyTo.Sender != nil {
 		u := msg.ReplyTo.Sender
 		target = moderation.Member{TelegramID: u.ID, Username: u.Username, Name: strings.TrimSpace(u.FirstName + " " + u.LastName)}
-		_ = repo.UpsertMember(ctx, target)
 		if isDurationCommand {
 			for _, arg := range args {
 				if n, ok := parsePositiveMinutes(arg); ok {
@@ -298,7 +285,10 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *moderation.Repos
 		return target, 0, "", errors.New("برای اجرای دستور، روی پیام کاربر ریپلای کنید یا شناسه عددی/@username را بعد از دستور بنویسید")
 	}
 
-	if isDurationCommand {
+	// For timed commands without a reply, the supported form is:
+	// command <minutes> <target>. With a username, the duration may appear
+	// before or after it. With two numeric values, the first is the duration.
+	if isDurationCommand && len(work) >= 2 {
 		usernameIndex := -1
 		for i, token := range work {
 			if strings.HasPrefix(token, "@") || (!isNumericToken(token) && validGroupUsername(token)) {
@@ -307,7 +297,6 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *moderation.Repos
 			}
 		}
 		if usernameIndex >= 0 {
-			// With a username, the other numeric token is unambiguously minutes.
 			for i, token := range work {
 				if i == usernameIndex {
 					continue
@@ -318,61 +307,17 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *moderation.Repos
 					break
 				}
 			}
-		} else if len(work) == 1 {
-			// A short single number is treated as minutes unless it is verifiably
-			// a member ID in this group. This keeps "بن 60" from targeting a
-			// nonexistent user while still accepting every numeric ID we can verify.
-			digits := normalizeTelegramDigits(work[0])
-			if numericID, ok := parsePositiveMinutes(work[0]); ok && len(digits) <= 6 && !h.isKnownGroupMemberID(ctx, repo, msg.Chat.ID, numericID) {
-				return target, 0, "", errors.New("مدت وارد شده اما کاربر هدف مشخص نیست؛ روی پیام کاربر ریپلای کنید یا شناسه/@username را هم اضافه کنید")
-			}
-		} else if len(work) == 2 {
-			// Accept both "بن 60 123456789" and "بن 123456789 60".
-			// Telegram user IDs are normally longer than minute values; cached
-			// members take precedence when both numeric values are long.
-			firstID, firstOK := parsePositiveMinutes(work[0])
-			secondID, secondOK := parsePositiveMinutes(work[1])
-			if firstOK && secondOK {
-				firstKnown := h.isKnownGroupMemberID(ctx, repo, msg.Chat.ID, firstID)
-				secondKnown := h.isKnownGroupMemberID(ctx, repo, msg.Chat.ID, secondID)
-				firstLen := len(normalizeTelegramDigits(work[0]))
-				secondLen := len(normalizeTelegramDigits(work[1]))
-				durationIndex := 1 // default: target first, duration second
-				switch {
-				case firstKnown && !secondKnown:
-					durationIndex = 1
-				case secondKnown && !firstKnown:
-					durationIndex = 0
-				case firstLen < 7 && secondLen >= 7:
-					durationIndex = 0
-				case secondLen < 7 && firstLen >= 7:
-					durationIndex = 1
-				}
-				minutes = firstID
-				if durationIndex == 1 {
-					minutes = secondID
-					work = work[:1]
-				} else {
-					work = work[1:]
-				}
-			}
-		} else if len(work) > 2 {
-			// For longer input, prefer a clearly named target and remove the
-			// first other positive integer as the duration.
-			for i, token := range work {
-				if n, ok := parsePositiveMinutes(token); ok {
-					minutes = n
-					work = append(work[:i], work[i+1:]...)
-					break
-				}
-			}
+		} else if n, ok := parsePositiveMinutes(work[0]); ok {
+			minutes = n
+			work = work[1:]
 		}
 	}
 
-	mentioned, mentionText, hasTextMention := userFromTextMention(msg)
 	var targetToken string
 	if command == "اخطار" {
-		if len(work) == 0 && !hasTextMention {
+		// With a reply, every argument is the reason. Without a reply, accept
+		// `اخطار <reason> @username` and `اخطار <numeric-id> <reason>`.
+		if len(work) == 0 {
 			return target, 0, "", errors.New("برای اخطار، روی پیام کاربر ریپلای کنید یا شناسه/@username را همراه علت بنویسید")
 		}
 		targetIndex := -1
@@ -393,110 +338,43 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *moderation.Repos
 		if targetIndex < 0 && len(work) == 1 && validGroupUsername(work[0]) {
 			targetIndex = 0
 		}
-		if targetIndex >= 0 {
-			targetToken = work[targetIndex]
-			reasonParts := append([]string(nil), work[:targetIndex]...)
-			reasonParts = append(reasonParts, work[targetIndex+1:]...)
-			reason = strings.TrimSpace(strings.Join(reasonParts, " "))
-		} else if hasTextMention {
-			target = mentioned
-			_ = repo.UpsertMember(ctx, target)
-			reason = strings.TrimSpace(strings.Replace(strings.Join(work, " "), mentionText, "", 1))
-			return target, minutes, reason, nil
-		} else {
+		if targetIndex < 0 {
 			return target, 0, "", errors.New("هدف اخطار مشخص نیست؛ از ریپلای یا شناسه عددی/@username استفاده کنید")
 		}
+		targetToken = work[targetIndex]
+		reasonParts := append([]string(nil), work[:targetIndex]...)
+		reasonParts = append(reasonParts, work[targetIndex+1:]...)
+		reason = strings.TrimSpace(strings.Join(reasonParts, " "))
 	} else {
 		if len(work) == 0 {
-			if hasTextMention {
-				_ = repo.UpsertMember(ctx, mentioned)
-				return mentioned, minutes, "", nil
-			}
 			return target, minutes, "", errors.New("کاربر هدف مشخص نشده است؛ روی پیام او ریپلای کنید یا @username/شناسه عددی را اضافه کنید")
-		}
-		joinedWork := strings.Join(work, " ")
-		if hasTextMention && mentionText != "" && strings.Contains(joinedWork, mentionText) {
-			_ = repo.UpsertMember(ctx, mentioned)
-			return mentioned, minutes, "", nil
 		}
 		targetToken = strings.TrimSpace(work[len(work)-1])
 	}
 
-	if strings.HasPrefix(targetToken, "@") || (validGroupUsername(targetToken) && !isNumericToken(targetToken)) {
+	if strings.HasPrefix(targetToken, "@") || validGroupUsername(targetToken) && !isNumericToken(targetToken) {
 		username := strings.TrimPrefix(targetToken, "@")
-		m, err := h.resolveKnownGroupUsername(ctx, repo, msg.Chat.ID, username)
+		m, err := repo.FindMemberByUsername(ctx, username)
 		if err != nil {
-			return target, 0, "", errors.New("این یوزرنیم هنوز در اطلاعات گروه ثبت نشده است؛ کاربر نیازی به /start ندارد، فقط باید پس از فعال بودن ربات یک پیام در گروه بفرستد تا شناخته شود. راه فوری: روی پیام او ریپلای کنید یا شناسه عددی‌اش را وارد کنید. تلگرام جستجوی سراسری کاربر فقط با یوزرنیم را به ربات‌ها نمی‌دهد")
+			known, lookupErr := h.owners.FindBotUserByUsername(ctx, username)
+			if lookupErr != nil {
+				return target, 0, "", errors.New("این یوزرنیم هنوز برای ربات شناخته‌شده نیست؛ کاربر باید یک‌بار ربات را /start کند یا شناسه عددی بدهید")
+			}
+			m = moderation.Member{TelegramID: known.TelegramID, Username: known.Username, Name: strings.TrimSpace(known.FirstName + " " + known.LastName)}
+			_ = repo.UpsertMember(ctx, m)
 		}
 		target = m
 	} else {
 		id, ok := parsePositiveMinutes(targetToken)
 		if !ok {
-			return target, 0, "", errors.New("شناسه کاربر معتبر نیست؛ از شناسه عددی یا @username شناخته‌شده استفاده کنید")
+			return target, 0, "", errors.New("شناسه کاربر معتبر نیست؛ از شناسه عددی یا @username استفاده کنید")
 		}
 		target = moderation.Member{TelegramID: id}
 		if m, lookupErr := repo.FindMemberByID(ctx, id); lookupErr == nil {
 			target = m
 		}
 	}
-	_ = repo.UpsertMember(ctx, target)
 	return target, minutes, reason, nil
-}
-
-func (h *Handler) isKnownGroupMemberID(ctx context.Context, repo *moderation.Repository, groupID, userID int64) bool {
-	if userID <= 0 {
-		return false
-	}
-	if _, err := repo.FindMemberByID(ctx, userID); err == nil {
-		return true
-	}
-	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: userID})
-	if err != nil {
-		return false
-	}
-	return member.Role != tele.Left && member.Role != tele.Kicked && !(member.Role == tele.Restricted && !member.Member)
-}
-
-func userFromTextMention(msg *tele.Message) (moderation.Member, string, bool) {
-	if msg == nil {
-		return moderation.Member{}, "", false
-	}
-	for _, entity := range msg.Entities {
-		if entity.Type != tele.EntityTMention || entity.User == nil {
-			continue
-		}
-		u := entity.User
-		return moderation.Member{
-			TelegramID: u.ID,
-			Username:   u.Username,
-			Name:       strings.TrimSpace(u.FirstName + " " + u.LastName),
-		}, strings.TrimSpace(msg.EntityText(entity)), true
-	}
-	return moderation.Member{}, "", false
-}
-
-func (h *Handler) resolveKnownGroupUsername(ctx context.Context, repo *moderation.Repository, groupID int64, username string) (moderation.Member, error) {
-	if member, err := repo.FindMemberByUsername(ctx, username); err == nil {
-		return member, nil
-	}
-	// AdminsOf can identify a group administrator by username even if that
-	// administrator has not posted a regular message since the bot joined.
-	if admins, err := h.bot.AdminsOf(&tele.Chat{ID: groupID}); err == nil {
-		for _, admin := range admins {
-			if admin.User != nil && strings.EqualFold(admin.User.Username, strings.TrimPrefix(username, "@")) {
-				u := admin.User
-				member := moderation.Member{TelegramID: u.ID, Username: u.Username, Name: strings.TrimSpace(u.FirstName + " " + u.LastName)}
-				_ = repo.UpsertMember(ctx, member)
-				return member, nil
-			}
-		}
-	}
-	if user, err := h.owners.FindBotUserByUsername(ctx, username); err == nil {
-		member := moderation.Member{TelegramID: user.TelegramID, Username: user.Username, Name: strings.TrimSpace(user.FirstName + " " + user.LastName)}
-		_ = repo.UpsertMember(ctx, member)
-		return member, nil
-	}
-	return moderation.Member{}, moderation.ErrMemberNotFound
 }
 
 func normalizeTelegramDigits(value string) string {
@@ -630,6 +508,52 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *moderation
 	return "🔇 " + html.EscapeString(memberDisplay(target)) + " به‌صورت دائمی سکوت شد.", nil
 }
 
+func (h *Handler) applyUnban(ctx context.Context, groupID int64, repo *moderation.Repository, actorID int64, role string, target moderation.Member) (string, error) {
+	previous, err := repo.FindSchedule(ctx, "unban", target.TelegramID)
+	if err != nil {
+		return "", fmt.Errorf("خواندن زمان‌بندی رفع بن ناموفق بود: %w", err)
+	}
+	if err := repo.CancelSchedule(ctx, "unban", target.TelegramID); err != nil {
+		return "", fmt.Errorf("لغو زمان‌بندی قبلی بن ناموفق بود: %w", err)
+	}
+	if err := h.bot.Unban(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID}, true); err != nil {
+		if previous != nil {
+			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
+		}
+		return "", fmt.Errorf("تلگرام درخواست رفع بن را نپذیرفت: %w", err)
+	}
+	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "unban", TargetID: target.TelegramID, Username: target.Username, Details: "manual unban"})
+	return "✅ بنِ " + html.EscapeString(memberDisplay(target)) + " برداشته شد.", nil
+}
+
+func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *moderation.Repository, actorID int64, role string, target moderation.Member) (string, error) {
+	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID})
+	if err != nil {
+		return "", errors.New("وضعیت کاربر در گروه قابل دریافت نیست؛ اگر کاربر بن شده است ابتدا «رفع بن» را اجرا کنید")
+	}
+	if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
+		return "", errors.New("کاربر عضو گروه نیست؛ ابتدا در صورت نیاز «رفع بن» را اجرا کنید")
+	}
+	if member.Role == tele.Creator || member.Role == tele.Administrator {
+		return "", errors.New("برای رفع محدودیت مدیر تلگرامی، باید دسترسی مدیریتی او از طریق تلگرام تغییر کند")
+	}
+	previous, err := repo.FindSchedule(ctx, "unmute", target.TelegramID)
+	if err != nil {
+		return "", fmt.Errorf("خواندن زمان‌بندی رفع سکوت ناموفق بود: %w", err)
+	}
+	if err := repo.CancelSchedule(ctx, "unmute", target.TelegramID); err != nil {
+		return "", fmt.Errorf("لغو زمان‌بندی قبلی سکوت ناموفق بود: %w", err)
+	}
+	if err := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: target.TelegramID}, Rights: tele.NoRestrictions()}); err != nil {
+		if previous != nil {
+			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
+		}
+		return "", fmt.Errorf("تلگرام درخواست رفع سکوت را نپذیرفت: %w", err)
+	}
+	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "unmute", TargetID: target.TelegramID, Username: target.Username, Details: "manual unmute"})
+	return "✅ سکوتِ " + html.EscapeString(memberDisplay(target)) + " برداشته شد.", nil
+}
+
 func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 	if targetID <= 0 {
 		return errors.New("شناسه کاربر معتبر نیست")
@@ -713,20 +637,7 @@ func (h *Handler) runScheduledModeration(ctx context.Context) {
 				cancel()
 				continue
 			}
-			provisioned, provisionedErr := h.groups.ProvisionedChatIDs()
-			if provisionedErr != nil {
-				h.log.Warn("list provisioned group storage for scheduled moderation", "error", provisionedErr)
-			}
-			seenGroups := make(map[int64]struct{}, len(ids)+len(provisioned))
-			allGroupIDs := make([]int64, 0, len(ids)+len(provisioned))
-			for _, groupID := range append(ids, provisioned...) {
-				if _, exists := seenGroups[groupID]; exists {
-					continue
-				}
-				seenGroups[groupID] = struct{}{}
-				allGroupIDs = append(allGroupIDs, groupID)
-			}
-			for _, groupID := range allGroupIDs {
+			for _, groupID := range ids {
 				db, openErr := h.groups.Open(runCtx, groupID)
 				if openErr != nil {
 					continue

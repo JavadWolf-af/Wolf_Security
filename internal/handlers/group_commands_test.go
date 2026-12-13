@@ -27,6 +27,20 @@ func TestParseGroupModerationCommand(t *testing.T) {
 		{input: "سکوت ۶۰", command: "سکوت", args: []string{"۶۰"}},
 		{input: "تنظیم ویژه 1", command: "تنظیم ویژه", args: []string{"1"}},
 		{input: "حذف ویژه @example_user", command: "حذف ویژه", args: []string{"@example_user"}},
+		{input: "رفع بن @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "حذف بن 123456789", command: "رفع بن", args: []string{"123456789"}},
+		{input: "رفع سیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "حذف سیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "رفع کیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "حذف کیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "رفع اخراج @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "رفع بن @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "حذف اخراج @example_user", command: "رفع بن", args: []string{"@example_user"}},
+		{input: "رفع سکوت @example_user", command: "رفع سکوت", args: []string{"@example_user"}},
+		{input: "حذف سکوت 123456789", command: "رفع سکوت", args: []string{"123456789"}},
+		{input: "حذف اخطار @example_user", command: "حذف اخطار", args: []string{"@example_user"}},
+		{input: "حذف اخطارها @example_user", command: "حذف اخطار", args: []string{"@example_user"}},
+		{input: "دستورات", command: "دستورات", args: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
