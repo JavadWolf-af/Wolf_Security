@@ -67,7 +67,7 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 			return true, c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerPanel()})
 		case keyboards.OwnerGroup:
 			h.clearOwnerAction(userID)
-			if _, err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+			if err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 				return true, err
 			}
 			return true, c.Send("<b>⚙️ مشخصات و مدیریت گروه</b>\n\n"+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
@@ -206,7 +206,7 @@ func (h *Handler) sendOwnerSection(c tele.Context, groupID int64, section string
 		if err != nil || !o.Active || o.GroupChatID != groupID {
 			return c.Send("مالک گروه پیدا نشد یا دسترسی او تغییر کرده است.")
 		}
-		if _, err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+		if err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return err
 		}
 		return c.Send("<b>⚙️ مشخصات و مدیریت گروه</b>\n\n"+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: keyboards.GroupOwnerSectionBack()})
