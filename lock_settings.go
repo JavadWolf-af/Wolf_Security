@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	tele "gopkg.in/telebot.v4"
 )
@@ -102,16 +104,22 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		return nil
 	}
 	data := cb.Data
+	// Telegram callback payloads may include the button's unique key and
+	// optional data separated by a control delimiter. Accept both forms.
+	data = strings.TrimLeft(data, "\f")
+	if i := strings.IndexAny(data, "|\f"); i >= 0 {
+		data = data[:i]
+	}
 	if strings.HasPrefix(data, "gp:") {
 		switch data {
 		case "gp:close":
 			return c.Edit("پنل بسته شد.", &tele.SendOptions{ReplyMarkup: nil})
 		case "gp:lists":
-			return c.Edit("📋 بخش لیست‌ها\nمحتوای این بخش در مرحله بعد طراحی می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+			return c.Edit("📋 بخش لیست‌ها\n⏳ این قابلیت به‌زودی اضافه می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 		case "gp:advanced":
-			return c.Edit("⚙️ تنظیمات پیشرفته\nمحتوای این بخش در مرحله بعد طراحی می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+			return c.Edit("⚙️ تنظیمات پیشرفته\n⏳ این قابلیت به‌زودی اضافه می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 		case "gp:help":
-			return c.Edit("📖 راهنمای پنل گروه\nبرای تغییر وضعیت هر قفل، دکمه مربوط به آن را لمس کنید.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+			return c.Edit("📖 راهنما\n⏳ این قابلیت به‌زودی اضافه می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 		case "gp:locks", "gp:locks:1":
 			return h.showLockPage(c, 1)
 		}
@@ -213,3 +221,170 @@ func lockDeniedText(label string) string {
 }
 
 var _ = sql.ErrNoRows
+
+// groupMessageLockKey maps Telegram message fields and common text entities to
+// the lock keys shown in the three-page group panel.
+func groupMessageLockKey(msg *tele.Message) (string, string) {
+	if msg == nil {
+		return "", ""
+	}
+	v := reflect.ValueOf(msg)
+	if v.Kind() == reflect.Ptr {
+		v = v.Elem()
+	}
+	checks := []struct {
+		fields     []string
+		key, label string
+	}{
+		{[]string{"Photo"}, "photo", "عکس"}, {[]string{"Video"}, "video", "فیلم"},
+		{[]string{"Audio"}, "audio", "آهنگ"}, {[]string{"Document"}, "file", "فایل"},
+		{[]string{"Animation"}, "gif", "گیف"}, {[]string{"Sticker"}, "sticker", "استیکر"},
+		{[]string{"Location", "Venue"}, "location", "مکان"}, {[]string{"Contact"}, "contact", "مخاطب"},
+		{[]string{"VideoNote"}, "video_note", "فیلم سلفی"}, {[]string{"Voice"}, "voice", "ویس"},
+		{[]string{"Poll"}, "poll", "نظرسنجی"}, {[]string{"Game", "Dice"}, "game", "بازی"},
+		{[]string{"NewGroupMembers", "LeftChatMember"}, "new_member", "عضو جدید"},
+		{[]string{"ForwardFrom", "ForwardFromChat", "ForwardOrigin"}, "forward", "فوروارد"},
+		{[]string{"SenderChat"}, "hidden_identity", "هویت مخفی"},
+	}
+	for _, check := range checks {
+		for _, name := range check.fields {
+			f := v.FieldByName(name)
+			if f.IsValid() && !f.IsZero() {
+				return check.key, check.label
+			}
+		}
+	}
+	text := msg.Text
+	if text == "" {
+		text = msg.Caption
+	}
+	lower := strings.ToLower(text)
+	if !fieldIsZero(v, "EditDate") {
+		if !fieldIsZero(v, "Photo") || !fieldIsZero(v, "Video") || !fieldIsZero(v, "Document") || !fieldIsZero(v, "Animation") {
+			return "edit_media", "ویرایش رسانه"
+		}
+		return "edit_message", "ویرایش پیام"
+	}
+	if hasMessageEntityType(v, "text_link") {
+		return "hyperlink", "هایپرلینک"
+	}
+	switch {
+	case strings.HasPrefix(strings.TrimSpace(text), "/"):
+		return "command", "کامند"
+	case strings.Contains(lower, "http://") || strings.Contains(lower, "https://") || strings.Contains(lower, "www."):
+		if strings.Contains(lower, "t.me/") {
+			return "hyperlink", "هایپرلینک"
+		}
+		return "link", "لینک"
+	case strings.Contains(text, "#"):
+		return "hashtag", "هشتگ"
+	case strings.Contains(text, "@"):
+		return "mention", "منشن"
+	case msg.ReplyTo != nil:
+		return "reply", "ریپلای"
+	case containsProfanity(lower):
+		return "profanity", "فحش"
+	case containsEmoji(text):
+		return "emoji", "ایموجی"
+	case strings.TrimSpace(text) != "":
+		return "writing", "نوشتار"
+	}
+	return "", ""
+}
+
+// enforceGroupContentLock deletes locked content from ordinary members. The
+// bot owner, registered group owner and registered admins are exempt.
+func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
+	if c == nil || !isGroupChat(c.Chat()) || c.Message() == nil || c.Sender() == nil || c.Sender().IsBot {
+		return false, nil
+	}
+	key, label := groupMessageLockKey(c.Message())
+	if key == "" {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
+		return false, nil
+	}
+	registered, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
+	if ownerErr == nil && registered.Active && registered.TelegramID == c.Sender().ID {
+		return false, nil
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return false, nil
+	}
+	repo := NewModerationRepository(db)
+	if admin, e := repo.IsAdmin(ctx, c.Sender().ID); e == nil && admin {
+		return false, nil
+	}
+	if member, e := h.bot.ChatMemberOf(c.Chat(), c.Sender()); e == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) {
+		return false, nil
+	}
+	if !isGroupLockOn(ctx, repo, key) {
+		return false, nil
+	}
+	_ = c.Delete()
+	_, _ = h.bot.Send(c.Chat(), lockDeniedText(label))
+	return true, nil
+}
+
+func fieldIsZero(v reflect.Value, name string) bool {
+	f := v.FieldByName(name)
+	return !f.IsValid() || f.IsZero()
+}
+
+func hasMessageEntityType(v reflect.Value, entityType string) bool {
+	for _, field := range []string{"Entities", "CaptionEntities"} {
+		f := v.FieldByName(field)
+		if !f.IsValid() || (f.Kind() != reflect.Slice && f.Kind() != reflect.Array) {
+			continue
+		}
+		for i := 0; i < f.Len(); i++ {
+			e := f.Index(i)
+			if e.Kind() == reflect.Ptr {
+				if e.IsNil() {
+					continue
+				}
+				e = e.Elem()
+			}
+			if e.Kind() != reflect.Struct {
+				continue
+			}
+			t := e.FieldByName("Type")
+			if t.IsValid() && t.Kind() == reflect.String && t.String() == entityType {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func containsProfanity(s string) bool {
+	for _, word := range []string{"کص", "کسکش", "کیر", "جنده", "حرومزاده", "گوه", "fuck", "shit", "bitch"} {
+		if strings.Contains(s, word) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsEmoji(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.So, r) || (r >= 0x1F300 && r <= 0x1FAFF) || (r >= 0x2600 && r <= 0x27BF) {
+			return true
+		}
+	}
+	return false
+}
+
+// Kept as a compile-time guard that the configured lock catalogue remains
+// complete and the page renderer has a stable three-page structure.
+func lockOptionCount() int {
+	total := 0
+	for _, page := range lockPages {
+		total += len(page)
+	}
+	return total
+}

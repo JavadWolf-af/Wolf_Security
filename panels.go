@@ -578,6 +578,9 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 // handleCreatorBroadcastMedia captures Telegram media messages during a broadcast flow.
 // The original message is copied so captions, entities and media stay intact.
 func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
+	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
+		return err
+	}
 	if handled, err := h.handleGroupGreetingPhotoInput(c); handled {
 		return err
 	}

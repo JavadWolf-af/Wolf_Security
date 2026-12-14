@@ -782,6 +782,9 @@ func isGroupChat(chat *tele.Chat) bool {
 }
 
 func (h *Handler) cacheGroupSender(c tele.Context) error {
+	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
+		return err
+	}
 	if !isGroupChat(c.Chat()) || c.Sender() == nil || c.Sender().IsBot {
 		return nil
 	}
@@ -1092,6 +1095,10 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	// Parse first so ordinary chat messages never create group databases.
 	command, args, isCommand := parseGroupModerationCommand(msg.Text)
 	if !isCommand {
+		blocked, lockErr := h.enforceGroupContentLock(c)
+		if blocked || lockErr != nil {
+			return lockErr
+		}
 		return nil
 	}
 	// Remove the moderator's command together with the bot response after 30s.
