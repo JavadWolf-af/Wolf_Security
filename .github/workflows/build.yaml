@@ -35,6 +35,8 @@ jobs:
           set -euo pipefail
           test -f main.go
           test -f messages.go
+          test -f group_management.go
+          test -f wolf_security_logo.jpg
           test -f go.mod
           test -f .env.example
           test -f update.sh
