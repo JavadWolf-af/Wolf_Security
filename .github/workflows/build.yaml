@@ -30,6 +30,15 @@ jobs:
           # Disable caching here so a missing go.sum cannot break cache setup.
           cache: false
 
+      - name: Verify root-level project layout
+        run: |
+          set -euo pipefail
+          test -f main.go
+          test -f messages.go
+          test -f go.mod
+          test -f .env.example
+          test -f update.sh
+
       - name: Resolve dependencies and generate go.sum
         run: go mod tidy
 
@@ -50,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          go build -trimpath -ldflags='-s -w' -o dist/wolf_security .
+          go build -trimpath -ldflags='-s -w' -o dist/wolf_security ./
           cp .env.example dist/.env.example
           install -m 0755 update.sh dist/update
           tar -C dist -czf wolf_security_linux_amd64.tar.gz wolf_security .env.example update
