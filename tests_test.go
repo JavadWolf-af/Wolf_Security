@@ -381,11 +381,25 @@ func TestFlowKeyboardsContainOnlyBack(t *testing.T) {
 	}
 }
 
-func TestOwnerPanelHasFourButtonsWithoutHelp(t *testing.T) {
+func TestOwnerPanelHasFiveInlineButtonsWithoutHelp(t *testing.T) {
 	m := GroupOwnerPanel()
-	assertStyledRows(t, m)
-	if len(m.ReplyKeyboard) != 2 || len(m.ReplyKeyboard[0]) != 2 || len(m.ReplyKeyboard[1]) != 2 {
-		t.Fatal("group-owner panel must show exactly four buttons in two rows")
+	if len(m.ReplyKeyboard) != 0 {
+		t.Fatal("group-owner panel must use Inline Keyboard, not Reply Keyboard")
+	}
+	if len(m.InlineKeyboard) != 3 || len(m.InlineKeyboard[0]) != 2 || len(m.InlineKeyboard[1]) != 2 || len(m.InlineKeyboard[2]) != 1 {
+		t.Fatalf("group-owner panel must show five inline buttons in a 2+2+1 layout, got %#v", m.InlineKeyboard)
+	}
+	want := [][]string{
+		{"📋 لیست‌ها", "🔒 قفل‌ها"},
+		{"⚙️ تنظیمات پیشرفته", "📖 راهنما"},
+		{"✖️ بستن"},
+	}
+	for i, row := range want {
+		for j, label := range row {
+			if m.InlineKeyboard[i][j].Text != label {
+				t.Fatalf("unexpected owner panel button at row %d column %d: got %q, want %q", i+1, j+1, m.InlineKeyboard[i][j].Text, label)
+			}
+		}
 	}
 }
 
