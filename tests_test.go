@@ -820,3 +820,53 @@ func TestGreetingSettingsMenusHaveBackButton(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicEntertainmentCommandsAreSeparateFromSlashCommands(t *testing.T) {
+	for _, input := range []string{"فعل حافظ", "فعل حافظ امروز", "ربات", "لقب"} {
+		if !isPublicEntertainmentCommand(input) {
+			t.Errorf("expected %q to be recognized as a public entertainment command", input)
+		}
+	}
+	for _, input := range []string{"سلام، ربات خوبی؟", "ربات خوبی؟", "امروز لقب خوبی شنیدم", "لقب من چیست؟", "/start", "متن معمولی"} {
+		if isPublicEntertainmentCommand(input) {
+			t.Errorf("ordinary text %q must not be recognized as a public entertainment command", input)
+		}
+	}
+}
+
+func TestSlashCommandLockRecognizesAnySlashPrefixedText(t *testing.T) {
+	for _, input := range []string{"/", "/start", "/anything", "/anything هر متنی بعدش باشد"} {
+		msg := &tele.Message{Text: input}
+		keys := groupMessageLockKeys(msg)
+		found := false
+		for _, key := range keys {
+			if key.Key == "command" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("expected slash-prefixed message %q to match command lock", input)
+		}
+	}
+}
+
+func TestLockCatalogueHasThreePagesAndUniqueKeys(t *testing.T) {
+	if len(lockPages) != 3 {
+		t.Fatalf("lock catalogue has %d pages; want 3", len(lockPages))
+	}
+	seen := map[string]bool{}
+	for _, page := range lockPages {
+		for _, item := range page {
+			if seen[item.Key] {
+				t.Errorf("duplicate lock key %q", item.Key)
+			}
+			seen[item.Key] = true
+		}
+	}
+	for _, key := range []string{"command", "commands", "telegram_service", "add_bot", "glass_button", "animated_sticker", "external_reply", "story"} {
+		if !seen[key] {
+			t.Errorf("lock key %q is missing from the panel", key)
+		}
+	}
+}

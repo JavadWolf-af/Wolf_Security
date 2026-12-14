@@ -60,6 +60,23 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	b.Handle(tele.OnCallback, h.handleLockCallback)
 	b.Handle(tele.OnUserJoined, h.handleGroupMembershipEvent)
 	b.Handle(tele.OnUserLeft, h.handleGroupMembershipEvent)
+	// Telegram service updates use dedicated Telebot endpoints rather than
+	// ordinary text/media handlers. Route them through the service-lock guard.
+	for _, event := range []string{
+		tele.OnPinned, tele.OnNewGroupTitle, tele.OnNewGroupPhoto,
+		tele.OnGroupPhotoDeleted, tele.OnGroupCreated, tele.OnSuperGroupCreated,
+		tele.OnMigration, tele.OnTopicCreated, tele.OnTopicEdited,
+		tele.OnTopicClosed, tele.OnTopicReopened, tele.OnGeneralTopicHidden,
+		tele.OnGeneralTopicUnhidden, tele.OnWriteAccessAllowed,
+		tele.OnVideoChatStarted, tele.OnVideoChatEnded,
+		tele.OnVideoChatScheduled, tele.OnVideoChatParticipants,
+		tele.OnAutoDeleteTimer, tele.OnProximityAlert,
+		tele.OnChatOwnerLeft, tele.OnChatOwnerChanged,
+		tele.OnCommunityChatAdded, tele.OnCommunityChatRemoved,
+		tele.OnCommunityChatJoined, tele.OnBoost, tele.OnBoostRemoved,
+	} {
+		b.Handle(event, h.handleGroupServiceMessage)
+	}
 	// chat_member events require the bot to be an administrator in each
 	// mandatory destination and "chat_member" in LongPoller.AllowedUpdates.
 	b.Handle(tele.OnChatMember, h.handleMandatoryChatMemberUpdate)

@@ -781,6 +781,37 @@ func isGroupChat(chat *tele.Chat) bool {
 	return chat != nil && (chat.Type == tele.ChatGroup || chat.Type == tele.ChatSuperGroup)
 }
 
+func (h *Handler) handleGroupServiceMessage(c tele.Context) error {
+	msg := c.Message()
+	if msg == nil || !isGroupChat(c.Chat()) || c.Sender() == nil {
+		return nil
+	}
+	if h.bot.Me != nil && c.Sender().ID == h.bot.Me.ID {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	if !h.groups.IsProvisioned(c.Chat().ID) {
+		if _, err := h.owners.FindByGroupChatID(ctx, c.Chat().ID); err != nil {
+			return nil
+		}
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return nil
+	}
+	repo := NewModerationRepository(db)
+	if !isGroupLockOn(ctx, repo, "telegram_service") {
+		return nil
+	}
+	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) || h.isRegisteredGroupModerator(ctx, repo, c.Chat().ID, c.Sender().ID) {
+		return nil
+	}
+	_ = c.Delete()
+	_, _ = h.bot.Send(c.Chat(), lockDeniedText("سرویس تلگرام"))
+	return nil
+}
+
 func (h *Handler) handleEditedGroupMessage(c tele.Context) error {
 	// Telegram delivers edits through OnEdited, not OnText/OnMedia.
 	// Enforce the edit-specific lock before caching the sender.
@@ -843,6 +874,38 @@ func (h *Handler) handleGroupMembershipEvent(c tele.Context) error {
 		}
 	}
 	cache(msg.Sender)
+	// Membership service messages are independently lockable. In particular,
+	// add_bot targets only newly joined bot accounts, while new_member targets
+	// ordinary new-member service events.
+	joinedHasBot := false
+	for i := range msg.UsersJoined {
+		if msg.UsersJoined[i].IsBot {
+			joinedHasBot = true
+			break
+		}
+	}
+	if msg.UserJoined != nil && msg.UserJoined.IsBot {
+		joinedHasBot = true
+	}
+	lockKey := ""
+	lockLabel := ""
+	if joinedHasBot {
+		lockKey, lockLabel = "add_bot", "اد کردن ربات"
+	} else if msg.UserJoined != nil || len(msg.UsersJoined) > 0 {
+		lockKey, lockLabel = "new_member", "عضو جدید"
+	}
+	serviceLocked := isGroupLockOn(ctx, repo, "telegram_service")
+	featureLocked := lockKey != "" && isGroupLockOn(ctx, repo, lockKey)
+	if serviceLocked || featureLocked {
+		if msg.Sender == nil || (!isSuperOwnerID(msg.Sender.ID, h.cfg.SuperOwnerID) && !h.isRegisteredGroupModerator(ctx, repo, c.Chat().ID, msg.Sender.ID)) {
+			_ = c.Delete()
+			if serviceLocked {
+				lockLabel = "سرویس تلگرام"
+			}
+			_, _ = h.bot.Send(c.Chat(), lockDeniedText(lockLabel))
+			return nil
+		}
+	}
 	seen := make(map[int64]struct{})
 	joined := make([]*tele.User, 0, len(msg.UsersJoined)+1)
 	addJoined := func(u *tele.User) {
@@ -874,6 +937,19 @@ func (h *Handler) handleGroupMembershipEvent(c tele.Context) error {
 		}
 	}
 	return nil
+}
+
+func (h *Handler) isRegisteredGroupModerator(ctx context.Context, repo *ModerationRepository, groupID, userID int64) bool {
+	if owner, err := h.owners.FindByGroupChatID(ctx, groupID); err == nil && owner.Active && owner.TelegramID == userID {
+		return true
+	}
+	if repo != nil {
+		if admin, err := repo.IsAdmin(ctx, userID); err == nil && admin {
+			return true
+		}
+	}
+	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: userID})
+	return err == nil && (member.Role == tele.Administrator || member.Role == tele.Creator)
 }
 
 func (h *Handler) handleBotGroupAdminUpdate(c tele.Context) error {
@@ -1089,7 +1165,17 @@ func (h *Handler) resolveKnownGroupUsername(
 
 func (h *Handler) handleGroupText(c tele.Context) error {
 	msg := c.Message()
-	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
+	if msg == nil || c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	// Apply content locks before routing commands so slash messages cannot
+	// bypass the command lock by matching a moderation command or panel alias.
+	if blocked, lockErr := h.enforceGroupContentLock(c); blocked || lockErr != nil {
+		return lockErr
+	}
+	// Other bots are not allowed to invoke Wolf Security moderation commands.
+	// Their messages have already passed through the dedicated bot lock above.
+	if c.Sender().IsBot {
 		return nil
 	}
 	if strings.TrimSpace(msg.Text) == "پنل" || strings.TrimSpace(msg.Text) == "/panel" {
@@ -1104,10 +1190,6 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	// Parse first so ordinary chat messages never create group databases.
 	command, args, isCommand := parseGroupModerationCommand(msg.Text)
 	if !isCommand {
-		blocked, lockErr := h.enforceGroupContentLock(c)
-		if blocked || lockErr != nil {
-			return lockErr
-		}
 		return nil
 	}
 	// Remove the moderator's command together with the bot response after 30s.

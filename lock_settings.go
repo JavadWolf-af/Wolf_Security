@@ -42,7 +42,7 @@ var lockPages = [][]lockOption{
 		{"audio", "آهنگ"}, {"file", "فایل"},
 		{"gif", "گیف"}, {"sticker", "استیکر"},
 		{"location", "مکان"}, {"contact", "مخاطب"},
-		{"animated_sticker", "استیکر متحرک"}, {"commands", "دستورات"},
+		{"animated_sticker", "استیکر متحرک"}, {"commands", "دستورات عمومی"},
 		{"voice", "ویس"}, {"video_note", "فیلم سلفی"},
 	},
 	{
@@ -189,6 +189,20 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 			return c.Respond(&tele.CallbackResponse{Text: "ذخیره وضعیت قفل ناموفق بود."})
 		}
 		_ = c.Respond(&tele.CallbackResponse{Text: map[bool]string{true: "قفل فعال شد.", false: "قفل غیرفعال شد."}[next == "on"]})
+		if key == "commands" {
+			copy := msgPublicCommandsLockDisabled
+			if next == "on" {
+				copy = msgPublicCommandsLockEnabled
+			}
+			_, _ = h.bot.Send(c.Chat(), copy)
+		}
+		if key == "command" {
+			copy := msgSlashCommandLockDisabled
+			if next == "on" {
+				copy = msgSlashCommandLockEnabled
+			}
+			_, _ = h.bot.Send(c.Chat(), copy)
+		}
 		return h.showLockPage(c, page)
 	}
 	return nil
@@ -245,83 +259,133 @@ var _ = sql.ErrNoRows
 // groupMessageLockKey maps Telegram message fields and common text entities to
 // the lock keys shown in the three-page group panel.
 func groupMessageLockKey(msg *tele.Message) (string, string) {
-	if msg == nil {
+	keys := groupMessageLockKeys(msg)
+	if len(keys) == 0 {
 		return "", ""
+	}
+	return keys[0].Key, keys[0].Label
+}
+
+type detectedLock struct{ Key, Label string }
+
+// groupMessageLockKeys returns every lockable feature found in a message.
+// A photo with a URL caption, for example, can match both photo and link.
+func groupMessageLockKeys(msg *tele.Message) []detectedLock {
+	if msg == nil {
+		return nil
 	}
 	v := reflect.ValueOf(msg)
 	if v.Kind() == reflect.Ptr {
 		v = v.Elem()
 	}
-	// Edited-message updates must be classified before their underlying media
-	// type; otherwise a photo edit is mistaken for a newly sent photo.
-	if !fieldIsZero(v, "EditedAt") || !fieldIsZero(v, "EditDate") {
-		if !fieldIsZero(v, "Photo") || !fieldIsZero(v, "Video") || !fieldIsZero(v, "Document") || !fieldIsZero(v, "Animation") {
-			return "edit_media", "ویرایش رسانه"
+	found := make([]detectedLock, 0, 6)
+	seen := map[string]bool{}
+	add := func(key, label string) {
+		if key != "" && !seen[key] {
+			seen[key] = true
+			found = append(found, detectedLock{key, label})
 		}
-		return "edit_message", "ویرایش پیام"
+	}
+	if !fieldIsZero(v, "LastEdit") || !fieldIsZero(v, "EditedAt") || !fieldIsZero(v, "EditDate") {
+		if !fieldIsZero(v, "Photo") || !fieldIsZero(v, "Video") || !fieldIsZero(v, "Document") || !fieldIsZero(v, "Animation") || !fieldIsZero(v, "Audio") {
+			add("edit_media", "ویرایش رسانه")
+		} else {
+			add("edit_message", "ویرایش پیام")
+		}
 	}
 	checks := []struct {
 		fields     []string
 		key, label string
 	}{
+		{[]string{"NewChatTitle", "NewGroupTitle", "NewChatPhoto", "NewGroupPhoto", "DeleteChatPhoto", "GroupPhotoDeleted", "DeleteGroupPhoto", "PinnedMessage", "GroupCreated", "SuperGroupCreated", "MigrateTo", "MigrateFrom", "VideoChatStarted", "VideoChatEnded", "VideoChatScheduled", "VideoChatParticipants", "VideoChatParticipantsInvited", "TopicCreated", "TopicEdited", "TopicClosed", "TopicReopened", "GeneralTopicHidden", "GeneralTopicUnhidden", "MessageAutoDeleteTimerChanged", "AutoDeleteTimer", "ProximityAlertTriggered", "ProximityAlert", "WriteAccessAllowed", "BoostAdded", "ChatOwnerLeft", "ChatOwnerChanged", "CommunityChatAdded", "CommunityChatRemoved", "CommunityChatJoined", "GiveawayCreated", "GiveawayCompleted", "PaidMessagePriceChanged", "ChecklistTasksAdded", "ChecklistTasksDone", "PollOptionAdded", "PollOptionDeleted", "ManagedBotCreated", "PaidMessagesWaived", "ChatBackground"}, "telegram_service", "سرویس تلگرام"},
 		{[]string{"Photo"}, "photo", "عکس"}, {[]string{"Video"}, "video", "فیلم"},
 		{[]string{"Audio"}, "audio", "آهنگ"}, {[]string{"Document"}, "file", "فایل"},
 		{[]string{"Animation"}, "gif", "گیف"}, {[]string{"Sticker"}, "sticker", "استیکر"},
 		{[]string{"Location", "Venue"}, "location", "مکان"}, {[]string{"Contact"}, "contact", "مخاطب"},
 		{[]string{"VideoNote"}, "video_note", "فیلم سلفی"}, {[]string{"Voice"}, "voice", "ویس"},
 		{[]string{"Poll"}, "poll", "نظرسنجی"}, {[]string{"Game", "Dice"}, "game", "بازی"},
-		{[]string{"NewGroupMembers", "LeftChatMember"}, "new_member", "عضو جدید"},
-		{[]string{"ForwardFrom", "ForwardFromChat", "ForwardOrigin"}, "forward", "فوروارد"},
+		{[]string{"UsersJoined", "UserJoined", "NewGroupMembers"}, "new_member", "عضو جدید"},
+		{[]string{"OriginalSender", "OriginalChat", "OriginalSenderName", "Origin", "AutomaticForward", "ForwardFrom", "ForwardFromChat", "ForwardOrigin"}, "forward", "فوروارد"},
 		{[]string{"SenderChat"}, "hidden_identity", "هویت مخفی"},
+		{[]string{"ExternalReply"}, "external_reply", "ریپلای خارجی"},
+		{[]string{"Story", "ReplyToStory"}, "story", "استوری"},
 	}
 	for _, check := range checks {
 		for _, name := range check.fields {
-			f := v.FieldByName(name)
-			if f.IsValid() && !f.IsZero() {
-				return check.key, check.label
+			if !fieldIsZero(v, name) {
+				add(check.key, check.label)
+				break
 			}
 		}
+	}
+	if hasInlineKeyboard(v) {
+		add("glass_button", "دکمه شیشه‌ای")
 	}
 	text := msg.Text
 	if text == "" {
 		text = msg.Caption
 	}
 	lower := strings.ToLower(text)
+	if isPublicEntertainmentCommand(text) {
+		add("commands", "دستورات عمومی")
+	}
+	if msg.Sender != nil && msg.Sender.IsBot {
+		add("bot", "ربات")
+	}
+	if hasAnimatedSticker(v) {
+		add("animated_sticker", "استیکر متحرک")
+	}
 	if hasMessageEntityType(v, "text_link") {
-		return "hyperlink", "هایپرلینک"
+		add("hyperlink", "هایپرلینک")
 	}
-	switch {
-	case strings.HasPrefix(strings.TrimSpace(text), "/"):
-		return "command", "کامند"
-	case strings.Contains(lower, "http://") || strings.Contains(lower, "https://") || strings.Contains(lower, "www."):
-		if strings.Contains(lower, "t.me/") {
-			return "hyperlink", "هایپرلینک"
-		}
-		return "link", "لینک"
-	case strings.Contains(text, "#"):
-		return "hashtag", "هشتگ"
-	case strings.Contains(text, "@"):
-		return "mention", "منشن"
-	case msg.ReplyTo != nil:
-		return "reply", "ریپلای"
-	case containsProfanity(lower):
-		return "profanity", "فحش"
-	case containsEmoji(text):
-		return "emoji", "ایموجی"
-	case strings.TrimSpace(text) != "":
-		return "writing", "نوشتار"
+	if hasMessageEntityType(v, "url") || strings.Contains(lower, "http://") || strings.Contains(lower, "https://") || strings.Contains(lower, "www.") {
+		add("link", "لینک")
 	}
-	return "", ""
+	if hasMessageEntityType(v, "hashtag") || containsHashtag(text) {
+		add("hashtag", "هشتگ")
+	}
+	if hasMessageEntityType(v, "mention") || containsTelegramUsername(text) {
+		add("username", "یوزرنیم")
+	}
+	if hasMessageEntityType(v, "text_mention") {
+		add("mention", "منشن")
+	}
+	if hasMessageEntityType(v, "spoiler") || !fieldIsZero(v, "HasMediaSpoiler") {
+		add("spoiler", "اسپویلر")
+	}
+	if !fieldIsZero(v, "ExternalReply") {
+		add("external_reply", "ریپلای خارجی")
+	}
+	if !fieldIsZero(v, "Story") || !fieldIsZero(v, "ReplyToStory") {
+		add("story", "استوری")
+	}
+	if msg.ReplyTo != nil {
+		add("reply", "ریپلای")
+	}
+	if containsProfanity(lower) {
+		add("profanity", "فحش")
+	}
+	if containsEmoji(text) {
+		add("emoji", "ایموجی")
+	}
+	if strings.TrimSpace(text) != "" && !strings.HasPrefix(strings.TrimSpace(text), "/") {
+		add("writing", "نوشتار")
+	}
+	if strings.HasPrefix(strings.TrimSpace(text), "/") {
+		add("command", "کامند")
+	}
+	return found
 }
 
-// enforceGroupContentLock deletes locked content from ordinary members. The
-// bot owner, registered group owner and registered admins are exempt.
 func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
-	if c == nil || !isGroupChat(c.Chat()) || c.Message() == nil || c.Sender() == nil || c.Sender().IsBot {
+	if c == nil || !isGroupChat(c.Chat()) || c.Message() == nil || c.Sender() == nil {
 		return false, nil
 	}
-	key, label := groupMessageLockKey(c.Message())
-	if key == "" {
+	if h.bot.Me != nil && c.Sender().ID == h.bot.Me.ID {
+		return false, nil
+	}
+	keys := groupMessageLockKeys(c.Message())
+	if len(keys) == 0 {
 		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
@@ -344,12 +408,14 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 	if member, e := h.bot.ChatMemberOf(c.Chat(), c.Sender()); e == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) {
 		return false, nil
 	}
-	if !isGroupLockOn(ctx, repo, key) {
-		return false, nil
+	for _, item := range keys {
+		if isGroupLockOn(ctx, repo, item.Key) {
+			_ = c.Delete()
+			_, _ = h.bot.Send(c.Chat(), lockDeniedText(item.Label))
+			return true, nil
+		}
 	}
-	_ = c.Delete()
-	_, _ = h.bot.Send(c.Chat(), lockDeniedText(label))
-	return true, nil
+	return false, nil
 }
 
 func fieldIsZero(v reflect.Value, name string) bool {
@@ -381,6 +447,109 @@ func hasMessageEntityType(v reflect.Value, entityType string) bool {
 		}
 	}
 	return false
+}
+
+// Public entertainment commands are intentionally registered separately from
+// slash commands. Add future public bot features here; matching is by the
+// complete normalized command phrase, not by arbitrary words in conversation.
+var publicEntertainmentCommands = map[string]bool{
+	"فعل حافظ": true,  // فرمان می‌تواند آرگومان داشته باشد.
+	"ربات":     false, // فرمان مستقل؛ «ربات خوبی؟» گفت‌وگوی عادی است.
+	"لقب":      false, // فرمان مستقل؛ برای جلوگیری از تشخیص سؤال‌های عادی.
+}
+
+func normalizePublicCommand(s string) string {
+	s = strings.TrimSpace(strings.ToLower(s))
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.TrimRight(s, "؟?!.,،؛:")
+}
+
+func isPublicEntertainmentCommand(text string) bool {
+	line := normalizePublicCommand(text)
+	if line == "" || strings.HasPrefix(line, "/") {
+		return false
+	}
+	// Commands may have arguments; only the registered leading phrase is
+	// considered a trigger. This avoids blocking ordinary sentences containing
+	// the same words in the middle.
+	for command, acceptsArguments := range publicEntertainmentCommands {
+		if line == command || (acceptsArguments && strings.HasPrefix(line, command+" ")) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsHashtag(text string) bool {
+	for _, token := range strings.Fields(text) {
+		token = strings.Trim(token, "()[]{}<>.,!?؛،:؛\"'`")
+		if len(token) < 2 || token[0] != '#' {
+			continue
+		}
+		for _, r := range token[1:] {
+			if !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_') {
+				goto nextToken
+			}
+		}
+		return true
+	nextToken:
+	}
+	return false
+}
+
+func containsTelegramUsername(text string) bool {
+	for _, token := range strings.Fields(text) {
+		token = strings.Trim(token, "()[]{}<>.,!?؛،:؛\"'`")
+		if len(token) < 6 || len(token) > 33 || token[0] != '@' {
+			continue
+		}
+		valid := true
+		for _, r := range token[1:] {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnimatedSticker(v reflect.Value) bool {
+	sticker := v.FieldByName("Sticker")
+	if !sticker.IsValid() || (sticker.Kind() == reflect.Ptr && sticker.IsNil()) {
+		return false
+	}
+	if sticker.Kind() == reflect.Ptr {
+		sticker = sticker.Elem()
+	}
+	for _, name := range []string{"Animated", "IsAnimated", "Video", "IsVideo"} {
+		f := sticker.FieldByName(name)
+		if f.IsValid() && f.Kind() == reflect.Bool && f.Bool() {
+			return true
+		}
+	}
+	for _, name := range []string{"Format", "Type"} {
+		f := sticker.FieldByName(name)
+		if f.IsValid() && f.Kind() == reflect.String && (strings.EqualFold(f.String(), "animated") || strings.EqualFold(f.String(), "video")) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasInlineKeyboard(v reflect.Value) bool {
+	markup := v.FieldByName("ReplyMarkup")
+	if !markup.IsValid() || (markup.Kind() == reflect.Ptr && markup.IsNil()) {
+		return false
+	}
+	if markup.Kind() == reflect.Ptr {
+		markup = markup.Elem()
+	}
+	keyboard := markup.FieldByName("InlineKeyboard")
+	return keyboard.IsValid() && keyboard.Kind() == reflect.Slice && keyboard.Len() > 0
 }
 
 func containsProfanity(s string) bool {
