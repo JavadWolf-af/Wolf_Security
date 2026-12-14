@@ -98,12 +98,12 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 	nav := make([]tele.Btn, 0, 2)
 	if page > 1 {
 		btn := m.Data("◀ صفحه قبل", "lock:"+strconv.Itoa(page-1)+":page", "open")
-		btn.Style = tele.ButtonStylePrimary
+		btn.Style = tele.ButtonStyleDanger
 		nav = append(nav, btn)
 	}
 	if page < len(lockPages) {
 		btn := m.Data("صفحه بعد ▶", "lock:"+strconv.Itoa(page+1)+":page", "open")
-		btn.Style = tele.ButtonStylePrimary
+		btn.Style = tele.ButtonStyleDanger
 		nav = append(nav, btn)
 	}
 	if len(nav) > 0 {
@@ -188,14 +188,17 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		if err := repo.setGroupSetting(ctx, "lock_"+key, next); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "ذخیره وضعیت قفل ناموفق بود."})
 		}
-		_ = c.Respond(&tele.CallbackResponse{Text: map[bool]string{true: "قفل فعال شد.", false: "قفل غیرفعال شد."}[next == "on"]})
 		if key == "commands" {
-			copy := msgPublicCommandsLockDisabled
+			alertText := msgPublicCommandsLockDisabled
 			if next == "on" {
-				copy = msgPublicCommandsLockEnabled
+				alertText = msgPublicCommandsLockEnabled
 			}
-			_, _ = h.bot.Send(c.Chat(), copy)
+			// Show the Digi-style confirmation as a Telegram callback popup,
+			// not as a separate message in the group.
+			_ = c.Respond(&tele.CallbackResponse{Text: alertText, ShowAlert: true})
+			return h.showLockPage(c, page)
 		}
+		_ = c.Respond(&tele.CallbackResponse{Text: map[bool]string{true: "قفل فعال شد.", false: "قفل غیرفعال شد."}[next == "on"]})
 		if key == "command" {
 			copy := msgSlashCommandLockDisabled
 			if next == "on" {
