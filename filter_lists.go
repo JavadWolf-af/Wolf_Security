@@ -95,6 +95,14 @@ func filterWordsManagementMarkup() *tele.ReplyMarkup {
 	return m
 }
 
+func filterWordsBackMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(back))
+	return m
+}
+
 func filterWordsClearConfirmMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	yes := m.Data("بله، پاکسازی شود", "gfw:clear:confirm", "")
@@ -165,7 +173,7 @@ func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFl
 		return h.replyGroup(c, "⚠️ اجازه مدیریت این فهرست را ندارید.")
 	}
 	value := strings.TrimSpace(input)
-	if strings.EqualFold(value, "/cancel") || strings.EqualFold(value, "/done") {
+	if strings.EqualFold(value, "/cancel") || strings.EqualFold(value, "/done") || strings.EqualFold(value, "بازگشت") {
 		h.clearOwnerAction(c.Sender().ID)
 		return c.Send("عملیات حذف کلمه پایان یافت.", &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup()})
 	}
@@ -286,6 +294,16 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 	if h.bot.Me != nil && h.bot.Me.Username != "" && strings.EqualFold(value, "/done@"+h.bot.Me.Username) {
 		doneCommand = true
 	}
+	// Treat a plain Persian back command and /cancel as an explicit exit from
+	// the collection flow. Never store these navigation words as filter terms.
+	cancelCommand := strings.EqualFold(value, "/cancel")
+	if h.bot != nil && h.bot.Me != nil && h.bot.Me.Username != "" {
+		cancelCommand = cancelCommand || strings.EqualFold(value, "/cancel@"+h.bot.Me.Username)
+	}
+	if strings.EqualFold(value, "بازگشت") || cancelCommand {
+		h.clearOwnerAction(c.Sender().ID)
+		return c.Send("عملیات افزودن کلمات فیلتر لغو شد.", &tele.SendOptions{ReplyMarkup: filterWordsBackMarkup()})
+	}
 	if doneCommand {
 		h.clearOwnerAction(c.Sender().ID)
 		db, err := h.groups.Open(ctx, flow.GroupID)
@@ -294,7 +312,7 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 		}
 		var count int
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`).Scan(&count)
-		return c.Send(fmt.Sprintf("✅ پروسه فیلتر کردن با موفقیت بسته شد!\n\nتعداد کلمات موجود در لیست فیلتر (%d)", count), &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup()})
+		return c.Send(fmt.Sprintf("✅ پروسه فیلتر کردن با موفقیت بسته شد!\n\nتعداد کلمات موجود در لیست فیلتر (%d)", count), &tele.SendOptions{ReplyMarkup: filterWordsBackMarkup()})
 	}
 	if strings.HasPrefix(value, "/") {
 		return h.replyGroup(c, "برای پایان ثبت از /done استفاده کنید؛ سایر ورودی‌ها باید کلمه یا عبارت فیلتر باشند.")

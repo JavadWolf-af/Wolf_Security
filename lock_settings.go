@@ -256,6 +256,7 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		if mode == "" {
 			return h.showFilterModePage(c)
 		}
+		h.clearOwnerAction(c.Sender().ID)
 		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_words", Step: "collect", Section: mode})
 		return c.Edit("• لطفاً کلمات را به صورت تکی ارسال کنید!\nو در پایان دستور /done را لمس کنید.\n\n"+filterModeDescription(mode, minutes), &tele.SendOptions{ReplyMarkup: nil})
 	case "gfw:remove":
@@ -267,6 +268,13 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_remove", Step: "collect"})
 		return c.Edit("• لطفاً کلمه یا عبارت دقیقی را که می‌خواهید حذف شود ارسال کنید.\nبرای لغو /cancel را بفرستید.", &tele.SendOptions{ReplyMarkup: nil})
 	case "gfw:clear":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		// Stop any unfinished add/remove collection before entering clear flow.
+		h.clearOwnerAction(c.Sender().ID)
 		return c.Edit("⚠️ آیا مطمئن هستید تمام کلمات فیلتر این گروه پاک شوند؟", &tele.SendOptions{ReplyMarkup: filterWordsClearConfirmMarkup()})
 	case "gfw:clear:confirm":
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -281,8 +289,12 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		if _, err = db.ExecContext(ctx, `DELETE FROM group_filter_words`); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "پاکسازی ناموفق بود."})
 		}
-		return h.showFilterWordsManagement(c)
+		// Clear stale collection state. The user must deliberately re-enter
+		// the filter-word section and press Add to start a new collection.
+		h.clearOwnerAction(c.Sender().ID)
+		return c.Edit("✅ لیست کلمات فیلتر با موفقیت پاکسازی شد.\n\nبرای افزودن کلمات جدید، به بخش لیست‌ها برگردید و دوباره «کلمات فیلتر» را انتخاب کنید.", &tele.SendOptions{ReplyMarkup: groupListContentMarkup()})
 	case "gfw:clear:cancel":
+		h.clearOwnerAction(c.Sender().ID)
 		return h.showFilterWordsManagement(c)
 	}
 	if strings.HasPrefix(data, "gla:") {
