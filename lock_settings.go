@@ -238,6 +238,14 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		return h.handleFilterDurationCallback(c, strings.TrimPrefix(data, "gfw:duration:"))
 	}
 	switch data {
+	case "gfw:cancel":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showFilterWordsManagement(c)
 	case "gfw:choose":
 		return h.showFilterModePage(c)
 	case "gfw:add":
@@ -258,7 +266,7 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		}
 		h.clearOwnerAction(c.Sender().ID)
 		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_words", Step: "collect", Section: mode})
-		return c.Edit("• لطفاً کلمات را به صورت تکی ارسال کنید!\nو در پایان دستور /done را لمس کنید.\n\n"+filterModeDescription(mode, minutes), &tele.SendOptions{ReplyMarkup: nil})
+		return c.Edit("• لطفاً کلمات یا عبارت‌های فیلتر را یکی‌یکی ارسال کنید.\nبرای پایان این مرحله، دکمه «بستن» را بزنید.\n\n"+filterModeDescription(mode, minutes), &tele.SendOptions{ReplyMarkup: filterWordsCollectMarkup()})
 	case "gfw:remove":
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
@@ -266,7 +274,7 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 		}
 		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_remove", Step: "collect"})
-		return c.Edit("• لطفاً کلمه یا عبارت دقیقی را که می‌خواهید حذف شود ارسال کنید.\nبرای لغو /cancel را بفرستید.", &tele.SendOptions{ReplyMarkup: nil})
+		return c.Edit("• لطفاً کلمه یا عبارت دقیقی را که می‌خواهید حذف شود ارسال کنید.\nبرای خروج، دکمه «بستن» را بزنید.", &tele.SendOptions{ReplyMarkup: filterWordsCollectMarkup()})
 	case "gfw:clear":
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()

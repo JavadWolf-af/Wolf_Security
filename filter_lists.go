@@ -79,19 +79,32 @@ func filterDurationMarkup(minutes int64) *tele.ReplyMarkup {
 	return m
 }
 
-func filterWordsManagementMarkup() *tele.ReplyMarkup {
+func filterWordsManagementMarkup(hasWords ...bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	clear := m.Data("🧹 پاکسازی لیست فیلتر", "gfw:clear", "")
-	clear.Style = tele.ButtonStyleDanger
-	remove := m.Data("✖ حذف کلمه از لیست فیلتر", "gfw:remove", "")
-	remove.Style = tele.ButtonStylePrimary
 	add := m.Data("➕ افزودن کلمه به لیست فیلتر", "gfw:add", "")
 	add.Style = tele.ButtonStyleSuccess
 	mode := m.Data("⚙️ تغییر حالت برخورد", "gfw:choose", "")
 	mode.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(clear), m.Row(remove), m.Row(add), m.Row(mode), m.Row(back))
+	rows := make([]tele.Row, 0, 5)
+	if len(hasWords) > 0 && hasWords[0] {
+		clear := m.Data("🧹 پاکسازی لیست فیلتر", "gfw:clear", "")
+		clear.Style = tele.ButtonStyleDanger
+		remove := m.Data("✖ حذف کلمه از لیست فیلتر", "gfw:remove", "")
+		remove.Style = tele.ButtonStylePrimary
+		rows = append(rows, m.Row(clear), m.Row(remove))
+	}
+	rows = append(rows, m.Row(add), m.Row(mode), m.Row(back))
+	m.Inline(rows...)
+	return m
+}
+
+func filterWordsCollectMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	close := m.Data("✖ بستن", "gfw:cancel", "")
+	close.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(close))
 	return m
 }
 
@@ -159,7 +172,27 @@ func (h *Handler) showFilterWordsManagement(c tele.Context) error {
 			fmt.Fprintf(&body, "%d. %s\n", i+1, html.EscapeString(word))
 		}
 	}
-	return c.Edit(body.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: filterWordsManagementMarkup()})
+	return c.Edit(body.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: filterWordsManagementMarkup(len(words) > 0)})
+}
+
+func (h *Handler) sendFilterWordsManagement(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Send("⚠️ اجازه مدیریت این فهرست را ندارید.")
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Send("❌ دریافت فهرست کلمات ناموفق بود.")
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`).Scan(&count); err != nil {
+		return c.Send("❌ خواندن تعداد کلمات فیلتر ناموفق بود.")
+	}
+	return c.Send("📋 مدیریت کلمات فیلتر", &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup(count > 0)})
 }
 
 func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFlow, input string) error {
@@ -173,9 +206,14 @@ func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFl
 		return h.replyGroup(c, "⚠️ اجازه مدیریت این فهرست را ندارید.")
 	}
 	value := strings.TrimSpace(input)
-	if strings.EqualFold(value, "/cancel") || strings.EqualFold(value, "/done") || strings.EqualFold(value, "بازگشت") {
+	command := strings.ToLower(value)
+	if at := strings.IndexByte(command, '@'); at >= 0 {
+		command = command[:at]
+	}
+	if command == "/cancel" || command == "/done" || strings.EqualFold(value, "بازگشت") {
 		h.clearOwnerAction(c.Sender().ID)
-		return c.Send("عملیات حذف کلمه پایان یافت.", &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup()})
+		_ = c.Delete()
+		return h.showFilterWordsManagement(c)
 	}
 	if value == "" || strings.ContainsAny(value, "\r\n") {
 		return h.replyGroup(c, "لطفاً دقیقاً یک کلمه یا عبارت را در یک پیام ارسال کنید.")
@@ -193,7 +231,7 @@ func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFl
 		return h.replyGroup(c, "این عبارت در فهرست فیلتر پیدا نشد.")
 	}
 	h.clearOwnerAction(c.Sender().ID)
-	return c.Send("✅ عبارت «"+value+"» از فهرست فیلتر حذف شد.", &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup()})
+	return h.showFilterWordsManagement(c)
 }
 
 func (h *Handler) handleFilterDurationCallback(c tele.Context, action string) error {
@@ -221,7 +259,7 @@ func (h *Handler) handleFilterDurationCallback(c tele.Context, action string) er
 		return c.Respond(&tele.CallbackResponse{})
 	case "confirm":
 		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_words", Step: "collect", Section: filterModeTempMute})
-		return c.Edit(fmt.Sprintf("⏱ سکوت موقت به مدت %d دقیقه انتخاب شد.\n\nلطفاً کلمات یا عبارت‌های ممنوع را یکی‌یکی ارسال کنید.\nدر پایان دستور /done را بفرستید.\n\n%s", minutes, filterModeDescription(filterModeTempMute, minutes)), &tele.SendOptions{ReplyMarkup: nil})
+		return c.Edit(fmt.Sprintf("⏱ سکوت موقت به مدت %d دقیقه انتخاب شد.\n\nلطفاً کلمات یا عبارت‌های ممنوع را یکی‌یکی ارسال کنید.\nبرای پایان این مرحله، دکمه «بستن» را بزنید.\n\n%s", minutes, filterModeDescription(filterModeTempMute, minutes)), &tele.SendOptions{ReplyMarkup: filterWordsCollectMarkup()})
 	default:
 		return c.Respond(&tele.CallbackResponse{Text: "درخواست نامعتبر است."})
 	}
@@ -276,7 +314,7 @@ func (h *Handler) setFilterMode(c tele.Context, mode string) error {
 		return c.Edit("⏱ مدت سکوت موقت را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: filterDurationMarkup(30)})
 	}
 	h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_words", Step: "collect", Section: mode})
-	return c.Edit("✅ حالت برخورد ذخیره شد.\n\nلطفاً کلمات یا عبارت‌های ممنوع را یکی‌یکی ارسال کنید.\nدر پایان دستور /done را بفرستید.\n\n"+filterModeDescription(mode, 30)+"\n\nهر عبارت در یک پیام جداگانه ثبت می‌شود.", &tele.SendOptions{ReplyMarkup: nil})
+	return c.Edit("✅ حالت برخورد ذخیره شد.\n\nلطفاً کلمات یا عبارت‌های ممنوع را یکی‌یکی ارسال کنید.\nبرای پایان این مرحله، دکمه «بستن» را بزنید.\n\n"+filterModeDescription(mode, 30)+"\n\nهر عبارت در یک پیام جداگانه ثبت می‌شود.", &tele.SendOptions{ReplyMarkup: filterWordsCollectMarkup()})
 }
 
 func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, input string) error {
@@ -290,19 +328,19 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 		return h.replyGroup(c, "⚠️ اجازه مدیریت این فهرست را ندارید.")
 	}
 	value := strings.TrimSpace(input)
-	doneCommand := value == "/done"
-	if h.bot.Me != nil && h.bot.Me.Username != "" && strings.EqualFold(value, "/done@"+h.bot.Me.Username) {
-		doneCommand = true
+	command := strings.ToLower(strings.TrimSpace(value))
+	if fields := strings.Fields(command); len(fields) > 0 {
+		command = fields[0]
 	}
-	// Treat a plain Persian back command and /cancel as an explicit exit from
-	// the collection flow. Never store these navigation words as filter terms.
-	cancelCommand := strings.EqualFold(value, "/cancel")
-	if h.bot != nil && h.bot.Me != nil && h.bot.Me.Username != "" {
-		cancelCommand = cancelCommand || strings.EqualFold(value, "/cancel@"+h.bot.Me.Username)
+	if at := strings.IndexByte(command, '@'); at >= 0 {
+		command = command[:at]
 	}
-	if strings.EqualFold(value, "بازگشت") || cancelCommand {
+	doneCommand := command == "/done"
+	cancelCommand := command == "/cancel" || strings.EqualFold(value, "بازگشت")
+	if cancelCommand {
 		h.clearOwnerAction(c.Sender().ID)
-		return c.Send("عملیات افزودن کلمات فیلتر لغو شد.", &tele.SendOptions{ReplyMarkup: filterWordsBackMarkup()})
+		_ = c.Delete()
+		return h.sendFilterWordsManagement(c)
 	}
 	if doneCommand {
 		h.clearOwnerAction(c.Sender().ID)
@@ -312,7 +350,8 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 		}
 		var count int
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`).Scan(&count)
-		return c.Send(fmt.Sprintf("✅ پروسه فیلتر کردن با موفقیت بسته شد!\n\nتعداد کلمات موجود در لیست فیلتر (%d)", count), &tele.SendOptions{ReplyMarkup: filterWordsBackMarkup()})
+		_ = c.Delete()
+		return h.sendFilterWordsManagement(c)
 	}
 	if strings.HasPrefix(value, "/") {
 		return h.replyGroup(c, "برای پایان ثبت از /done استفاده کنید؛ سایر ورودی‌ها باید کلمه یا عبارت فیلتر باشند.")
