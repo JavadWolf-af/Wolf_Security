@@ -55,11 +55,17 @@ var lockPages = [][]lockOption{
 
 func groupPanelInline() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	m.Inline(
-		m.Row(m.Data(groupPanelLists, "gp:lists", ""), m.Data(groupPanelLocks, "gp:locks:1", "")),
-		m.Row(m.Data(groupPanelAdvanced, "gp:advanced", ""), m.Data(groupPanelHelp, "gp:help", "")),
-		m.Row(m.Data(groupPanelClose, "gp:close", "")),
-	)
+	lists := m.Data(groupPanelLists, "gp:lists", "")
+	lists.Style = tele.ButtonStylePrimary
+	locks := m.Data(groupPanelLocks, "gp:locks:1", "")
+	locks.Style = tele.ButtonStyleSuccess
+	advanced := m.Data(groupPanelAdvanced, "gp:advanced", "")
+	advanced.Style = tele.ButtonStylePrimary
+	help := m.Data(groupPanelHelp, "gp:help", "")
+	help.Style = tele.ButtonStylePrimary
+	closeBtn := m.Data(groupPanelClose, "gp:close", "")
+	closeBtn.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(lists, locks), m.Row(advanced, help), m.Row(closeBtn))
 	return m
 }
 
@@ -79,21 +85,33 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 			if err == nil && value == "on" {
 				label = "✓ " + label
 			}
-			row = append(row, m.Data(label, "lock:"+strconv.Itoa(page)+":"+item.Key, "toggle"))
+			btn := m.Data(label, "lock:"+strconv.Itoa(page)+":"+item.Key, "toggle")
+			if err == nil && value == "on" {
+				btn.Style = tele.ButtonStyleSuccess
+			} else {
+				btn.Style = tele.ButtonStylePrimary
+			}
+			row = append(row, btn)
 		}
 		rows = append(rows, m.Row(row...))
 	}
 	nav := make([]tele.Btn, 0, 2)
 	if page > 1 {
-		nav = append(nav, m.Data("◀ صفحه قبل", "lock:"+strconv.Itoa(page-1)+":page", "open"))
+		btn := m.Data("◀ صفحه قبل", "lock:"+strconv.Itoa(page-1)+":page", "open")
+		btn.Style = tele.ButtonStylePrimary
+		nav = append(nav, btn)
 	}
 	if page < len(lockPages) {
-		nav = append(nav, m.Data("صفحه بعد ▶", "lock:"+strconv.Itoa(page+1)+":page", "open"))
+		btn := m.Data("صفحه بعد ▶", "lock:"+strconv.Itoa(page+1)+":page", "open")
+		btn.Style = tele.ButtonStylePrimary
+		nav = append(nav, btn)
 	}
 	if len(nav) > 0 {
 		rows = append(rows, m.Row(nav...))
 	}
-	rows = append(rows, m.Row(m.Data("◀ بازگشت", "gp:locks", "")))
+	back := m.Data("◀ بازگشت به پنل", "gp:panel", "")
+	back.Style = tele.ButtonStylePrimary
+	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
 	return m
 }
@@ -122,6 +140,8 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 			return c.Edit("📖 راهنما\n⏳ این قابلیت به‌زودی اضافه می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 		case "gp:locks", "gp:locks:1":
 			return h.showLockPage(c, 1)
+		case "gp:panel":
+			return c.Edit("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 		}
 	}
 	if strings.HasPrefix(data, "lock:") {
@@ -232,6 +252,14 @@ func groupMessageLockKey(msg *tele.Message) (string, string) {
 	if v.Kind() == reflect.Ptr {
 		v = v.Elem()
 	}
+	// Edited-message updates must be classified before their underlying media
+	// type; otherwise a photo edit is mistaken for a newly sent photo.
+	if !fieldIsZero(v, "EditedAt") || !fieldIsZero(v, "EditDate") {
+		if !fieldIsZero(v, "Photo") || !fieldIsZero(v, "Video") || !fieldIsZero(v, "Document") || !fieldIsZero(v, "Animation") {
+			return "edit_media", "ویرایش رسانه"
+		}
+		return "edit_message", "ویرایش پیام"
+	}
 	checks := []struct {
 		fields     []string
 		key, label string
@@ -259,12 +287,6 @@ func groupMessageLockKey(msg *tele.Message) (string, string) {
 		text = msg.Caption
 	}
 	lower := strings.ToLower(text)
-	if !fieldIsZero(v, "EditDate") {
-		if !fieldIsZero(v, "Photo") || !fieldIsZero(v, "Video") || !fieldIsZero(v, "Document") || !fieldIsZero(v, "Animation") {
-			return "edit_media", "ویرایش رسانه"
-		}
-		return "edit_message", "ویرایش پیام"
-	}
 	if hasMessageEntityType(v, "text_link") {
 		return "hyperlink", "هایپرلینک"
 	}

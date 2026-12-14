@@ -781,6 +781,15 @@ func isGroupChat(chat *tele.Chat) bool {
 	return chat != nil && (chat.Type == tele.ChatGroup || chat.Type == tele.ChatSuperGroup)
 }
 
+func (h *Handler) handleEditedGroupMessage(c tele.Context) error {
+	// Telegram delivers edits through OnEdited, not OnText/OnMedia.
+	// Enforce the edit-specific lock before caching the sender.
+	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
+		return err
+	}
+	return h.cacheGroupSender(c)
+}
+
 func (h *Handler) cacheGroupSender(c tele.Context) error {
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err

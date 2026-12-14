@@ -75,7 +75,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	b.Handle(tele.OnGame, h.cacheGroupSender)
 	b.Handle(tele.OnInvoice, h.cacheGroupSender)
 	b.Handle(tele.OnForward, h.cacheGroupSender)
-	b.Handle(tele.OnEdited, h.cacheGroupSender)
+	b.Handle(tele.OnEdited, h.handleEditedGroupMessage)
 	b.Handle(tele.OnUserShared, h.cacheGroupSender)
 	go h.runScheduledModeration(context.Background())
 	go h.runMandatoryMembershipWorker(context.Background())
