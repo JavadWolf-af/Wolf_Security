@@ -630,3 +630,53 @@ const (
 	msgHandleMandatoryJoinConfirm01 = "⚠️ بررسی عضویت ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید."
 	msgHandleMandatoryJoinConfirm02 = "✅ عضویت شما در تمام مقصدهای اجباری تأیید شد."
 )
+
+// Group management: خوشامدگویی و خداحافظی
+const (
+	msgGroupManagementIntro       = "🐺 <b>مدیریت گروه Wolf Security</b>\n\nاز این بخش می‌توانید پیام‌های ورود و خروج اعضا را تنظیم کنید. تنظیمات فقط روی گروه ثبت‌شده خودتان اعمال می‌شود."
+	msgGroupManagementMenuWelcome = "👋 تنظیم خوشامدگویی"
+	msgGroupManagementMenuGoodbye = "🌙 تنظیم پیام خداحافظی"
+	msgGroupManagementBack        = "↩️ بازگشت به مدیریت گروه"
+	msgGroupManagementBackPanel   = "↩️ بازگشت به پنل مالک"
+
+	msgWelcomeMenuTitle     = "🐺 <b>تنظیم خوشامدگویی اعضای جدید</b>"
+	msgGoodbyeMenuTitle     = "👋 <b>تنظیم پیام خداحافظی</b>"
+	msgGreetingStatusOn     = "✅ فعال"
+	msgGreetingStatusOff    = "⛔ غیرفعال"
+	msgGreetingImageDefault = "🐺 لوگوی پیش‌فرض Wolf Security"
+	msgGreetingImageCustom  = "🖼 تصویر اختصاصی ذخیره شده"
+	msgGreetingMenuStatus   = "\n\n<b>وضعیت:</b> %s\n<b>تصویر:</b> %s\n\n<b>متن فعلی:</b>\n%s\n\nجای‌نگهدارهای قابل استفاده: <code>{name}</code> نام عضو، <code>{username}</code> نام کاربری و <code>{group}</code> نام گروه."
+
+	msgWelcomeTextButton         = "✍️ تغییر متن خوشامدگویی"
+	msgWelcomePhotoButton        = "🖼 تغییر تصویر خوشامدگویی"
+	msgWelcomeToggleButton       = "🔔 روشن/خاموش خوشامدگویی"
+	msgWelcomePreviewButton      = "👁 پیش‌نمایش خوشامدگویی"
+	msgWelcomeDefaultTextButton  = "↩️ بازگردانی متن پیش‌فرض"
+	msgWelcomeDefaultPhotoButton = "🐺 بازگردانی لوگوی ولف"
+
+	msgGoodbyeTextButton         = "✍️ تغییر متن خداحافظی"
+	msgGoodbyePhotoButton        = "🖼 تغییر تصویر خداحافظی"
+	msgGoodbyeToggleButton       = "🔔 روشن/خاموش خداحافظی"
+	msgGoodbyePreviewButton      = "👁 پیش‌نمایش خداحافظی"
+	msgGoodbyeDefaultTextButton  = "↩️ بازگردانی متن پیش‌فرض"
+	msgGoodbyeDefaultPhotoButton = "🐺 بازگردانی لوگوی ولف"
+
+	msgWelcomeDefaultText = "🐺🌟 خوش اومدی {name}!\n\nبه خانواده‌ی {group} خوش اومدی.\n🛡️ با Wolf Security، امنیت و آرامش گروه در اولویته.\n🤝 امیدواریم کنار ما لحظات خوبی داشته باشی."
+	msgGoodbyeDefaultText = "👋🐺 {name} از {group} خداحافظی کرد.\n\n💙 امیدواریم دوباره ببینیمت. برات آرزوی بهترین‌ها رو داریم!"
+
+	msgGreetingTextPrompt     = "✍️ متن جدید را ارسال کنید.\n\nمی‌توانید از این متغیرها استفاده کنید:\n• <code>{name}</code> نام عضو\n• <code>{username}</code> نام کاربری عضو\n• <code>{group}</code> نام گروه\n\nحداکثر طول متن ۹۰۰ نویسه است. برای لغو، دکمه بازگشت را بزنید."
+	msgGreetingPhotoPrompt    = "🖼 عکس موردنظر را به‌صورت عکس (Photo) در همین گفتگوی خصوصی ارسال کنید.\n\nپس از ذخیره، همین تصویر در پیام ورود/خروج گروه نمایش داده می‌شود. برای استفاده دوباره از لوگوی پیش‌فرض، دکمه «بازگردانی لوگوی ولف» را بزنید."
+	msgGreetingTextSaved      = "✅ متن پیام با موفقیت ذخیره شد."
+	msgGreetingPhotoSaved     = "✅ تصویر اختصاصی با موفقیت ذخیره شد."
+	msgGreetingTextReset      = "✅ متن به قالب پیش‌فرض Wolf Security بازگردانده شد."
+	msgGreetingPhotoReset     = "🐺 تصویر به لوگوی پیش‌فرض Wolf Security بازگردانده شد."
+	msgGreetingEnabled        = "✅ پیام موردنظر فعال شد."
+	msgGreetingDisabled       = "⛔ پیام موردنظر غیرفعال شد."
+	msgGreetingPreviewFailed  = "⚠️ ارسال پیش‌نمایش ناموفق بود. لطفاً دوباره تلاش کنید."
+	msgGreetingPhotoRequired  = "⚠️ لطفاً یک عکس ارسال کنید؛ تصویر باید به‌صورت Photo باشد، نه فایل سند."
+	msgGreetingTextRequired   = "⚠️ لطفاً متن پیام را ارسال کنید."
+	msgGreetingTextTooLong    = "⚠️ متن بیش از ۹۰۰ نویسه است. لطفاً متن کوتاه‌تری ارسال کنید."
+	msgGreetingTextEmpty      = "⚠️ متن نمی‌تواند خالی باشد. برای بازگشت به متن پیش‌فرض از دکمه مربوطه استفاده کنید."
+	msgGreetingSettingsFailed = "❌ خواندن یا ذخیره تنظیمات پیام گروه ناموفق بود."
+	msgGreetingOwnerChanged   = "⛔ مالک فعال گروه شناسایی نشد؛ عملیات لغو شد."
+)

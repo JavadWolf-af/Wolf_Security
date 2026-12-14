@@ -663,3 +663,84 @@ func TestGuideMessageShowsCommandsAsTextWithoutButtonInstructions(t *testing.T) 
 		t.Fatal("guide must explain all supported target input methods")
 	}
 }
+
+func TestRenderGroupGreetingReplacesPlaceholders(t *testing.T) {
+	user := &tele.User{FirstName: "Ali", LastName: "Wolf", Username: "aliwolf"}
+	got := renderGroupGreeting("سلام {name} / {username} / {group}", "Wolf Group", user)
+	want := "سلام Ali Wolf / @aliwolf / Wolf Group"
+	if got != want {
+		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
+	}
+}
+
+func TestRenderGroupGreetingFallbackValues(t *testing.T) {
+	got := renderGroupGreeting("{name}|{username}|{group}", "", &tele.User{})
+	want := "دوست جدید|نامشخص|گروه ما"
+	if got != want {
+		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
+	}
+}
+
+func TestGreetingSettingKeys(t *testing.T) {
+	welcomeEnabled, welcomeText, welcomePhoto, welcomeDefault, ok := greetingSettingKeys("welcome")
+	if !ok || welcomeEnabled != "welcome_enabled" || welcomeText != "welcome_text" || welcomePhoto != "welcome_photo_file_id" || welcomeDefault != msgWelcomeDefaultText {
+		t.Fatalf("unexpected welcome setting keys: %q %q %q %q, ok=%v", welcomeEnabled, welcomeText, welcomePhoto, welcomeDefault, ok)
+	}
+	goodbyeEnabled, goodbyeText, goodbyePhoto, goodbyeDefault, ok := greetingSettingKeys("goodbye")
+	if !ok || goodbyeEnabled != "goodbye_enabled" || goodbyeText != "goodbye_text" || goodbyePhoto != "goodbye_photo_file_id" || goodbyeDefault != msgGoodbyeDefaultText {
+		t.Fatalf("unexpected goodbye setting keys: %q %q %q %q, ok=%v", goodbyeEnabled, goodbyeText, goodbyePhoto, goodbyeDefault, ok)
+	}
+	if _, _, _, _, ok := greetingSettingKeys("unknown"); ok {
+		t.Fatal("unknown greeting kind should be rejected")
+	}
+}
+
+func TestIsGroupGreetingAction(t *testing.T) {
+	for _, action := range []string{"group_welcome_text", "group_welcome_photo", "group_goodbye_text", "group_goodbye_photo"} {
+		if !isGroupGreetingAction(action) {
+			t.Errorf("isGroupGreetingAction(%q) = false", action)
+		}
+	}
+	for _, action := range []string{"mute", "ban", "broadcast", ""} {
+		if isGroupGreetingAction(action) {
+			t.Errorf("isGroupGreetingAction(%q) = true", action)
+		}
+	}
+}
+
+func TestWolfSecurityLogoEmbedded(t *testing.T) {
+	if len(wolfSecurityLogo) == 0 {
+		t.Fatal("embedded Wolf Security logo is empty")
+	}
+	if len(wolfSecurityLogo) < 3 || string(wolfSecurityLogo[:3]) != "\xff\xd8\xff" {
+		t.Fatal("embedded Wolf Security logo is not a JPEG")
+	}
+}
+
+func TestGroupManagementMenuHasGreetingSectionsAndBack(t *testing.T) {
+	m := GroupManagementMenu()
+	assertStyledRows(t, m)
+	if len(m.ReplyKeyboard) != 2 || len(m.ReplyKeyboard[0]) != 2 || len(m.ReplyKeyboard[1]) != 1 {
+		t.Fatalf("group management menu has unexpected layout: %#v", m.ReplyKeyboard)
+	}
+	if m.ReplyKeyboard[0][0].Text != OwnerWelcomeSettings || m.ReplyKeyboard[0][1].Text != OwnerGoodbyeSettings {
+		t.Fatal("group management menu must expose welcome and goodbye settings")
+	}
+	if m.ReplyKeyboard[1][0].Text != OwnerBackToPanel {
+		t.Fatal("group management menu must have a back-to-owner-panel button")
+	}
+}
+
+func TestGreetingSettingsMenusHaveBackButton(t *testing.T) {
+	for _, kind := range []string{"welcome", "goodbye"} {
+		m := GreetingSettingsMenu(kind)
+		assertStyledRows(t, m)
+		if len(m.ReplyKeyboard) != 4 {
+			t.Fatalf("%s settings menu should have three action rows and one back row", kind)
+		}
+		last := m.ReplyKeyboard[len(m.ReplyKeyboard)-1]
+		if len(last) != 1 || last[0].Text != OwnerGroupSettingsBack {
+			t.Fatalf("%s settings menu must return to group management", kind)
+		}
+	}
+}
