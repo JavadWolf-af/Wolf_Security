@@ -50,9 +50,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          go build -trimpath -ldflags='-s -w' -o dist/wolf_security ./cmd/wolf-security
+          go build -trimpath -ldflags='-s -w' -o dist/wolf_security .
           cp .env.example dist/.env.example
-          install -m 0755 scripts/update.sh dist/update
+          install -m 0755 update.sh dist/update
           tar -C dist -czf wolf_security_linux_amd64.tar.gz wolf_security .env.example update
           sha256sum wolf_security_linux_amd64.tar.gz > checksums.txt
           test -s wolf_security_linux_amd64.tar.gz
