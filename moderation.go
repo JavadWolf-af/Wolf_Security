@@ -103,10 +103,10 @@ type getChatResponse struct {
 func decodeDefaultMemberRights(raw []byte) (tele.Rights, error) {
 	var response getChatResponse
 	if err := json.Unmarshal(raw, &response); err != nil {
-		return tele.Rights{}, fmt.Errorf("خواندن پاسخ getChat ناموفق بود: %w", err)
+		return tele.Rights{}, fmt.Errorf(msgDecodeDefaultMemberRights01, err)
 	}
 	if response.Result == nil {
-		return tele.Rights{}, fmt.Errorf("پاسخ getChat فاقد result است")
+		return tele.Rights{}, fmt.Errorf(msgDecodeDefaultMemberRights02)
 	}
 	if response.Result.Permissions == nil {
 		// Telegram omits Chat.permissions when the chat has no custom default
@@ -142,7 +142,7 @@ func decodeDefaultMemberRights(raw []byte) (tele.Rights, error) {
 func (h *Handler) defaultMemberRights(groupID int64) (tele.Rights, error) {
 	raw, err := h.bot.Raw("getChat", map[string]int64{"chat_id": groupID})
 	if err != nil {
-		return tele.Rights{}, fmt.Errorf("دریافت دسترسی‌های پیش‌فرض گروه ناموفق بود: %w", err)
+		return tele.Rights{}, fmt.Errorf(msgDefaultMemberRights01, err)
 	}
 	return decodeDefaultMemberRights(raw)
 }
@@ -219,8 +219,8 @@ func isGregorianLeapYear(year int) bool {
 
 func persianDigits(value string) string {
 	return strings.NewReplacer(
-		"0", "۰", "1", "۱", "2", "۲", "3", "۳", "4", "۴",
-		"5", "۵", "6", "۶", "7", "۷", "8", "۸", "9", "۹",
+		"0", msgPersianDigits01, "1", msgPersianDigits02, "2", msgPersianDigits03, "3", msgPersianDigits04, "4", msgPersianDigits05,
+		"5", msgPersianDigits06, "6", msgPersianDigits07, "7", msgPersianDigits08, "8", msgPersianDigits09, "9", msgPersianDigits10,
 	).Replace(value)
 }
 
@@ -242,7 +242,7 @@ func mandatoryChatURL(chat MandatoryChat) string {
 func mandatoryJoinTitle(chat MandatoryChat) string {
 	title := strings.TrimSpace(chat.Title)
 	if title == "" {
-		title = "کانال یا گروه پشتیبانی"
+		title = msgMandatoryJoinTitle01
 	}
 	return title
 }
@@ -255,7 +255,7 @@ func mandatoryJoinMarkup(chats []MandatoryChat) *tele.ReplyMarkup {
 		if link == "" {
 			continue
 		}
-		label := "🔗 عضویت در " + mandatoryJoinTitle(chat)
+		label := msgMandatoryJoinMarkup01 + mandatoryJoinTitle(chat)
 		if len([]rune(label)) > 60 {
 			label = string([]rune(label)[:59]) + "…"
 		}
@@ -272,15 +272,15 @@ func mandatoryJoinMarkup(chats []MandatoryChat) *tele.ReplyMarkup {
 
 func mandatoryJoinPromptText(chats []MandatoryChat) string {
 	var b strings.Builder
-	b.WriteString("🔒 <b>عضویت اجباری در کانال‌ها و گروه‌های پشتیبانی</b>\n\n")
-	b.WriteString("برای استفاده از Wolf Security، ابتدا باید عضو تمام مقصدهای زیر شوید:\n")
+	b.WriteString(msgMandatoryJoinPromptText01)
+	b.WriteString(msgMandatoryJoinPromptText02)
 	for _, chat := range chats {
 		fmt.Fprintf(&b, "\n• <b>%s</b>", html.EscapeString(mandatoryJoinTitle(chat)))
 		if mandatoryChatURL(chat) == "" {
-			b.WriteString(" — <i>لینک عضویت ثبت نشده است؛ با سازنده ربات تماس بگیرید.</i>")
+			b.WriteString(msgMandatoryJoinPromptText03)
 		}
 	}
-	b.WriteString("\n\nپس از عضویت در همه مقصدها، دکمه سبز «تأیید عضویت» را بزنید.")
+	b.WriteString(msgMandatoryJoinPromptText04)
 	return b.String()
 }
 
@@ -294,7 +294,7 @@ func (h *Handler) sendMandatoryJoinPrompt(c tele.Context, chats []MandatoryChat)
 	}); err != nil {
 		return err
 	}
-	return c.Send("⚡ پس از عضویت در تمام کانال‌ها و گروه‌های بالا، عضویت خود را بررسی کنید.", &tele.SendOptions{
+	return c.Send(msgSendMandatoryJoinPrompt01, &tele.SendOptions{
 		ReplyMarkup: MandatoryJoinConfirmKeyboard(),
 	})
 }
@@ -308,7 +308,7 @@ func (h *Handler) sendMandatoryJoinPromptToUser(userID int64, chats []MandatoryC
 	}); err != nil {
 		return err
 	}
-	_, err := h.bot.Send(user, "⚡ پس از عضویت در تمام کانال‌ها و گروه‌های بالا، عضویت خود را بررسی کنید.", &tele.SendOptions{
+	_, err := h.bot.Send(user, msgSendMandatoryJoinPrompt01, &tele.SendOptions{
 		ReplyMarkup: MandatoryJoinConfirmKeyboard(),
 	})
 	return err
@@ -329,18 +329,18 @@ func (h *Handler) handleMandatoryJoinConfirm(c tele.Context) error {
 		h.log.Error("record user after mandatory confirmation", "user_id", user.ID, "error", err)
 	}
 	if maintenance, err := h.owners.Setting(ctx, "maintenance_mode"); err == nil && strings.EqualFold(maintenance, "on") {
-		return c.Send("🚧 ربات موقتاً در حالت تعمیرات است. لطفاً بعداً دوباره تلاش کنید.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+		return c.Send(msgStart01, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 
 	unjoined, err := h.verifyMandatoryMembership(user.ID)
 	if err != nil {
 		h.log.Error("verify mandatory membership after confirmation", "user_id", user.ID, "error", err)
-		return c.Send("⚠️ بررسی عضویت ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید.")
+		return c.Send(msgHandleMandatoryJoinConfirm01)
 	}
 	if len(unjoined) > 0 {
 		return h.sendMandatoryJoinPrompt(c, unjoined)
 	}
-	if err := c.Send("✅ عضویت شما در تمام مقصدهای اجباری تأیید شد.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}}); err != nil {
+	if err := c.Send(msgHandleMandatoryJoinConfirm02, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}}); err != nil {
 		return err
 	}
 	return h.sendStartDestination(c, user)

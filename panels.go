@@ -25,12 +25,7 @@ import (
 )
 
 // ==================== creator.go ====================
-const unregisteredStartMessage = `<b>🐺 WOLF SECURITY</b>
-
-برای اضافه کردن ربات به گروه خود، لطفاً به سازنده ربات پیام بدهید:
-<a href="https://t.me/javadwolf">@javadwolf</a>
-
-<i>سازنده ربات</i>`
+const unregisteredStartMessage = msgGlobal01
 
 type Handler struct {
 	cfg            Config
@@ -108,7 +103,7 @@ func (h *Handler) start(c tele.Context) error {
 		return c.Send(h.creatorDashboard(user), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorPanel()})
 	}
 	if maintenance, settingErr := h.owners.Setting(ctx, "maintenance_mode"); settingErr == nil && strings.EqualFold(maintenance, "on") {
-		return c.Send("🚧 ربات موقتاً در حالت تعمیرات است. لطفاً بعداً دوباره تلاش کنید.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+		return c.Send(msgStart01, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 
 	// Mandatory membership is checked before looking up an owner record so
@@ -116,7 +111,7 @@ func (h *Handler) start(c tele.Context) error {
 	unjoined, err := h.verifyMandatoryMembership(user.ID)
 	if err != nil {
 		h.log.Error("verify mandatory membership", "user_id", user.ID, "error", err)
-		return c.Send("⚠️ در حال حاضر بررسی عضویت در مقصد پشتیبانی امکان‌پذیر نیست. چند لحظه بعد دوباره /start را بزنید.")
+		return c.Send(msgStart02)
 	}
 	if len(unjoined) > 0 {
 		return h.sendMandatoryJoinPrompt(c, unjoined)
@@ -136,7 +131,7 @@ func (h *Handler) sendStartDestination(c tele.Context, user *tele.User) error {
 	}
 	if err != nil {
 		h.log.Error("find group owner", "user_id", user.ID, "error", err)
-		return c.Send("⚠️ دریافت اطلاعات حساب شما با خطا مواجه شد. لطفاً چند لحظه بعد دوباره /start را ارسال کنید.")
+		return c.Send(msgSendStartDestination01)
 	}
 
 	if err := h.owners.UpdateOwnerProfile(ctx, user.ID, user.Username, user.FirstName, user.LastName); err != nil {
@@ -144,17 +139,17 @@ func (h *Handler) sendStartDestination(c tele.Context, user *tele.User) error {
 	}
 	o.Username, o.FirstName, o.LastName = user.Username, user.FirstName, user.LastName
 	if !o.Active {
-		return c.Send("⛔️ دسترسی مالک گروه شما در حال حاضر غیرفعال است.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+		return c.Send(msgSendStartDestination02, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 	if err := h.verifyGroupBotRights(o.GroupChatID); err != nil {
 		h.log.Warn("group bot permissions not ready", "group_id", o.GroupChatID, "error", err)
-		return c.Send(`⚠️ ربات در گروه ثبت‌شده ادمین نیست یا مجوزهای لازم را ندارد.
+		return c.Send(msgSendStartDestination03,
 
-مالک گروه باید ربات را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند. سپس دوباره /start را ارسال کنید.`, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+			&tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 	if err := h.groups.Provision(ctx, o.GroupChatID); err != nil {
 		h.log.Error("provision group storage", "group_id", o.GroupChatID, "error", err)
-		return c.Send("❌ آماده‌سازی پایگاه داده اختصاصی گروه ناموفق بود. لطفاً با سازنده ربات تماس بگیرید.")
+		return c.Send(msgSendStartDestination04)
 	}
 	return c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerPanel()})
 }
@@ -169,41 +164,25 @@ func (h *Handler) creatorDashboard(user *tele.User) string {
 	s := ReadServerInfo()
 	creatorName := strings.TrimSpace(user.FirstName + " " + user.LastName)
 	if creatorName == "" {
-		creatorName = "ثبت نشده"
+		creatorName = msgCreatorDashboard01
 	}
-	creatorUsername := "ندارد"
+	creatorUsername := msgCreatorDashboard02
 	if user.Username != "" {
 		creatorUsername = "@" + user.Username
 	}
-	return fmt.Sprintf(`<b>🐺 WOLF SECURITY | پنل سازنده</b>
+	return fmt.Sprintf(msgCreatorDashboard03,
 
-<b>👑 اطلاعات سازنده</b>
-👤 نام: <b>%s</b>
-🔗 نام کاربری: <code>%s</code>
-🆔 شناسه: <code>%d</code>
-
-<b>🖥️ مشخصات سرور</b>
-🏷️ نام میزبان: <code>%s</code>
-⚙️ سیستم: <code>%s</code>
-🧠 پردازنده: <code>%s</code>
-💾 حافظه مصرفی / کل: <code>%s</code>
-💿 فضای آزاد / کل: <code>%s</code>
-
-<b>📊 آمار سامانه</b>
-👑 مالکان فعال: <code>%d</code>
-🛡️ گروه‌های فعال: <code>%d</code>
-
-<i>سامانه مدیریت و امنیت گروه‌های تلگرام</i>`, html.EscapeString(creatorName), html.EscapeString(creatorUsername), h.cfg.SuperOwnerID, html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), owners, groups)
+		html.EscapeString(creatorName), html.EscapeString(creatorUsername), h.cfg.SuperOwnerID, html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), owners, groups)
 }
 
 func (h *Handler) groupDashboard(ctx context.Context, o Owner) string {
-	username := "ندارد"
+	username := msgCreatorDashboard02
 	if o.Username != "" {
 		username = "@" + o.Username
 	}
 	name := strings.TrimSpace(o.FirstName + " " + o.LastName)
 	if name == "" {
-		name = "ثبت نشده"
+		name = msgCreatorDashboard01
 	}
 	var admins, special, members int64
 	db, err := h.groups.Open(ctx, o.GroupChatID)
@@ -217,21 +196,9 @@ func (h *Handler) groupDashboard(ctx context.Context, o Owner) string {
 	if n, err := h.bot.Len(&tele.Chat{ID: o.GroupChatID}); err == nil {
 		members = int64(n)
 	}
-	return fmt.Sprintf(`<b>🐺 WOLF SECURITY | پنل مالک گروه</b>
+	return fmt.Sprintf(msgGroupDashboard01,
 
-<b>👑 اطلاعات مالک</b>
-🆔 شناسه عددی: <code>%d</code>
-👤 نام: <b>%s</b>
-🔗 نام کاربری: <code>%s</code>
-
-<b>🏷️ اطلاعات گروه</b>
-📌 نام گروه: <b>%s</b>
-🆔 شناسه گروه: <code>%d</code>
-
-<b>📊 آمار گروه</b>
-🛡️ مدیران تعریف‌شده: <code>%d</code>
-⭐ کاربران ویژه: <code>%d</code>
-👥 اعضای ثبت‌شده: <code>%d</code>`, o.TelegramID, html.EscapeString(name), html.EscapeString(username), html.EscapeString(o.GroupTitle), o.GroupChatID, admins, special, members)
+		o.TelegramID, html.EscapeString(name), html.EscapeString(username), html.EscapeString(o.GroupTitle), o.GroupChatID, admins, special, members)
 }
 
 func (h *Handler) verifyMandatoryMembership(userID int64) ([]MandatoryChat, error) {
@@ -292,7 +259,7 @@ func (h *Handler) panelButton(c tele.Context) error {
 		maintenance, err := h.owners.Setting(ctx, "maintenance_mode")
 		cancel()
 		if err == nil && strings.EqualFold(maintenance, "on") {
-			return c.Send("🚧 ربات موقتاً در حالت تعمیرات است. لطفاً بعداً تلاش کنید.")
+			return c.Send(msgPanelButton01)
 		}
 	}
 
@@ -305,32 +272,32 @@ func (h *Handler) panelButton(c tele.Context) error {
 		}
 		if path, ok := h.restorePendingPath(userID); ok {
 			switch text {
-			case "تأیید بازیابی":
+			case msgPanelButton02:
 				return h.restoreBackup(c, path)
-			case "لغو بازیابی", "/cancel":
+			case msgPanelButton03, "/cancel":
 				h.clearRestorePending(userID)
 				_ = os.Remove(path)
-				return c.Send("عملیات بازیابی لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+				return c.Send(msgPanelButton04, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 			}
 		}
 		if text == CreatorBackStep {
 			if featureFlow, ok := h.featureFlowFor(userID); ok {
 				h.clearFeatureFlow(userID)
 				if featureFlow.Action == "restore_wait" {
-					return c.Send("به منوی پشتیبان‌گیری بازگشتید.", &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
+					return c.Send(msgPanelButton05, &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
 				}
-				return c.Send("عملیات پیام همگانی لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+				return c.Send(msgPanelButton06, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 			}
 			return h.handleCreatorBack(c)
 		}
-		if text == "/cancel" || text == "لغو" || text == "انصراف" {
+		if text == "/cancel" || text == msgPanelButton07 || text == msgPanelButton08 {
 			if _, ok := h.featureFlowFor(userID); ok {
 				h.clearFeatureFlow(userID)
-				return c.Send("عملیات لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+				return c.Send(msgPanelButton09, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 			}
 			flow, ok := h.creatorFlowFor(userID)
 			if !ok {
-				return c.Send("عملیات فعالی وجود ندارد.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+				return c.Send(msgPanelButton10, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 			}
 			return h.showCreatorMenu(c, flow.Menu)
 		}
@@ -340,7 +307,7 @@ func (h *Handler) panelButton(c tele.Context) error {
 		if flow, ok := h.featureFlowFor(userID); ok {
 			if text == CreatorBackStep {
 				h.clearFeatureFlow(userID)
-				return c.Send("عملیات پیام همگانی لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+				return c.Send(msgPanelButton06, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 			}
 			return h.handleCreatorFeatureInput(c, flow, text)
 		}
@@ -417,11 +384,11 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		}
 		active, inactive, groups, users, mandatory, err := h.owners.Overview(ctx)
 		if err != nil {
-			return true, c.Send("❌ دریافت آمار سامانه ناموفق بود.", &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
+			return true, c.Send(msgHandleCreatorFeatureButton01, &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
 		}
 		ids, err := h.owners.GroupChatIDs(ctx)
 		if err != nil {
-			return true, c.Send("❌ دریافت فهرست گروه‌ها برای محاسبه آمار ناموفق بود.", &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
+			return true, c.Send(msgHandleCreatorFeatureButton02, &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
 		}
 		var members, admins, special, warnings int64
 		for _, groupID := range ids {
@@ -440,40 +407,40 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 			special += counts.Special
 			warnings += counts.Warnings
 		}
-		msg := fmt.Sprintf("<b>📊 گزارش و آمار Wolf Security</b>\n\n👑 مالکان فعال: <code>%d</code>\n⛔ مالکان غیرفعال: <code>%d</code>\n🛡 گروه‌های فعال: <code>%d</code>\n👤 کاربران شناخته‌شده: <code>%d</code>\n📢 مقصدهای جوین اجباری فعال: <code>%d</code>\n\n<b>آمار تجمیعی گروه‌ها</b>\n👥 اعضای ثبت‌شده: <code>%d</code>\n🛡 مدیران ربات: <code>%d</code>\n⭐ کاربران ویژه فعال: <code>%d</code>\n⚠️ اخطارهای ثبت‌شده: <code>%d</code>", active, inactive, groups, users, mandatory, members, admins, special, warnings)
+		msg := fmt.Sprintf(msgHandleCreatorFeatureButton03, active, inactive, groups, users, mandatory, members, admins, special, warnings)
 		return true, c.Send(msg, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFeatureBack()})
 	case CreatorBroadcast:
 		h.setFeatureFlow(userID, creatorFeatureFlow{Action: "broadcast"})
 		if err := c.Send(creatorBroadcastHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return true, err
 		}
-		return true, c.Send("📣 پیام همگانی را ارسال کنید. متن، عکس، ویدئو و فایل پشتیبانی می‌شود. پیام برای مالکان فعال ثبت‌شده ارسال خواهد شد.", &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
+		return true, c.Send(msgHandleCreatorFeatureButton04, &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
 	case CreatorSecurity:
 		if err := h.sendCreatorFeatureGuide(c, "security"); err != nil {
 			return true, err
 		}
 		active, inactive, groups, _, _, err := h.owners.Overview(ctx)
 		if err != nil {
-			return true, c.Send("❌ دریافت وضعیت دسترسی‌ها ناموفق بود.", &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
+			return true, c.Send(msgHandleCreatorFeatureButton05, &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
 		}
 		owners, err := h.owners.ListOwners(ctx, 50)
 		if err != nil {
-			return true, c.Send("❌ دریافت فهرست مالکان ناموفق بود.", &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
+			return true, c.Send(msgHandleCreatorFeatureButton06, &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
 		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "<b>🛡️ مدیریت امنیت و دسترسی</b>\n\n✅ مالکان فعال: <code>%d</code>\n⛔ مالکان غیرفعال: <code>%d</code>\n🛡 گروه‌های فعال: <code>%d</code>\n\n<b>وضعیت مالکان اخیر</b>", active, inactive, groups)
+		fmt.Fprintf(&b, msgHandleCreatorFeatureButton07, active, inactive, groups)
 		for _, o := range owners {
-			state := "⛔ غیرفعال"
+			state := msgHandleCreatorFeatureButton08
 			if o.Active {
-				state = "✅ فعال"
+				state = msgHandleCreatorFeatureButton09
 			}
 			name := strings.TrimSpace(o.FirstName + " " + o.LastName)
 			if name == "" {
-				name = "بدون نام"
+				name = msgHandleCreatorFeatureButton10
 			}
 			fmt.Fprintf(&b, "\n• %s — <code>%d</code> — %s", html.EscapeString(name), o.TelegramID, state)
 		}
-		b.WriteString("\n\nبرای تغییر وضعیت هر مالک از بخش «مدیریت گروه‌ها» و دکمه‌های فعال‌سازی/غیرفعال‌سازی استفاده کنید.")
+		b.WriteString(msgHandleCreatorFeatureButton11)
 		return true, c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFeatureBack()})
 	case CreatorServer:
 		if err := h.sendCreatorFeatureGuide(c, "server"); err != nil {
@@ -481,9 +448,9 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		}
 		s := ReadServerInfo()
 		if err := h.owners.DBPing(ctx); err != nil {
-			return true, c.Send(fmt.Sprintf("<b>🖥️ مدیریت سرور</b>\n\n🏷 میزبان: <code>%s</code>\n⚙️ سیستم: <code>%s</code>\n🧠 CPU: <code>%s</code>\n💾 RAM: <code>%s</code>\n💿 دیسک: <code>%s</code>\n🧵 Goroutine: <code>%d</code>\n🗄 MySQL: ⛔ %s", html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), runtime.NumGoroutine(), html.EscapeString(err.Error())), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFeatureBack()})
+			return true, c.Send(fmt.Sprintf(msgHandleCreatorFeatureButton12, html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), runtime.NumGoroutine(), html.EscapeString(err.Error())), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFeatureBack()})
 		}
-		return true, c.Send(fmt.Sprintf("<b>🖥️ مدیریت سرور</b>\n\n🏷 میزبان: <code>%s</code>\n⚙️ سیستم: <code>%s</code>\n🧠 CPU: <code>%s</code>\n💾 RAM: <code>%s</code>\n💿 دیسک: <code>%s</code>\n🧵 Goroutine: <code>%d</code>\n🗄 MySQL: ✅ متصل", html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), runtime.NumGoroutine()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFeatureBack()})
+		return true, c.Send(fmt.Sprintf(msgHandleCreatorFeatureButton13, html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), runtime.NumGoroutine()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFeatureBack()})
 	case CreatorAudit:
 		if err := h.sendCreatorFeatureGuide(c, "audit"); err != nil {
 			return true, err
@@ -499,7 +466,7 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		var all []auditView
 		entries, err := h.owners.RecentAudit(ctx, 30)
 		if err != nil {
-			return true, c.Send("❌ دریافت گزارش رخدادها ناموفق بود.", &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
+			return true, c.Send(msgHandleCreatorFeatureButton14, &tele.SendOptions{ReplyMarkup: CreatorFeatureBack()})
 		}
 		for _, e := range entries {
 			all = append(all, auditView{At: e.CreatedAt, Actor: e.ActorID, Scope: e.Scope, Action: e.Action, Details: e.Details})
@@ -531,9 +498,9 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 			all = all[:15]
 		}
 		var b strings.Builder
-		b.WriteString("<b>📜 آخرین رخدادهای سامانه و گروه‌ها</b>")
+		b.WriteString(msgHandleCreatorFeatureButton15)
 		if len(all) == 0 {
-			b.WriteString("\n\nهنوز رخدادی ثبت نشده است.")
+			b.WriteString(msgHandleCreatorFeatureButton16)
 		}
 		for _, e := range all {
 			fmt.Fprintf(&b, "\n\n🕒 <code>%s</code>\n👤 <code>%d</code> (%s)\n📌 %s — %s\n📝 %s", e.At.Format("2006-01-02 15:04:05"), e.Actor, html.EscapeString(e.Role), html.EscapeString(e.Scope), html.EscapeString(e.Action), html.EscapeString(shortenText(e.Details, 120)))
@@ -543,73 +510,73 @@ func (h *Handler) handleCreatorFeatureButton(c tele.Context, text string) (bool,
 		if err := c.Send(creatorBackupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return true, err
 		}
-		return true, c.Send("💾 یکی از عملیات پشتیبان‌گیری یا بازیابی را انتخاب کنید.", &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
+		return true, c.Send(msgHandleCreatorFeatureButton17, &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
 	case CreatorBackupNow:
 		path, err := h.createFullBackup(ctx)
 		if err != nil {
 			h.log.Error("create database backup", "error", err)
-			return true, c.Send("❌ ساخت پشتیبان ناموفق بود: "+html.EscapeString(err.Error()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorBackupMenu()})
+			return true, c.Send(msgHandleCreatorFeatureButton18+html.EscapeString(err.Error()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorBackupMenu()})
 		}
 		_ = h.owners.RecordAudit(ctx, userID, "database_backup_created", "system", filepath.Base(path))
 		info, _ := os.Stat(path)
 		if info != nil && info.Size() > 48*1024*1024 {
-			return true, c.Send("⚠️ فایل پشتیبان از محدودیت ارسال تلگرام بزرگ‌تر است؛ فایل روی سرور ذخیره شد.", &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
+			return true, c.Send(msgHandleCreatorFeatureButton19, &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
 		}
-		_, sendErr := h.bot.Send(c.Sender(), &tele.Document{File: tele.FromDisk(path), FileName: filepath.Base(path), Caption: "🐺 پشتیبان Wolf Security (دیتابیس مرکزی و گروه‌ها)"})
+		_, sendErr := h.bot.Send(c.Sender(), &tele.Document{File: tele.FromDisk(path), FileName: filepath.Base(path), Caption: msgHandleCreatorFeatureButton20})
 		if sendErr != nil {
-			return true, c.Send("❌ ارسال فایل پشتیبان ناموفق بود؛ نسخه روی سرور ساخته شد.", &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
+			return true, c.Send(msgHandleCreatorFeatureButton21, &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
 		}
-		return true, c.Send("✅ فایل پشتیبان برای شما ارسال شد.", &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
+		return true, c.Send(msgHandleCreatorFeatureButton22, &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
 	case CreatorRestoreFile:
 		h.clearRestorePending(userID)
 		h.setFeatureFlow(userID, creatorFeatureFlow{Action: "restore_wait"})
-		return true, c.Send("♻️ فایل پشتیبان .sql یا .sql.gz را به همین گفتگوی خصوصی ارسال کنید. فقط فایل‌های حداکثر ۱۹ مگابایت پذیرفته می‌شوند. پس از دریافت، قبل از اجرای بازیابی تأیید جداگانه گرفته می‌شود.", &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
+		return true, c.Send(msgHandleCreatorFeatureButton23, &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
 	case CreatorSettings:
 		maintenance, _ := h.owners.Setting(ctx, "maintenance_mode")
 		active := strings.EqualFold(maintenance, "on")
-		status := "خاموش"
+		status := msgHandleCreatorFeatureButton24
 		if active {
-			status = "روشن"
+			status = msgHandleCreatorFeatureButton25
 		}
 		if err := c.Send(creatorSettingsHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return true, err
 		}
-		return true, c.Send("<b>⚙️ تنظیمات عمومی ربات</b>\n\n🚧 حالت تعمیرات: <b>"+status+"</b>\n\nدر حالت تعمیرات، کاربران و مالکان گروه امکان استفاده از ربات را ندارند؛ مالک سازنده همچنان دسترسی خواهد داشت.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorSettingsKeyboard(active)})
+		return true, c.Send(msgHandleCreatorFeatureButton26+status+msgHandleCreatorFeatureButton27, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorSettingsKeyboard(active)})
 	case CreatorMaintenanceOn, CreatorMaintenanceOff:
 		value := "on"
-		label := "فعال شد"
+		label := msgHandleCreatorFeatureButton28
 		if text == CreatorMaintenanceOff {
-			value, label = "off", "غیرفعال شد"
+			value, label = "off", msgHandleCreatorFeatureButton29
 		}
 		if err := h.owners.SetSetting(ctx, "maintenance_mode", value); err != nil {
-			return true, c.Send("❌ ذخیره تنظیمات ناموفق بود.")
+			return true, c.Send(msgHandleCreatorFeatureButton30)
 		}
 		_ = h.owners.RecordAudit(ctx, userID, "maintenance_mode", "system", value)
 		active := value == "on"
-		return true, c.Send("✅ حالت تعمیرات "+label+".", &tele.SendOptions{ReplyMarkup: CreatorSettingsKeyboard(active)})
+		return true, c.Send(msgHandleCreatorFeatureButton31+label+".", &tele.SendOptions{ReplyMarkup: CreatorSettingsKeyboard(active)})
 	}
 	return false, nil
 }
 
 func (h *Handler) handleCreatorFeatureInput(c tele.Context, flow creatorFeatureFlow, input string) error {
-	if input == "/cancel" || input == "لغو" || input == "انصراف" || input == CreatorBackStep {
+	if input == "/cancel" || input == msgPanelButton07 || input == msgPanelButton08 || input == CreatorBackStep {
 		h.clearFeatureFlow(c.Sender().ID)
 		if flow.Action == "restore_wait" {
-			return c.Send("دریافت فایل پشتیبان لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
+			return c.Send(msgHandleCreatorFeatureInput01, &tele.SendOptions{ReplyMarkup: CreatorBackupMenu()})
 		}
-		return c.Send("عملیات پیام همگانی لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+		return c.Send(msgPanelButton06, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 	}
 	if flow.Action == "restore_wait" {
-		return c.Send("لطفاً فایل پشتیبان با پسوند .sql یا .sql.gz را ارسال کنید؛ برای بازگشت دکمه بازگشت را بزنید.", &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
+		return c.Send(msgHandleCreatorFeatureInput02, &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
 	}
 	if flow.Action != "broadcast" {
 		return nil
 	}
 	if strings.TrimSpace(input) == "" {
-		return c.Send("متن پیام نمی‌تواند خالی باشد.")
+		return c.Send(msgHandleCreatorFeatureInput03)
 	}
 	h.setFeatureFlow(c.Sender().ID, creatorFeatureFlow{Action: "broadcast_confirm", Body: input, Message: c.Message()})
-	return c.Send("<b>پیش‌نمایش پیام همگانی</b>\n\n"+html.EscapeString(input)+"\n\nبرای ارسال نهایی، دکمه تأیید ارسال را بزنید.", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorBroadcastKeyboard()})
+	return c.Send(msgHandleCreatorFeatureInput04+html.EscapeString(input)+msgHandleCreatorFeatureInput05, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorBroadcastKeyboard()})
 }
 
 func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (bool, error) {
@@ -619,7 +586,7 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 	}
 	if text == CreatorBroadcastCancel || text == CreatorBackToPanel {
 		h.clearFeatureFlow(c.Sender().ID)
-		return true, c.Send("ارسال پیام همگانی لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+		return true, c.Send(msgHandleCreatorFeatureFlowButton01, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 	}
 	if text != CreatorBroadcastSend {
 		return false, nil
@@ -628,7 +595,7 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 	defer cancel()
 	owners, err := h.owners.ListAllOwners(ctx)
 	if err != nil {
-		return true, c.Send("❌ دریافت فهرست مالکان ناموفق بود.")
+		return true, c.Send(msgHandleCreatorFeatureButton06)
 	}
 	var sent, failed int
 	for _, o := range owners {
@@ -650,7 +617,7 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 	}
 	h.clearFeatureFlow(c.Sender().ID)
 	_ = h.owners.RecordAudit(ctx, c.Sender().ID, "broadcast", "owners", fmt.Sprintf("sent=%d failed=%d", sent, failed))
-	return true, c.Send(fmt.Sprintf("✅ ارسال همگانی پایان یافت.\n\n📨 موفق: %d\n⚠️ ناموفق: %d", sent, failed), &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+	return true, c.Send(fmt.Sprintf(msgHandleCreatorFeatureFlowButton02, sent, failed), &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 }
 
 // handleCreatorBroadcastMedia captures Telegram media messages during a broadcast flow.
@@ -674,13 +641,13 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	flow.Message = msg
 	flow.Body = strings.TrimSpace(msg.Caption)
 	h.setFeatureFlow(c.Sender().ID, flow)
-	preview := "<b>پیش‌نمایش پیام همگانی</b>\n\nرسانه انتخاب شد. "
+	preview := msgHandleCreatorBroadcastMedia01
 	if flow.Body != "" {
 		preview += "\n📝 " + html.EscapeString(flow.Body)
 	} else {
-		preview += "\nکپشن ندارد؛ رسانه بدون تغییر ارسال می‌شود."
+		preview += msgHandleCreatorBroadcastMedia02
 	}
-	preview += "\n\nبرای ارسال به همه مالکان فعال، دکمه تأیید ارسال را بزنید."
+	preview += msgHandleCreatorBroadcastMedia03
 	return c.Send(preview, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorBroadcastKeyboard()})
 }
 
@@ -711,14 +678,14 @@ func (h *Handler) receiveRestoreDocument(c tele.Context) error {
 	doc := msg.Document
 	name := strings.ToLower(doc.FileName)
 	if !strings.HasSuffix(name, ".sql") && !strings.HasSuffix(name, ".sql.gz") {
-		return c.Send("❌ فقط فایل .sql یا .sql.gz پذیرفته می‌شود.")
+		return c.Send(msgReceiveRestoreDocument01)
 	}
 	if doc.FileSize <= 0 || doc.FileSize > 19*1024*1024 {
-		return c.Send("❌ حجم فایل باید کمتر از ۱۹ مگابایت باشد.")
+		return c.Send(msgReceiveRestoreDocument02)
 	}
 	file, err := h.bot.FileByID(doc.FileID)
 	if err != nil {
-		return c.Send("❌ دریافت اطلاعات فایل از تلگرام ناموفق بود.")
+		return c.Send(msgReceiveRestoreDocument03)
 	}
 	suffix := ".sql"
 	if strings.HasSuffix(name, ".sql.gz") {
@@ -726,11 +693,11 @@ func (h *Handler) receiveRestoreDocument(c tele.Context) error {
 	}
 	path := filepath.Join(os.TempDir(), fmt.Sprintf("wolf-restore-%d-%d%s", c.Sender().ID, time.Now().UnixNano(), suffix))
 	if err := h.bot.Download(&file, path); err != nil {
-		return c.Send("❌ دانلود فایل پشتیبان ناموفق بود.")
+		return c.Send(msgReceiveRestoreDocument04)
 	}
 	h.setRestorePending(c.Sender().ID, path)
 	h.clearFeatureFlow(c.Sender().ID)
-	return c.Send("⚠️ فایل دریافت شد. بازیابی ممکن است داده‌های دیتابیس‌های فعلی را جایگزین کند. فقط اگر از منبع فایل مطمئن هستید، «تأیید بازیابی» را ارسال کنید. برای لغو «لغو بازیابی» را بفرستید.", &tele.SendOptions{ReplyMarkup: CreatorRestoreConfirmKeyboard()})
+	return c.Send(msgReceiveRestoreDocument05, &tele.SendOptions{ReplyMarkup: CreatorRestoreConfirmKeyboard()})
 }
 
 func (h *Handler) createFullBackup(ctx context.Context) (string, error) {
@@ -797,7 +764,7 @@ func (h *Handler) restoreBackup(c tele.Context, path string) error {
 	defer cancel()
 	cfg, err := mysql.ParseDSN(h.cfg.MySQLDSN)
 	if err != nil {
-		return c.Send("❌ تنظیمات MySQL قابل خواندن نیست.")
+		return c.Send(msgRestoreBackup01)
 	}
 	host, port := cfg.Addr, "3306"
 	if hpos := strings.LastIndex(cfg.Addr, ":"); hpos >= 0 {
@@ -807,14 +774,14 @@ func (h *Handler) restoreBackup(c tele.Context, path string) error {
 	cmd.Env = append(os.Environ(), "MYSQL_PWD="+cfg.Passwd)
 	file, err := os.Open(path)
 	if err != nil {
-		return c.Send("❌ فایل پشتیبان پیدا نشد.")
+		return c.Send(msgRestoreBackup02)
 	}
 	defer file.Close()
 	var reader io.Reader = file
 	if strings.HasSuffix(strings.ToLower(path), ".gz") {
 		gz, e := gzip.NewReader(file)
 		if e != nil {
-			return c.Send("❌ فایل فشرده معتبر نیست.")
+			return c.Send(msgRestoreBackup03)
 		}
 		defer gz.Close()
 		reader = gz
@@ -823,7 +790,7 @@ func (h *Handler) restoreBackup(c tele.Context, path string) error {
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return c.Send("❌ بازیابی ناموفق بود: "+html.EscapeString(strings.TrimSpace(stderr.String())), &tele.SendOptions{ParseMode: tele.ModeHTML})
+		return c.Send(msgRestoreBackup04+html.EscapeString(strings.TrimSpace(stderr.String())), &tele.SendOptions{ParseMode: tele.ModeHTML})
 	}
 	h.clearRestorePending(c.Sender().ID)
 	h.clearFeatureFlow(c.Sender().ID)
@@ -834,19 +801,19 @@ func (h *Handler) restoreBackup(c tele.Context, path string) error {
 		h.log.Warn("close group database pools after restore", "error", closeErr)
 	}
 	_ = h.owners.RecordAudit(ctx, c.Sender().ID, "database_restore", "system", filepath.Base(path))
-	return c.Send("✅ عملیات بازیابی دیتابیس پایان یافت. اتصال‌های دیتابیس گروه‌ها در درخواست بعدی دوباره ساخته می‌شوند.", &tele.SendOptions{ReplyMarkup: CreatorPanel()})
+	return c.Send(msgRestoreBackup05, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 }
 
 func creatorFeatureGuide(feature string) (string, bool) {
 	switch feature {
 	case "stats":
-		return "<b>📊 راهنمای گزارش و آمار</b>\n\nاین بخش تعداد مالکان فعال و غیرفعال، گروه‌های ثبت‌شده، کاربران شناخته‌شده و مقصدهای جوین اجباری را از دیتابیس مرکزی می‌خواند. سپس آمار تجمیعی اعضا، مدیران، کاربران ویژه و اخطارهای گروه‌ها را نمایش می‌دهد. این صفحه فقط گزارش است و اطلاعات گروه‌ها را تغییر نمی‌دهد.", true
+		return msgCreatorFeatureGuide01, true
 	case "security":
-		return "<b>🛡️ راهنمای مدیریت امنیت و دسترسی</b>\n\nاین بخش وضعیت فعال یا غیرفعال بودن مالکان و گروه‌های ثبت‌شده را نمایش می‌دهد. برای فعال‌سازی، غیرفعال‌سازی یا حذف یک مالک، به «مدیریت گروه‌ها» بروید. تغییر وضعیت در گزارش رخدادها ثبت می‌شود.", true
+		return msgCreatorFeatureGuide02, true
 	case "server":
-		return "<b>🖥️ راهنمای مدیریت سرور</b>\n\nاین بخش نام میزبان، سیستم‌عامل و معماری، مصرف CPU و RAM، فضای دیسک، تعداد Goroutine و وضعیت اتصال MySQL را نمایش می‌دهد. این بخش وضعیت را گزارش می‌کند و دستور خاموش‌کردن یا تغییر سرویس اجرا نمی‌کند.", true
+		return msgCreatorFeatureGuide03, true
 	case "audit":
-		return "<b>📜 راهنمای گزارش رخدادها</b>\n\nاین بخش آخرین عملیات ثبت‌شده در سامانه مرکزی و دیتابیس گروه‌ها را نشان می‌دهد؛ از جمله ثبت/حذف مالک، تغییر دسترسی‌ها، پشتیبان‌گیری و اقدامات مدیریتی اعضا. برای بررسی دقیق‌تر، شناسه عامل، زمان، گروه و شرح رخداد را بررسی کنید.", true
+		return msgCreatorFeatureGuide04, true
 	default:
 		return "", false
 	}
@@ -987,9 +954,9 @@ func (h *Handler) showCreatorMenu(c tele.Context, menu creatorMenu) error {
 	h.clearCreatorFlow(c.Sender().ID)
 	switch menu {
 	case creatorMenuGroups:
-		return c.Send("<b>👥 مدیریت گروه‌ها</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
+		return c.Send(msgShowCreatorMenu01, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
 	case creatorMenuMandatory:
-		return c.Send("<b>📢 مدیریت کانال و گروه اجباری</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorMandatoryMenu()})
+		return c.Send(msgShowCreatorMenu02, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorMandatoryMenu()})
 	default:
 		return c.Send(h.creatorDashboard(c.Sender()), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorPanel()})
 	}
@@ -1012,52 +979,52 @@ func (h *Handler) promptCreatorFlow(c tele.Context, flow creatorFlow) error {
 	var prompt string
 	switch flow.Step {
 	case flowOwnerAddTelegramID:
-		prompt = "🆔 شناسه عددی مالک جدید یا یوزرنیم او (مانند @username) را ارسال کنید.\n\nبرای ثبت با یوزرنیم، مالک باید قبلاً حداقل یک‌بار ربات را /start کرده باشد تا ربات بتواند شناسه عددی او را از اطلاعات شناخته‌شده بازیابی کند."
+		prompt = msgPromptCreatorFlow01
 	case flowOwnerAddGroupID:
 		ownerLabel := flow.Values["telegram_id"]
 		if flow.Values["username"] != "" {
 			ownerLabel += " (@" + flow.Values["username"] + ")"
 		}
-		prompt = fmt.Sprintf("🏷 گروه مربوط به مالک <code>%s</code> را معرفی کنید.\n\nمی‌توانید یکی از این موارد را بفرستید:\n• شناسه عددی گروه\n• @username عمومی\n• لینک عمومی مثل https://t.me/groupname\n• لینک پیام خصوصی مثل https://t.me/c/...\n• لینک دعوت خصوصی مثل https://t.me/+...\n\nربات باید در گروه ادمین و دارای مجوز حذف پیام و مسدودسازی اعضا باشد.", html.EscapeString(ownerLabel))
+		prompt = fmt.Sprintf(msgPromptCreatorFlow02, html.EscapeString(ownerLabel))
 	case flowOwnerAwaitPrivateGroup:
-		prompt = "🔒 لینک دعوت خصوصی دریافت شد. تلگرام از طریق Bot API شناسه گروه را مستقیماً از لینک دعوت برنمی‌گرداند.\n\nحالا مالک موردنظر باید ربات را به همان گروه اضافه کند، آن را با دسترسی حذف پیام و مسدودسازی اعضا ادمین کند و سپس دستور /wolf_register را داخل همان گروه ارسال کند.\n\nپس از دریافت دستور از مالک ثبت‌شونده، شناسه گروه شناسایی و ثبت می‌شود."
+		prompt = msgPromptCreatorFlow03
 	case flowOwnerSearch:
-		prompt = "🔍 شناسه عددی، نام کاربری یا نام گروه را برای جستجو ارسال کنید."
+		prompt = msgPromptCreatorFlow04
 	case flowOwnerSetActive:
 		if flow.Values["active"] == "true" {
-			prompt = "🆔 شناسه عددی مالک یا یوزرنیم او (مانند @username) را برای فعال‌سازی ارسال کنید."
+			prompt = msgPromptCreatorFlow05
 		} else {
-			prompt = "🆔 شناسه عددی مالک یا یوزرنیم او (مانند @username) را برای غیرفعال‌سازی ارسال کنید."
+			prompt = msgPromptCreatorFlow06
 		}
 	case flowOwnerDelete:
-		prompt = "🗑 شناسه عددی یا یوزرنیم مالک (مانند @username) را برای حذف ارسال کنید. حذف فقط دسترسی مالک را پاک می‌کند و دیتابیس گروه را نگه می‌دارد."
+		prompt = msgPromptCreatorFlow07
 	case flowOwnerDeleteConfirm:
-		prompt = fmt.Sprintf("⚠️ آیا از حذف رکورد مالک <code>%s</code> مطمئن هستید؟\nبرای تأیید فقط کلمه «حذف» را ارسال کنید.", html.EscapeString(flow.Values["telegram_id"]))
+		prompt = fmt.Sprintf(msgPromptCreatorFlow08, html.EscapeString(flow.Values["telegram_id"]))
 	case flowMandatoryChatID:
 		switch flow.Values["action"] {
 		case "select_old":
-			prompt = "🔎 شناسه عددی، @username یا لینک عمومی/پیام مقصد فعلی را ارسال کنید؛ سپس مقصد جدید را معرفی می‌کنید."
+			prompt = msgPromptCreatorFlow09
 		case "update":
-			prompt = "🔗 شناسه عددی، @username یا لینک تلگرام مقصد جدید را ارسال کنید. لینک عمومی و لینک پیام خصوصی از نوع t.me/c نیز پشتیبانی می‌شود."
+			prompt = msgPromptCreatorFlow10
 		case "add":
 			if flow.Values["kind"] == "channel" {
-				prompt = "📣 شناسه عددی، @username یا لینک عمومی/پیام خصوصی کانال را ارسال کنید.\n\nربات باید در کانال ادمین باشد تا عضویت کاربران را بررسی کند. لینک دعوت خصوصی به‌تنهایی شناسه کانال را مشخص نمی‌کند."
+				prompt = msgPromptCreatorFlow11
 			} else {
-				prompt = "👥 شناسه عددی، @username یا لینک عمومی/پیام خصوصی گروه را ارسال کنید.\n\nربات باید در گروه ادمین باشد تا عضویت کاربران را بررسی کند. لینک دعوت خصوصی به‌تنهایی شناسه گروه را مشخص نمی‌کند."
+				prompt = msgPromptCreatorFlow12
 			}
 		}
 	case flowMandatoryInvite:
-		prompt = "🔗 لینک دعوت معتبر این مقصد را با قالب https://t.me/ ارسال کنید."
+		prompt = msgPromptCreatorFlow13
 	case flowMandatoryDelete:
-		prompt = "🗑 شناسه عددی، @username یا لینک کانال/گروهی را که باید از جوین اجباری حذف شود ارسال کنید."
+		prompt = msgPromptCreatorFlow14
 	case flowMandatoryCheck:
-		prompt = "🆔 شناسه عددی یا یوزرنیم کاربری (مانند @username) را که می‌خواهید عضویتش بررسی شود ارسال کنید. کاربر باید قبلاً ربات را /start کرده باشد تا از روی یوزرنیم قابل شناسایی باشد."
+		prompt = msgPromptCreatorFlow15
 	case flowMandatoryToggle:
-		prompt = "برای فعال‌کردن جوین اجباری «فعال» و برای غیرفعال‌کردن آن «غیرفعال» را ارسال کنید."
+		prompt = msgPromptCreatorFlow16
 	default:
 		return h.showCreatorMenu(c, flow.Menu)
 	}
-	prompt += "\n\nبرای برگشت به مرحله قبل، دکمه بازگشت را بزنید؛ برای لغو کامل عملیات /cancel را ارسال کنید."
+	prompt += msgPromptCreatorFlow17
 	return c.Send(prompt, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFlowKeyboard()})
 }
 
@@ -1067,11 +1034,11 @@ func (h *Handler) handleCreatorButton(c tele.Context, text string) (bool, error)
 	case CreatorGroups:
 		h.clearCreatorFlow(userID)
 		h.clearFeatureFlow(userID)
-		return true, c.Send("<b>👥 مدیریت گروه‌ها</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
+		return true, c.Send(msgShowCreatorMenu01, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
 	case CreatorMandatory:
 		h.clearCreatorFlow(userID)
 		h.clearFeatureFlow(userID)
-		return true, c.Send("<b>📢 مدیریت کانال و گروه اجباری</b>\n\nعملیات موردنظر را انتخاب کنید:", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorMandatoryMenu()})
+		return true, c.Send(msgShowCreatorMenu02, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorMandatoryMenu()})
 	case CreatorHelp:
 		return true, c.Send(creatorPanelHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorPanel()})
 	case CreatorGroupsHelp:
@@ -1141,16 +1108,16 @@ func (h *Handler) sendOwnerList(c tele.Context) error {
 	owners, err := h.owners.ListOwners(ctx, 10)
 	if err != nil {
 		h.log.Error("list group owners", "error", err)
-		return c.Send("❌ دریافت فهرست مالکان ناموفق بود.", &tele.SendOptions{ReplyMarkup: CreatorGroupsMenu()})
+		return c.Send(msgHandleCreatorFeatureButton06, &tele.SendOptions{ReplyMarkup: CreatorGroupsMenu()})
 	}
-	return c.Send(formatOwners(owners, "📋 <b>فهرست مالکان گروه</b>"), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
+	return c.Send(formatOwners(owners, msgSendOwnerList01), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
 }
 
 func formatOwners(owners []Owner, title string) string {
 	var b strings.Builder
 	b.WriteString(title)
 	if len(owners) == 0 {
-		b.WriteString("\n\nموردی ثبت نشده است.")
+		b.WriteString(msgFormatOwners01)
 		return b.String()
 	}
 	for i, item := range owners {
@@ -1159,21 +1126,21 @@ func formatOwners(owners []Owner, title string) string {
 			name = "@" + item.Username
 		}
 		if name == "" {
-			name = "نام پس از اولین /start ثبت می‌شود"
+			name = msgFormatOwners02
 		}
 		name = shortenText(name, 48)
-		state := "⛔ غیرفعال"
+		state := msgHandleCreatorFeatureButton08
 		if item.Active {
-			state = "✅ فعال"
+			state = msgHandleCreatorFeatureButton09
 		}
-		username := "ندارد"
+		username := msgCreatorDashboard02
 		if item.Username != "" {
 			username = "@" + item.Username
 		}
-		fmt.Fprintf(&b, "\n\n\u200F<b>👤 نام مالک: %s</b> — %s\n\u200F🔢 ردیف: <code>%d</code>\n\u200F🆔 شناسه مالک: <code>%d</code>\n\u200F🔗 نام کاربری: <code>%s</code>\n\u200F🏷 نام گروه: <b>%s</b>\n\u200F🆔 شناسه گروه: <code>%d</code>", html.EscapeString(name), state, i+1, item.TelegramID, html.EscapeString(shortenText(username, 40)), html.EscapeString(shortenText(item.GroupTitle, 56)), item.GroupChatID)
+		fmt.Fprintf(&b, msgFormatOwners03, html.EscapeString(name), state, i+1, item.TelegramID, html.EscapeString(shortenText(username, 40)), html.EscapeString(shortenText(item.GroupTitle, 56)), item.GroupChatID)
 	}
 	if len(owners) == 10 {
-		b.WriteString("\n\n<i>حداکثر ۱۰ مورد اخیر نمایش داده شده است.</i>")
+		b.WriteString(msgFormatOwners04)
 	}
 	return b.String()
 }
@@ -1216,13 +1183,13 @@ func (h *Handler) saveOwnerForChat(ctx context.Context, values map[string]string
 
 func (h *Handler) ownerRegistrationError(c tele.Context, groupID int64, err error) error {
 	if errors.Is(err, ErrOwnerAlreadyExists) {
-		return c.Send("⚠️ این مالک یا گروه قبلاً ثبت شده است. فهرست مالکان را بررسی کنید.")
+		return c.Send(msgOwnerRegistrationError01)
 	}
 	if strings.Contains(err.Error(), "administrator") || strings.Contains(err.Error(), "rights") {
-		return c.Send("⛔ ثبت گروه انجام نشد. ابتدا ربات را در گروه ادمین کنید و مجوز حذف پیام و مسدودسازی اعضا را بدهید.")
+		return c.Send(msgOwnerRegistrationError02)
 	}
 	h.log.Error("register group owner", "group_id", groupID, "error", err)
-	return c.Send("❌ ثبت مالک یا ایجاد دیتابیس اختصاصی گروه ناموفق بود. گزارش سرور را بررسی کنید.")
+	return c.Send(msgOwnerRegistrationError03)
 }
 
 func (h *Handler) showMandatoryStatus(c tele.Context) error {
@@ -1231,32 +1198,32 @@ func (h *Handler) showMandatoryStatus(c tele.Context) error {
 	chats, err := h.owners.AllMandatoryChats(ctx)
 	if err != nil {
 		h.log.Error("list mandatory chats", "error", err)
-		return c.Send("❌ دریافت وضعیت جوین اجباری ناموفق بود.", &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
+		return c.Send(msgShowMandatoryStatus01, &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
 	}
 	var b strings.Builder
-	b.WriteString("<b>🔔 وضعیت جوین اجباری</b>")
+	b.WriteString(msgShowMandatoryStatus02)
 	if len(chats) == 0 {
-		b.WriteString("\n\nهیچ کانال یا گروهی ثبت نشده است.")
+		b.WriteString(msgShowMandatoryStatus03)
 	} else {
 		for i, chat := range chats {
-			state := "⛔ غیرفعال"
+			state := msgHandleCreatorFeatureButton08
 			if chat.Active {
-				state = "✅ فعال"
+				state = msgHandleCreatorFeatureButton09
 			}
-			fmt.Fprintf(&b, "\n\n%d. <b>%s</b>\n🆔 <code>%d</code>\nنوع: %s\nوضعیت: %s", i+1, html.EscapeString(chat.Title), chat.ID, html.EscapeString(chat.Type), state)
+			fmt.Fprintf(&b, msgShowMandatoryStatus04, i+1, html.EscapeString(chat.Title), chat.ID, html.EscapeString(chat.Type), state)
 		}
 	}
 	if len(chats) == 0 {
 		return c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorMandatoryMenu()})
 	}
-	b.WriteString("\n\nبرای تغییر وضعیت همه مقصدها، «فعال» یا «غیرفعال» را ارسال کنید. برای برگشت، دکمه بازگشت را بزنید.")
+	b.WriteString(msgShowMandatoryStatus05)
 	h.beginCreatorFlow(c.Sender().ID, flowMandatoryToggle, nil, creatorMenuMandatory)
 	return c.Send(b.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorFlowKeyboard()})
 }
 
 func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input string) error {
 	input = strings.TrimSpace(input)
-	if input == "/cancel" || input == "لغو" || input == "انصراف" {
+	if input == "/cancel" || input == msgPanelButton07 || input == msgPanelButton08 {
 		return h.showCreatorMenu(c, flow.Menu)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -1268,13 +1235,13 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		var telegramID int64
 		if id, parseErr := strconv.ParseInt(input, 10, 64); parseErr == nil {
 			if id <= 0 {
-				return c.Send("❌ شناسه عددی مالک باید مثبت باشد.")
+				return c.Send(msgHandleCreatorFlow01)
 			}
 			telegramID = id
 			known, lookupErr := h.owners.FindBotUserByTelegramID(ctx, id)
 			if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
 				h.log.Error("lookup owner Telegram profile", "telegram_id", id, "error", lookupErr)
-				return c.Send("❌ دریافت اطلاعات مالک از دیتابیس ناموفق بود.")
+				return c.Send(msgHandleCreatorFlow02)
 			}
 			if lookupErr == nil {
 				profile = known
@@ -1282,21 +1249,21 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		} else {
 			username := strings.TrimPrefix(strings.TrimSpace(input), "@")
 			if !validGroupUsername(username) {
-				return c.Send("❌ شناسه عددی یا یوزرنیم معتبر مانند @username ارسال کنید.")
+				return c.Send(msgHandleCreatorFlow03)
 			}
 			known, lookupErr := h.owners.FindBotUserByUsername(ctx, username)
 			if errors.Is(lookupErr, sql.ErrNoRows) {
-				return c.Send("❌ این یوزرنیم در کاربران شناخته‌شده ربات پیدا نشد. مالک باید ابتدا ربات را /start کند؛ سپس دوباره یوزرنیم را ارسال کنید. تلگرام اجازه جستجوی عمومی شناسه کاربران فقط با یوزرنیم را به ربات نمی‌دهد.")
+				return c.Send(msgHandleCreatorFlow04)
 			}
 			if lookupErr != nil {
 				h.log.Error("lookup owner by username", "username", username, "error", lookupErr)
-				return c.Send("❌ جستجوی مالک در دیتابیس ناموفق بود.")
+				return c.Send(msgHandleCreatorFlow05)
 			}
 			profile = known
 			telegramID = known.TelegramID
 		}
 		if telegramID == h.cfg.SuperOwnerID {
-			return c.Send("این شناسه متعلق به مالک سازنده است و نمی‌تواند به‌عنوان مالک گروه ثبت شود.")
+			return c.Send(msgHandleCreatorFlow06)
 		}
 		values := map[string]string{
 			"telegram_id": strconv.FormatInt(telegramID, 10),
@@ -1311,7 +1278,7 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 	case flowOwnerAddGroupID:
 		ref, parseErr := parseGroupReference(input)
 		if parseErr != nil {
-			return c.Send("❌ ورودی گروه معتبر نیست. شناسه عددی، @username یا لینک معتبر تلگرام ارسال کنید.")
+			return c.Send(msgHandleCreatorFlow07)
 		}
 		if ref.PrivateInvite {
 			values := cloneFlowValues(flow.Values)
@@ -1328,39 +1295,39 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 			chat, lookupErr = h.bot.ChatByID(ref.ChatID)
 		}
 		if lookupErr != nil || chat == nil {
-			return c.Send("❌ گروه از تلگرام دریافت نشد. شناسه یا لینک را بررسی کنید و مطمئن شوید ربات به گروه دسترسی دارد و از قبل به آن اضافه شده است.")
+			return c.Send(msgHandleCreatorFlow08)
 		}
 		if chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
-			return c.Send("❌ لینک یا شناسه واردشده متعلق به گروه یا سوپرگروه نیست.")
+			return c.Send(msgHandleCreatorFlow09)
 		}
 		if err := h.saveOwnerForChat(ctx, flow.Values, chat); err != nil {
 			return h.ownerRegistrationError(c, chat.ID, err)
 		}
 		h.clearCreatorFlow(c.Sender().ID)
 		telegramID, _ := strconv.ParseInt(flow.Values["telegram_id"], 10, 64)
-		return c.Send(fmt.Sprintf("✅ مالک گروه با موفقیت ثبت شد.\n\n👤 شناسه مالک: <code>%d</code>\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n\nدیتابیس و پوشه اختصاصی گروه ساخته شد.", telegramID, html.EscapeString(chat.Title), chat.ID), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
+		return c.Send(fmt.Sprintf(msgHandleCreatorFlow10, telegramID, html.EscapeString(chat.Title), chat.ID), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
 
 	case flowOwnerAwaitPrivateGroup:
-		return c.Send("⏳ منتظر هستیم مالک ثبت‌شونده دستور /wolf_register را داخل همان گروه ارسال کند. ابتدا ربات باید در آن گروه ادمین شده باشد.", &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
+		return c.Send(msgHandleCreatorFlow11, &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
 
 	case flowOwnerSearch:
 		owners, err := h.owners.SearchOwners(ctx, input, 10)
 		if err != nil {
 			h.log.Error("search group owners", "query", input, "error", err)
-			return c.Send("❌ جستجو با خطا مواجه شد.")
+			return c.Send(msgHandleCreatorFlow12)
 		}
 		h.clearCreatorFlow(c.Sender().ID)
-		return c.Send(formatOwners(owners, "🔍 <b>نتیجه جستجوی مالکان</b>"), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
+		return c.Send(formatOwners(owners, msgHandleCreatorFlow13), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
 
 	case flowOwnerSetActive:
 		registeredOwner, err := h.resolveOwnerIdentifier(ctx, input)
 		if err != nil {
-			return c.Send("❌ مالک با این شناسه یا یوزرنیم پیدا نشد. شناسه عددی یا @username ثبت‌شده را ارسال کنید.")
+			return c.Send(msgHandleCreatorFlow14)
 		}
 		id := registeredOwner.TelegramID
 		active := flow.Values["active"] == "true"
 		if err := h.owners.SetOwnerActive(ctx, id, active); err != nil {
-			return c.Send("❌ مالک پیدا نشد یا تغییر وضعیت انجام نشد.")
+			return c.Send(msgHandleCreatorFlow15)
 		}
 		stateForLog := "inactive"
 		if active {
@@ -1368,16 +1335,16 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		}
 		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "owner_status", "owners", fmt.Sprintf("owner=%d status=%s", id, stateForLog))
 		h.clearCreatorFlow(c.Sender().ID)
-		state := "غیرفعال شد"
+		state := msgHandleCreatorFeatureButton29
 		if active {
-			state = "فعال شد"
+			state = msgHandleCreatorFeatureButton28
 		}
-		return c.Send(fmt.Sprintf("✅ دسترسی مالک با شناسه <code>%d</code> %s.", id, state), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
+		return c.Send(fmt.Sprintf(msgHandleCreatorFlow16, id, state), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
 
 	case flowOwnerDelete:
 		registeredOwner, err := h.resolveOwnerIdentifier(ctx, input)
 		if err != nil {
-			return c.Send("❌ مالک با این شناسه یا یوزرنیم پیدا نشد. شناسه عددی یا @username ثبت‌شده را ارسال کنید.")
+			return c.Send(msgHandleCreatorFlow14)
 		}
 		id := registeredOwner.TelegramID
 		h.setCreatorFlow(c.Sender().ID, flowOwnerDeleteConfirm, map[string]string{"telegram_id": strconv.FormatInt(id, 10)})
@@ -1385,17 +1352,17 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		return h.promptCreatorFlow(c, next)
 
 	case flowOwnerDeleteConfirm:
-		if input != "حذف" {
+		if input != msgHandleCreatorFlow17 {
 			h.clearCreatorFlow(c.Sender().ID)
-			return c.Send("حذف لغو شد.", &tele.SendOptions{ReplyMarkup: CreatorGroupsMenu()})
+			return c.Send(msgHandleCreatorFlow18, &tele.SendOptions{ReplyMarkup: CreatorGroupsMenu()})
 		}
 		id, _ := strconv.ParseInt(flow.Values["telegram_id"], 10, 64)
 		if err := h.owners.DeleteOwner(ctx, id); err != nil {
-			return c.Send("❌ مالک پیدا نشد یا حذف انجام نشد.")
+			return c.Send(msgHandleCreatorFlow19)
 		}
 		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "owner_deleted", "owners", fmt.Sprintf("owner=%d", id))
 		h.clearCreatorFlow(c.Sender().ID)
-		return c.Send(fmt.Sprintf("✅ رکورد مالک <code>%d</code> حذف شد. دیتابیس گروه برای جلوگیری از حذف ناخواسته اطلاعات، باقی می‌ماند.", id), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
+		return c.Send(fmt.Sprintf(msgHandleCreatorFlow20, id), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorGroupsMenu()})
 
 	case flowMandatoryChatID:
 		if flow.Values["action"] == "select_old" {
@@ -1405,7 +1372,7 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 			}
 			oldChat, err := h.owners.FindMandatoryChat(ctx, oldChatFromTelegram.ID)
 			if err != nil {
-				return c.Send("❌ این کانال یا گروه در فهرست جوین اجباری پیدا نشد. شناسه، یوزرنیم یا لینک مقصد ثبت‌شده را بررسی کنید.")
+				return c.Send(msgHandleCreatorFlow21)
 			}
 			h.setCreatorFlow(c.Sender().ID, flowMandatoryChatID, map[string]string{"action": "update", "old_id": strconv.FormatInt(oldChatFromTelegram.ID, 10), "old_type": oldChat.Type})
 			next, _ := h.creatorFlowFor(c.Sender().ID)
@@ -1416,7 +1383,7 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 	case flowMandatoryInvite:
 		inviteRef, inviteErr := parseGroupReference(input)
 		if inviteErr != nil || !inviteRef.PrivateInvite {
-			return c.Send("❌ لینک دعوت خصوصی معتبر مانند https://t.me/+... یا https://t.me/joinchat/... ارسال کنید.")
+			return c.Send(msgHandleCreatorFlow22)
 		}
 		flow.Values["invite_url"] = inviteRef.InviteURL
 		return h.persistMandatoryChat(c, flow)
@@ -1428,37 +1395,37 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		}
 		id := chat.ID
 		if err := h.owners.DeleteMandatoryChat(ctx, id); err != nil {
-			return c.Send("❌ مقصد پیدا نشد یا حذف آن ناموفق بود.")
+			return c.Send(msgHandleCreatorFlow23)
 		}
 		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "mandatory_deleted", "mandatory", fmt.Sprintf("chat=%d", id))
 		h.clearCreatorFlow(c.Sender().ID)
-		return c.Send("✅ مقصد از فهرست جوین اجباری حذف شد.", &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
+		return c.Send(msgHandleCreatorFlow24, &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
 
 	case flowMandatoryCheck:
 		userID, err := h.resolveUserIdentifier(ctx, input)
 		if err != nil {
-			return c.Send("❌ کاربر پیدا نشد. شناسه عددی یا @username کاربری را بفرستید که قبلاً ربات را /start کرده باشد.")
+			return c.Send(msgHandleCreatorFlow25)
 		}
 		chats, err := h.owners.MandatoryChats(ctx)
 		if err != nil {
-			return c.Send("❌ دریافت مقصدهای فعال ناموفق بود.")
+			return c.Send(msgHandleCreatorFlow26)
 		}
 		h.clearCreatorFlow(c.Sender().ID)
 		if len(chats) == 0 {
-			return c.Send("هیچ مقصد فعالی برای جوین اجباری ثبت نشده است.", &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
+			return c.Send(msgHandleCreatorFlow27, &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
 		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "<b>🔎 نتیجه بررسی عضویت کاربر %d</b>", userID)
+		fmt.Fprintf(&b, msgHandleCreatorFlow28, userID)
 		for _, chat := range chats {
 			member, memberErr := h.bot.ChatMemberOf(&tele.Chat{ID: chat.ID}, &tele.User{ID: userID})
 			if memberErr != nil || member == nil {
-				fmt.Fprintf(&b, "\n\n%s: ⚠️ بررسی ناموفق", html.EscapeString(chat.Title))
+				fmt.Fprintf(&b, msgHandleCreatorFlow29, html.EscapeString(chat.Title))
 				continue
 			}
 			joined := member.Role != tele.Left && member.Role != tele.Kicked && (member.Role != tele.Restricted || member.Member)
-			status := "⛔ عضو نیست"
+			status := msgHandleCreatorFlow30
 			if joined {
-				status = "✅ عضو است"
+				status = msgHandleCreatorFlow31
 			}
 			fmt.Fprintf(&b, "\n\n%s: %s", html.EscapeString(chat.Title), status)
 		}
@@ -1467,15 +1434,15 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 	case flowMandatoryToggle:
 		var active bool
 		switch strings.ToLower(input) {
-		case "فعال", "روشن", "on", "enable":
+		case msgHandleCreatorFlow32, msgHandleCreatorFeatureButton25, "on", "enable":
 			active = true
-		case "غیرفعال", "خاموش", "off", "disable":
+		case msgHandleCreatorFlow33, msgHandleCreatorFeatureButton24, "off", "disable":
 			active = false
 		default:
-			return c.Send("برای فعال‌کردن «فعال» و برای غیرفعال‌کردن «غیرفعال» را ارسال کنید.")
+			return c.Send(msgHandleCreatorFlow34)
 		}
 		if err := h.owners.SetMandatoryActive(ctx, active); err != nil {
-			return c.Send("❌ تغییر وضعیت جوین اجباری ناموفق بود.")
+			return c.Send(msgHandleCreatorFlow35)
 		}
 		statusForLog := "off"
 		if active {
@@ -1483,11 +1450,11 @@ func (h *Handler) handleCreatorFlow(c tele.Context, flow creatorFlow, input stri
 		}
 		_ = h.owners.RecordAudit(ctx, c.Sender().ID, "mandatory_status", "mandatory", statusForLog)
 		h.clearCreatorFlow(c.Sender().ID)
-		state := "غیرفعال شد"
+		state := msgHandleCreatorFeatureButton29
 		if active {
-			state = "فعال شد"
+			state = msgHandleCreatorFeatureButton28
 		}
-		return c.Send("✅ جوین اجباری برای تمام مقصدهای ثبت‌شده "+state+".", &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
+		return c.Send(msgHandleCreatorFlow36+state+".", &tele.SendOptions{ReplyMarkup: CreatorMandatoryMenu()})
 	}
 	return nil
 }
@@ -1555,9 +1522,9 @@ func (h *Handler) resolveChatInput(input string) (*tele.Chat, error) {
 
 func chatInputErrorMessage(err error) string {
 	if errors.Is(err, errPrivateInviteNeedsChatID) {
-		return "🔒 لینک دعوت خصوصی به‌تنهایی شناسه مقصد را در اختیار Bot API قرار نمی‌دهد. برای مقصد خصوصی، ربات را ادمین کنید و شناسه عددی یا لینک پیام خصوصی آن به‌شکل https://t.me/c/... را بفرستید."
+		return msgChatInputErrorMessage01
 	}
-	return "❌ مقصد از تلگرام شناسایی نشد. شناسه عددی، @username، لینک عمومی یا لینک پیام خصوصی https://t.me/c/... را بررسی کنید و مطمئن شوید ربات به مقصد دسترسی دارد."
+	return msgChatInputErrorMessage02
 }
 
 func (h *Handler) resolveAndSaveMandatoryChat(c tele.Context, flow creatorFlow, input string) error {
@@ -1566,7 +1533,7 @@ func (h *Handler) resolveAndSaveMandatoryChat(c tele.Context, flow creatorFlow, 
 		return c.Send(chatInputErrorMessage(err))
 	}
 	if chat.Type != tele.ChatChannel && chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
-		return c.Send("❌ مقصد باید کانال، گروه یا سوپرگروه باشد.")
+		return c.Send(msgResolveAndSaveMandatoryChat01)
 	}
 	kind := flow.Values["kind"]
 	if kind == "" {
@@ -1574,17 +1541,17 @@ func (h *Handler) resolveAndSaveMandatoryChat(c tele.Context, flow creatorFlow, 
 	}
 	if kind == "channel" || kind == string(tele.ChatChannel) {
 		if chat.Type != tele.ChatChannel {
-			return c.Send("❌ این مقصد کانال نیست. یک کانال وارد کنید.")
+			return c.Send(msgResolveAndSaveMandatoryChat02)
 		}
 	}
 	if kind == "group" || kind == string(tele.ChatGroup) || kind == string(tele.ChatSuperGroup) {
 		if chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
-			return c.Send("❌ این مقصد گروه یا سوپرگروه نیست. یک گروه وارد کنید.")
+			return c.Send(msgResolveAndSaveMandatoryChat03)
 		}
 	}
 	member, memberErr := h.bot.ChatMemberOf(chat, h.bot.Me)
 	if memberErr != nil || member == nil || (member.Role != tele.Administrator && member.Role != tele.Creator) {
-		return c.Send("⛔ برای بررسی قابل‌اعتماد عضویت، ربات باید در کانال یا گروه ادمین باشد.")
+		return c.Send(msgResolveAndSaveMandatoryChat04)
 	}
 
 	inviteURL := strings.TrimSpace(chat.InviteLink)
@@ -1630,33 +1597,33 @@ func (h *Handler) persistMandatoryChat(c tele.Context, flow creatorFlow) error {
 	}
 	if err != nil {
 		h.log.Error("save mandatory chat", "chat_id", chatID, "error", err)
-		return c.Send("❌ ذخیره مقصد ناموفق بود. ممکن است این مقصد قبلاً ثبت شده باشد یا شناسه قبلی وجود نداشته باشد.")
+		return c.Send(msgPersistMandatoryChat01)
 	}
 	_ = h.owners.RecordAudit(ctx, c.Sender().ID, "mandatory_saved", "mandatory", fmt.Sprintf("chat=%d action=%s", chatID, flow.Values["action"]))
 	h.clearCreatorFlow(c.Sender().ID)
-	actionText := "به فهرست جوین اجباری اضافه شد"
+	actionText := msgPersistMandatoryChat02
 	if flow.Values["action"] == "update" {
-		actionText = "با مقصد جدید جایگزین شد"
+		actionText = msgPersistMandatoryChat03
 	}
-	return c.Send(fmt.Sprintf("✅ مقصد %s.\n\n🏷 عنوان: <b>%s</b>\n🆔 شناسه: <code>%d</code>\nنوع: %s", actionText, html.EscapeString(chat.Title), chatID, html.EscapeString(chat.Type)), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorMandatoryMenu()})
+	return c.Send(fmt.Sprintf(msgPersistMandatoryChat04, actionText, html.EscapeString(chat.Title), chatID, html.EscapeString(chat.Type)), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: CreatorMandatoryMenu()})
 }
 
 // registerPrivateGroupFromGroup completes owner registration for private groups.
 // The intended owner must send this command from the target group after adding the bot as admin.
 func (h *Handler) registerPrivateGroupFromGroup(c tele.Context) error {
 	if c.Chat() == nil || (c.Chat().Type != tele.ChatGroup && c.Chat().Type != tele.ChatSuperGroup) || c.Sender() == nil {
-		return c.Send("این دستور باید داخل گروه خصوصی موردنظر ارسال شود.")
+		return c.Send(msgRegisterPrivateGroupFromGroup01)
 	}
 	flow, ok := h.creatorFlowFor(h.cfg.SuperOwnerID)
 	if !ok || flow.Step != flowOwnerAwaitPrivateGroup {
-		return c.Send("در حال حاضر ثبت گروه خصوصی در انتظار تکمیل نیست.")
+		return c.Send(msgRegisterPrivateGroupFromGroup02)
 	}
 	ownerID, err := strconv.ParseInt(flow.Values["telegram_id"], 10, 64)
 	if err != nil || ownerID <= 0 {
-		return c.Send("❌ اطلاعات مالک در فرایند ثبت معتبر نیست. سازنده باید عملیات ثبت را دوباره آغاز کند.")
+		return c.Send(msgRegisterPrivateGroupFromGroup03)
 	}
 	if c.Sender().ID != ownerID {
-		return c.Send("⛔ فقط همان مالک گروهی که برای ثبت انتخاب شده است می‌تواند این دستور را اجرا کند.")
+		return c.Send(msgRegisterPrivateGroupFromGroup04)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1664,7 +1631,7 @@ func (h *Handler) registerPrivateGroupFromGroup(c tele.Context) error {
 		return h.ownerRegistrationError(c, c.Chat().ID, err)
 	}
 	h.clearCreatorFlow(h.cfg.SuperOwnerID)
-	return c.Send(fmt.Sprintf("✅ این گروه با موفقیت برای شما در Wolf Security ثبت شد.\n\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n👤 شناسه مالک: <code>%d</code>", html.EscapeString(c.Chat().Title), c.Chat().ID, ownerID), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	return c.Send(fmt.Sprintf(msgRegisterPrivateGroupFromGroup05, html.EscapeString(c.Chat().Title), c.Chat().ID, ownerID), &tele.SendOptions{ParseMode: tele.ModeHTML})
 }
 
 // ==================== group_owner.go ====================
@@ -1708,13 +1675,13 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 		o, err := h.owners.FindByTelegramID(ctx, userID)
 		if err != nil || !o.Active {
 			h.clearOwnerAction(userID)
-			return true, c.Send("⛔ این پنل فقط برای مالک فعال گروه است.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+			return true, c.Send(msgHandleGroupOwnerButton01, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 		}
 		if err := h.verifyGroupBotRights(o.GroupChatID); err != nil {
-			return true, c.Send("⚠️ ربات در گروه ثبت‌شده دسترسی مدیریتی لازم را ندارد.")
+			return true, c.Send(msgHandleGroupOwnerButton02)
 		}
 		if err := h.groups.Provision(ctx, o.GroupChatID); err != nil {
-			return true, c.Send("❌ آماده‌سازی دیتابیس گروه ناموفق بود.")
+			return true, c.Send(msgHandleGroupOwnerButton03)
 		}
 		switch text {
 		case OwnerBackToPanel:
@@ -1725,25 +1692,25 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 			if err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 				return true, err
 			}
-			return true, c.Send("<b>⚙️ مشخصات و مدیریت گروه</b>\n\n"+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerSectionBack()})
+			return true, c.Send(msgHandleGroupOwnerButton04+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerSectionBack()})
 		case OwnerAdmins:
 			h.clearOwnerAction(userID)
 			if err := h.sendOwnerSectionGuide(c, "admins"); err != nil {
 				return true, err
 			}
-			return true, c.Send("از دکمه‌های زیر برای مدیریت مدیران اختصاصی Wolf Security استفاده کنید.", &tele.SendOptions{ReplyMarkup: OwnerAdminsMenu()})
+			return true, c.Send(msgHandleGroupOwnerButton05, &tele.SendOptions{ReplyMarkup: OwnerAdminsMenu()})
 		case OwnerSpecial:
 			h.clearOwnerAction(userID)
 			if err := h.sendOwnerSectionGuide(c, "special"); err != nil {
 				return true, err
 			}
-			return true, c.Send("از دکمه‌های زیر برای مدیریت کاربران ویژه استفاده کنید.", &tele.SendOptions{ReplyMarkup: OwnerSpecialMenu()})
+			return true, c.Send(msgHandleGroupOwnerButton06, &tele.SendOptions{ReplyMarkup: OwnerSpecialMenu()})
 		case OwnerMembers:
 			h.clearOwnerAction(userID)
 			if err := h.sendOwnerSectionGuide(c, "members"); err != nil {
 				return true, err
 			}
-			return true, c.Send("از دکمه‌های زیر برای مدیریت اعضای گروه استفاده کنید.", &tele.SendOptions{ReplyMarkup: OwnerMembersMenu()})
+			return true, c.Send(msgHandleGroupOwnerButton07, &tele.SendOptions{ReplyMarkup: OwnerMembersMenu()})
 		case OwnerAdminList:
 			if err := h.sendOwnerActionGuide(c, "list_admin"); err != nil {
 				return true, err
@@ -1824,7 +1791,7 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 			defer cancel()
 			o, err := h.owners.FindByTelegramID(ctx, userID)
 			if err != nil || !o.Active {
-				return true, c.Send("مالک گروه پیدا نشد یا دسترسی او غیرفعال است.")
+				return true, c.Send(msgHandleGroupOwnerButton08)
 			}
 			return true, c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerPanel()})
 		}
@@ -1848,23 +1815,23 @@ func (h *Handler) sendOwnerSection(c tele.Context, groupID int64, section string
 		}
 		switch section {
 		case "admins":
-			return c.Send("از دکمه‌های زیر برای مدیریت مدیران اختصاصی Wolf Security استفاده کنید.", &tele.SendOptions{ReplyMarkup: OwnerAdminsMenu()})
+			return c.Send(msgHandleGroupOwnerButton05, &tele.SendOptions{ReplyMarkup: OwnerAdminsMenu()})
 		case "special":
-			return c.Send("از دکمه‌های زیر برای مدیریت کاربران ویژه استفاده کنید.", &tele.SendOptions{ReplyMarkup: OwnerSpecialMenu()})
+			return c.Send(msgHandleGroupOwnerButton06, &tele.SendOptions{ReplyMarkup: OwnerSpecialMenu()})
 		default:
-			return c.Send("از دکمه‌های زیر برای مدیریت اعضای گروه استفاده کنید.", &tele.SendOptions{ReplyMarkup: OwnerMembersMenu()})
+			return c.Send(msgHandleGroupOwnerButton07, &tele.SendOptions{ReplyMarkup: OwnerMembersMenu()})
 		}
 	default:
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		o, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
 		if err != nil || !o.Active || o.GroupChatID != groupID {
-			return c.Send("مالک گروه پیدا نشد یا دسترسی او تغییر کرده است.")
+			return c.Send(msgSendOwnerSection01)
 		}
 		if err := c.Send(ownerGroupHelpText, &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
 			return err
 		}
-		return c.Send("<b>⚙️ مشخصات و مدیریت گروه</b>\n\n"+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerSectionBack()})
+		return c.Send(msgHandleGroupOwnerButton04+h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerSectionBack()})
 	}
 }
 
@@ -1872,44 +1839,44 @@ func ownerActionPrompt(action, step string) string {
 	if step == "target" {
 		switch action {
 		case "add_admin":
-			return "🆔 شناسه عددی یا @username عضو گروه را برای افزودن به مدیران ربات ارسال کنید. کاربر باید عضو گروه باشد."
+			return msgOwnerActionPrompt01
 		case "remove_admin":
-			return "🆔 شناسه عددی یا @username مدیر ربات را برای حذف ارسال کنید."
+			return msgOwnerActionPrompt02
 		case "add_special":
-			return "🆔 شناسه عددی یا @username عضو گروه را برای افزودن به کاربران ویژه ارسال کنید. اعتبار نامحدود خواهد بود."
+			return msgOwnerActionPrompt03
 		case "add_special_timed":
-			return "🆔 شناسه عددی یا @username کاربر را برای ویژه زمان‌دار ارسال کنید؛ سپس مدت را بر حسب دقیقه می‌پرسیم."
+			return msgOwnerActionPrompt04
 		case "remove_special":
-			return "🆔 شناسه عددی یا @username کاربر ویژه را برای حذف ارسال کنید."
+			return msgOwnerActionPrompt05
 		case "ban":
-			return "🆔 شناسه عددی یا @username عضو را برای بن دائمی ارسال کنید."
+			return msgOwnerActionPrompt06
 		case "ban_timed":
-			return "🆔 شناسه عددی یا @username عضو را برای بن موقت ارسال کنید؛ سپس مدت را بر حسب دقیقه می‌پرسیم."
+			return msgOwnerActionPrompt07
 		case "mute":
-			return "🆔 شناسه عددی یا @username عضو را برای سکوت دائمی ارسال کنید."
+			return msgOwnerActionPrompt08
 		case "mute_timed":
-			return "🆔 شناسه عددی یا @username عضو را برای سکوت موقت ارسال کنید؛ سپس مدت را بر حسب دقیقه می‌پرسیم."
+			return msgOwnerActionPrompt09
 		case "warn":
-			return "🆔 شناسه عددی یا @username عضو را برای ثبت اخطار ارسال کنید؛ سپس علت اخطار را می‌پرسیم."
+			return msgOwnerActionPrompt10
 		}
 	}
 	if step == "duration" {
 		if action == "add_special_timed" {
-			return "⏳ مدت اعتبار ویژه را بر حسب دقیقه ارسال کنید. نمونه: 60 یعنی یک ساعت."
+			return msgOwnerActionPrompt11
 		}
-		return "⏳ مدت را بر حسب دقیقه و به‌صورت عدد مثبت ارسال کنید. نمونه: 60 یعنی یک ساعت."
+		return msgOwnerActionPrompt12
 	}
 	if step == "reason" {
-		return "📝 علت اخطار را ارسال کنید. برای اخطار بدون علت، کلمه «بدون علت» را بفرستید."
+		return msgOwnerActionPrompt13
 	}
-	return "ورودی موردنیاز را ارسال کنید."
+	return msgOwnerActionPrompt14
 }
 
 func (h *Handler) handleOwnerActionInput(c tele.Context, flow ownerActionFlow, input string) error {
 	userID := c.Sender().ID
-	if strings.TrimSpace(input) == "/cancel" || strings.TrimSpace(input) == "لغو" || strings.TrimSpace(input) == "انصراف" {
+	if strings.TrimSpace(input) == "/cancel" || strings.TrimSpace(input) == msgPanelButton07 || strings.TrimSpace(input) == msgPanelButton08 {
 		h.clearOwnerAction(userID)
-		return c.Send("عملیات لغو شد.", &tele.SendOptions{ReplyMarkup: GroupOwnerPanel()})
+		return c.Send(msgPanelButton09, &tele.SendOptions{ReplyMarkup: GroupOwnerPanel()})
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -1917,29 +1884,29 @@ func (h *Handler) handleOwnerActionInput(c tele.Context, flow ownerActionFlow, i
 	registered, err := h.owners.FindByTelegramID(ctx, userID)
 	if err != nil || !registered.Active || registered.GroupChatID != flow.GroupID {
 		h.clearOwnerAction(userID)
-		return c.Send("⛔ دسترسی مالک گروه تغییر کرده یا غیرفعال شده است. عملیات لغو شد.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
+		return c.Send(msgHandleOwnerActionInput01, &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 	}
 	if err := h.verifyGroupBotRights(flow.GroupID); err != nil {
 		h.clearOwnerAction(userID)
-		return c.Send("⚠️ ربات دیگر دسترسی مدیریتی لازم را در گروه ندارد. عملیات لغو شد.", &tele.SendOptions{ReplyMarkup: GroupOwnerPanel()})
+		return c.Send(msgHandleOwnerActionInput02, &tele.SendOptions{ReplyMarkup: GroupOwnerPanel()})
 	}
 
 	db, err := h.groups.Open(ctx, flow.GroupID)
 	if err != nil {
-		return c.Send("❌ اتصال به دیتابیس گروه ناموفق بود.")
+		return c.Send(msgHandleOwnerActionInput03)
 	}
 	repo := NewModerationRepository(db)
 
 	if flow.Step == "target" {
 		target, err := h.resolveGroupMember(ctx, repo, flow.GroupID, input)
 		if err != nil {
-			return c.Send("❌ کاربر پیدا نشد. شناسه عددی یا @username معتبر ارسال کنید؛ کاربر باید در گروه شناخته شده باشد.")
+			return c.Send(msgHandleOwnerActionInput04)
 		}
 		if target.TelegramID == registered.TelegramID || target.TelegramID == h.cfg.SuperOwnerID || (h.bot.Me != nil && target.TelegramID == h.bot.Me.ID) {
-			return c.Send("⛔ این حساب محافظت‌شده است.")
+			return c.Send(msgHandleOwnerActionInput05)
 		}
 		if target.TelegramID == userID && (flow.Action == "add_admin" || flow.Action == "add_special" || flow.Action == "add_special_timed" || flow.Action == "ban" || flow.Action == "ban_timed" || flow.Action == "mute" || flow.Action == "mute_timed" || flow.Action == "warn") {
-			return c.Send("⛔ نمی‌توانید این عملیات را روی حساب خودتان انجام دهید.")
+			return c.Send(msgHandleOwnerActionInput06)
 		}
 		flow.Target = target
 
@@ -1969,24 +1936,24 @@ func (h *Handler) handleOwnerActionInput(c tele.Context, flow ownerActionFlow, i
 	if flow.Step == "duration" {
 		minutes, ok := parsePositiveMinutes(input)
 		if !ok {
-			return c.Send("❌ مدت باید عدد صحیح مثبت بر حسب دقیقه باشد.")
+			return c.Send(msgHandleOwnerActionInput07)
 		}
 		if _, err := minutesFromNow(minutes); err != nil {
-			return c.Send("❌ این مدت از محدوده قابل ذخیره خارج است.")
+			return c.Send(msgHandleOwnerActionInput08)
 		}
 		return h.completeOwnerAction(c, flow, repo, minutes, "")
 	}
 	if flow.Step == "reason" {
 		reason := strings.TrimSpace(input)
 		if reason == "" {
-			return c.Send("علت اخطار نمی‌تواند خالی باشد.")
+			return c.Send(msgHandleOwnerActionInput09)
 		}
-		if reason == "بدون علت" {
-			reason = "بدون علت مشخص"
+		if reason == msgHandleOwnerActionInput10 {
+			reason = msgHandleOwnerActionInput11
 		}
 		return h.completeOwnerAction(c, flow, repo, 0, reason)
 	}
-	return c.Send("مرحله عملیات معتبر نیست؛ دوباره از پنل انتخاب کنید.", &tele.SendOptions{ReplyMarkup: GroupOwnerPanel()})
+	return c.Send(msgHandleOwnerActionInput12, &tele.SendOptions{ReplyMarkup: GroupOwnerPanel()})
 }
 
 func (h *Handler) completeOwnerAction(c tele.Context, flow ownerActionFlow, repo *ModerationRepository, minutes int64, reason string) error {
@@ -1996,10 +1963,10 @@ func (h *Handler) completeOwnerAction(c tele.Context, flow ownerActionFlow, repo
 	registered, err := h.owners.FindByTelegramID(ctx, actorID)
 	if err != nil || !registered.Active || registered.GroupChatID != flow.GroupID {
 		h.clearOwnerAction(actorID)
-		return c.Send("⛔ دسترسی مالک گروه معتبر نیست؛ عملیات انجام نشد.")
+		return c.Send(msgCompleteOwnerAction01)
 	}
 	if flow.Target.TelegramID == registered.TelegramID || flow.Target.TelegramID == h.cfg.SuperOwnerID || (h.bot.Me != nil && flow.Target.TelegramID == h.bot.Me.ID) {
-		return c.Send("⛔ این حساب محافظت‌شده است.")
+		return c.Send(msgHandleOwnerActionInput05)
 	}
 
 	role := "owner-dm"
@@ -2008,71 +1975,71 @@ func (h *Handler) completeOwnerAction(c tele.Context, flow ownerActionFlow, repo
 	case "add_admin":
 		err := repo.AddAdmin(ctx, target)
 		if err != nil {
-			return c.Send("❌ ثبت مدیر ناموفق بود: " + err.Error())
+			return c.Send(msgCompleteOwnerAction02 + err.Error())
 		}
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "add_admin", TargetID: target.TelegramID, Username: target.Username, Details: "added via private panel"})
-		return h.finishOwnerAction(c, "✅ "+html.EscapeString(memberDisplay(target))+" به مدیران ربات این گروه اضافه شد.")
+		return h.finishOwnerAction(c, "✅ "+html.EscapeString(memberDisplay(target))+msgCompleteOwnerAction03)
 	case "remove_admin":
 		if err := repo.RemoveAdmin(ctx, target.TelegramID); err != nil {
-			return c.Send("❌ این کاربر مدیر ربات این گروه نیست.")
+			return c.Send(msgCompleteOwnerAction04)
 		}
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "remove_admin", TargetID: target.TelegramID, Username: target.Username, Details: "removed via private panel"})
-		return h.finishOwnerAction(c, "✅ دسترسی مدیر ربات از "+html.EscapeString(memberDisplay(target))+" حذف شد.")
+		return h.finishOwnerAction(c, msgCompleteOwnerAction05+html.EscapeString(memberDisplay(target))+msgCompleteOwnerAction06)
 	case "add_special", "add_special_timed":
 		var expires *int64
 		if minutes > 0 {
 			unix, err := minutesFromNow(minutes)
 			if err != nil {
-				return c.Send("❌ مدت اعتبار خارج از محدوده است.")
+				return c.Send(msgCompleteOwnerAction07)
 			}
 			expires = &unix
 		}
 		if err := repo.AddSpecial(ctx, target, expires); err != nil {
-			return c.Send("❌ ثبت کاربر ویژه ناموفق بود.")
+			return c.Send(msgCompleteOwnerAction08)
 		}
-		detail := "بدون انقضا"
+		detail := msgCompleteOwnerAction09
 		if expires != nil {
 			detail = formatJalaliDateTime(*expires)
 		}
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "add_special", TargetID: target.TelegramID, Username: target.Username, Details: detail})
-		return h.finishOwnerAction(c, fmt.Sprintf("⭐ %s کاربر ویژه شد.\n⏳ اعتبار: %s", html.EscapeString(memberDisplay(target)), html.EscapeString(detail)))
+		return h.finishOwnerAction(c, fmt.Sprintf(msgCompleteOwnerAction10, html.EscapeString(memberDisplay(target)), html.EscapeString(detail)))
 	case "remove_special":
 		if err := repo.RemoveSpecial(ctx, target.TelegramID); err != nil {
-			return c.Send("❌ این کاربر در فهرست ویژه وجود ندارد.")
+			return c.Send(msgCompleteOwnerAction11)
 		}
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "remove_special", TargetID: target.TelegramID, Username: target.Username, Details: "removed via private panel"})
-		return h.finishOwnerAction(c, "✅ امتیاز ویژه "+html.EscapeString(memberDisplay(target))+" حذف شد.")
+		return h.finishOwnerAction(c, msgCompleteOwnerAction12+html.EscapeString(memberDisplay(target))+msgCompleteOwnerAction06)
 	case "ban", "ban_timed":
 		notice, actionErr := h.applyBan(ctx, flow.GroupID, repo, actorID, role, target, minutes)
 		if actionErr != nil {
-			return c.Send("❌ اجرای بن ناموفق بود: " + html.EscapeString(actionErr.Error()))
+			return c.Send(msgCompleteOwnerAction13 + html.EscapeString(actionErr.Error()))
 		}
 		if _, sendErr := h.bot.Send(&tele.Chat{ID: flow.GroupID}, notice, &tele.SendOptions{ParseMode: tele.ModeHTML}); sendErr != nil {
-			return h.finishOwnerAction(c, "✅ عملیات بن انجام شد، اما ارسال پیام نتیجه در گروه ناموفق بود.")
+			return h.finishOwnerAction(c, msgCompleteOwnerAction14)
 		}
-		return h.finishOwnerAction(c, "✅ عملیات بن با موفقیت انجام شد.\n\n"+notice)
+		return h.finishOwnerAction(c, msgCompleteOwnerAction15+notice)
 	case "mute", "mute_timed":
 		notice, actionErr := h.applyMute(ctx, flow.GroupID, repo, actorID, role, target, minutes)
 		if actionErr != nil {
-			return c.Send("❌ اجرای سکوت ناموفق بود: " + html.EscapeString(actionErr.Error()))
+			return c.Send(msgCompleteOwnerAction16 + html.EscapeString(actionErr.Error()))
 		}
 		if _, sendErr := h.bot.Send(&tele.Chat{ID: flow.GroupID}, notice, &tele.SendOptions{ParseMode: tele.ModeHTML}); sendErr != nil {
-			return h.finishOwnerAction(c, "✅ عملیات سکوت انجام شد، اما ارسال پیام نتیجه در گروه ناموفق بود.")
+			return h.finishOwnerAction(c, msgCompleteOwnerAction17)
 		}
-		return h.finishOwnerAction(c, "✅ عملیات سکوت با موفقیت انجام شد.\n\n"+notice)
+		return h.finishOwnerAction(c, msgCompleteOwnerAction18+notice)
 	case "warn":
 		if err := h.ensureTargetIsGroupMember(flow.GroupID, target.TelegramID); err != nil {
 			return c.Send("⛔ " + err.Error())
 		}
 		count, err := repo.AddWarning(ctx, target, actorID, reason)
 		if err != nil {
-			return c.Send("❌ ثبت اخطار ناموفق بود.")
+			return c.Send(msgCompleteOwnerAction19)
 		}
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "warning", TargetID: target.TelegramID, Username: target.Username, Details: reason})
-		_, _ = h.bot.Send(&tele.Chat{ID: flow.GroupID}, fmt.Sprintf("⚠️ به %s اخطار داده شد.\n📝 علت: %s\n🔢 تعداد اخطارها: %d", html.EscapeString(memberDisplay(target)), html.EscapeString(reason), count), &tele.SendOptions{ParseMode: tele.ModeHTML})
-		return h.finishOwnerAction(c, "✅ اخطار در گروه ثبت شد.")
+		_, _ = h.bot.Send(&tele.Chat{ID: flow.GroupID}, fmt.Sprintf(msgCompleteOwnerAction20, html.EscapeString(memberDisplay(target)), html.EscapeString(reason), count), &tele.SendOptions{ParseMode: tele.ModeHTML})
+		return h.finishOwnerAction(c, msgCompleteOwnerAction21)
 	}
-	return c.Send("عملیات ناشناخته است.")
+	return c.Send(msgCompleteOwnerAction22)
 }
 
 func (h *Handler) finishOwnerAction(c tele.Context, message string) error {
@@ -2095,7 +2062,7 @@ func (h *Handler) resolveGroupMember(ctx context.Context, repo *ModerationReposi
 	}
 	member, err := h.resolveKnownGroupUsername(ctx, repo, groupID, username)
 	if err != nil {
-		return Member{}, errors.New("این یوزرنیم برای ربات شناخته‌شده نیست. لازم نیست کاربر /start کند؛ کافی است در گروه پیام بفرستد. در غیر این صورت روی پیام او ریپلای کنید یا شناسه عددی بدهید؛ جستجوی عمومی کاربران با یوزرنیم در Bot API وجود ندارد")
+		return Member{}, errors.New(msgResolveGroupMember01)
 	}
 	return member, nil
 }
@@ -2105,21 +2072,21 @@ func (h *Handler) sendOwnerModerationList(c tele.Context, groupID int64, kind st
 	defer cancel()
 	db, err := h.groups.Open(ctx, groupID)
 	if err != nil {
-		return c.Send("❌ اتصال به دیتابیس گروه ناموفق بود.")
+		return c.Send(msgHandleOwnerActionInput03)
 	}
 	repo := NewModerationRepository(db)
 	if kind == "admins" {
 		list, err := repo.ListAdmins(ctx, 50)
 		if err != nil {
-			return c.Send("❌ دریافت فهرست مدیران ناموفق بود.")
+			return c.Send(msgSendOwnerModerationList01)
 		}
-		return c.Send(formatModerationMembers("🛡️ فهرست مدیران ربات", list), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: OwnerAdminsMenu()})
+		return c.Send(formatModerationMembers(msgSendOwnerModerationList02, list), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: OwnerAdminsMenu()})
 	}
 	list, err := repo.ListSpecial(ctx, 50)
 	if err != nil {
-		return c.Send("❌ دریافت فهرست ویژه ناموفق بود.")
+		return c.Send(msgSendOwnerModerationList03)
 	}
-	return c.Send(formatModerationMembers("⭐ فهرست کاربران ویژه", list), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: OwnerSpecialMenu()})
+	return c.Send(formatModerationMembers(msgSendOwnerModerationList04, list), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: OwnerSpecialMenu()})
 }
 
 type copyCommand struct {
@@ -2144,103 +2111,103 @@ func buildCommandGuideMessage(title, description string, commands []copyCommand)
 	b.WriteString(title)
 	b.WriteString("\n\n")
 	b.WriteString(description)
-	b.WriteString("\n\n<b>دستورهای قابل استفاده در گروه</b>\n")
+	b.WriteString(msgBuildCommandGuideMessage01)
 	b.WriteString(strings.Join(guideCommandLines(commands), "\n"))
-	b.WriteString("\n\n<b>روش انتخاب کاربر</b>\n")
-	b.WriteString("• ریپلای روی پیام کاربر و ارسال دستور بدون شناسه.\n")
-	b.WriteString("• نوشتن یوزرنیم شناخته‌شده برای ربات بعد از دستور؛ نمونه: <code>بن @username</code>.\n")
-	b.WriteString("• نوشتن شناسه عددی بعد از دستور؛ نمونه: <code>بن 123456789</code>.\n")
-	b.WriteString("• برای دستور زمان‌دار، عدد مدت بر حسب دقیقه است؛ نمونه: <code>بن 60 @username</code> یا با ریپلای <code>بن 60</code>.\n")
-	b.WriteString("\nدستورها را در خود گروه ارسال کنید. برای کپی، متن داخل کادر کد را انتخاب و کپی کنید.")
+	b.WriteString(msgBuildCommandGuideMessage02)
+	b.WriteString(msgBuildCommandGuideMessage03)
+	b.WriteString(msgBuildCommandGuideMessage04)
+	b.WriteString(msgBuildCommandGuideMessage05)
+	b.WriteString(msgBuildCommandGuideMessage06)
+	b.WriteString(msgBuildCommandGuideMessage07)
 	return b.String()
 }
 
 func ownerActionGuide(action string) (string, string, []copyCommand, bool) {
 	adminCommands := []copyCommand{
-		{"📋 تنظیم با یوزرنیم", "تنظیم مدیر @username"},
-		{"📋 تنظیم با ریپلای", "تنظیم مدیر"},
-		{"📋 حذف با یوزرنیم", "حذف مدیر @username"},
-		{"📋 حذف با ریپلای", "حذف مدیر"},
-		{"📋 فهرست مدیران", "فهرست مدیران"},
+		{msgOwnerActionGuide01, msgOwnerActionGuide02},
+		{msgOwnerActionGuide03, msgOwnerActionGuide04},
+		{msgOwnerActionGuide05, msgOwnerActionGuide06},
+		{msgOwnerActionGuide07, msgOwnerActionGuide08},
+		{msgOwnerActionGuide09, msgOwnerActionGuide10},
 	}
 	specialCommands := []copyCommand{
-		{"📋 ویژه دائمی با یوزرنیم", "تنظیم ویژه @username"},
-		{"📋 ویژه دائمی با ریپلای", "تنظیم ویژه"},
-		{"📋 ویژه ۶۰ دقیقه با یوزرنیم", "تنظیم ویژه 60 @username"},
-		{"📋 ویژه ۶۰ دقیقه با ریپلای", "تنظیم ویژه 60"},
-		{"📋 حذف ویژه با یوزرنیم", "حذف ویژه @username"},
-		{"📋 حذف ویژه با ریپلای", "حذف ویژه"},
-		{"📋 فهرست ویژه", "فهرست ویژه"},
+		{msgOwnerActionGuide11, msgOwnerActionGuide12},
+		{msgOwnerActionGuide13, msgOwnerActionGuide14},
+		{msgOwnerActionGuide15, msgOwnerActionGuide16},
+		{msgOwnerActionGuide17, msgOwnerActionGuide18},
+		{msgOwnerActionGuide19, msgOwnerActionGuide20},
+		{msgOwnerActionGuide21, msgOwnerActionGuide22},
+		{msgOwnerActionGuide23, msgOwnerActionGuide24},
 	}
 	banCommands := []copyCommand{
-		{"📋 بن دائمی", "بن @username"},
-		{"📋 بن موقت ۶۰ دقیقه", "بن 60 @username"},
-		{"📋 سیک دائمی", "سیک @username"},
-		{"📋 سیک موقت ۶۰ دقیقه", "سیک 60 @username"},
-		{"📋 اخراج دائمی", "اخراج @username"},
-		{"📋 اخراج موقت ۶۰ دقیقه", "اخراج 60 @username"},
-		{"📋 رفع بن", "رفع بن @username"},
-		{"📋 حذف بن", "حذف بن @username"},
-		{"📋 رفع سیک", "رفع سیک @username"},
-		{"📋 حذف سیک", "حذف سیک @username"},
-		{"📋 رفع کیک", "رفع کیک @username"},
-		{"📋 حذف کیک", "حذف کیک @username"},
-		{"📋 رفع اخراج", "رفع اخراج @username"},
-		{"📋 حذف اخراج", "حذف اخراج @username"},
-		{"📋 بن با ریپلای", "بن"},
-		{"📋 سیک با ریپلای", "سیک"},
-		{"📋 اخراج با ریپلای", "اخراج"},
-		{"📋 بن موقت با ریپلای", "بن 60"},
-		{"📋 رفع بن با ریپلای", "رفع بن"},
+		{msgOwnerActionGuide25, msgOwnerActionGuide26},
+		{msgOwnerActionGuide27, msgOwnerActionGuide28},
+		{msgOwnerActionGuide29, msgOwnerActionGuide30},
+		{msgOwnerActionGuide31, msgOwnerActionGuide32},
+		{msgOwnerActionGuide33, msgOwnerActionGuide34},
+		{msgOwnerActionGuide35, msgOwnerActionGuide36},
+		{msgOwnerActionGuide37, msgOwnerActionGuide38},
+		{msgOwnerActionGuide39, msgOwnerActionGuide40},
+		{msgOwnerActionGuide41, msgOwnerActionGuide42},
+		{msgOwnerActionGuide43, msgOwnerActionGuide44},
+		{msgOwnerActionGuide45, msgOwnerActionGuide46},
+		{msgOwnerActionGuide47, msgOwnerActionGuide48},
+		{msgOwnerActionGuide49, msgOwnerActionGuide50},
+		{msgOwnerActionGuide51, msgOwnerActionGuide52},
+		{msgOwnerActionGuide53, msgOwnerActionGuide54},
+		{msgOwnerActionGuide55, msgOwnerActionGuide56},
+		{msgOwnerActionGuide57, msgOwnerActionGuide58},
+		{msgOwnerActionGuide59, msgOwnerActionGuide60},
+		{msgOwnerActionGuide61, msgOwnerActionGuide62},
 	}
 	muteCommands := []copyCommand{
-		{"📋 سکوت دائمی", "سکوت @username"},
-		{"📋 سکوت موقت ۶۰ دقیقه", "سکوت 60 @username"},
-		{"📋 رفع سکوت", "رفع سکوت @username"},
-		{"📋 حذف سکوت", "حذف سکوت @username"},
-		{"📋 سکوت با ریپلای", "سکوت"},
-		{"📋 سکوت موقت با ریپلای", "سکوت 60"},
-		{"📋 رفع سکوت با ریپلای", "رفع سکوت"},
+		{msgOwnerActionGuide63, msgOwnerActionGuide64},
+		{msgOwnerActionGuide65, msgOwnerActionGuide66},
+		{msgOwnerActionGuide67, msgOwnerActionGuide68},
+		{msgOwnerActionGuide69, msgOwnerActionGuide70},
+		{msgOwnerActionGuide71, msgOwnerActionGuide72},
+		{msgOwnerActionGuide73, msgOwnerActionGuide74},
+		{msgOwnerActionGuide75, msgOwnerActionGuide76},
 	}
 	warningCommands := []copyCommand{
-		{"📋 اخطار با علت", "اخطار @username تبلیغ"},
-		{"📋 اخطار با ریپلای", "اخطار تبلیغ"},
-		{"📋 حذف اخطار", "حذف اخطار @username"},
-		{"📋 حذف اخطارها", "حذف اخطارها @username"},
-		{"📋 حذف اخطار با ریپلای", "حذف اخطار"},
+		{msgOwnerActionGuide77, msgOwnerActionGuide78},
+		{msgOwnerActionGuide79, msgOwnerActionGuide80},
+		{msgOwnerActionGuide81, msgOwnerActionGuide82},
+		{msgOwnerActionGuide83, msgOwnerActionGuide84},
+		{msgOwnerActionGuide85, msgOwnerActionGuide86},
 	}
 
 	switch action {
 	case "add_admin":
-		return "🛡️ <b>راهنمای تنظیم مدیر</b>", "کاربر را به فهرست مدیران اختصاصی Wolf Security در همین گروه اضافه می‌کند؛ این کار او را ادمین تلگرام نمی‌کند. کاربر باید عضو گروه باشد. در همین صفحه دستور حذف و فهرست مدیران هم قرار دارد.", adminCommands, true
+		return msgOwnerActionGuide87, msgOwnerActionGuide88, adminCommands, true
 	case "remove_admin":
-		return "🛡️ <b>راهنمای حذف مدیر</b>", "دسترسی اجرای دستورات مدیریتی Wolf Security از کاربر گرفته می‌شود؛ نقش ادمین تلگرام او تغییر نمی‌کند. دستور افزودن مجدد و مشاهده فهرست نیز در همین صفحه است.", adminCommands, true
+		return msgOwnerActionGuide89, msgOwnerActionGuide90, adminCommands, true
 	case "list_admin":
-		return "📋 <b>راهنمای فهرست مدیران</b>", "فهرست مدیران اختصاصی ربات در همین گروه را همراه شناسه و یوزرنیم نمایش می‌دهد. دستورهای افزودن و حذف نیز در همین صفحه قابل کپی هستند.", adminCommands, true
+		return msgOwnerActionGuide91, msgOwnerActionGuide92, adminCommands, true
 	case "add_special":
-		return "⭐ <b>راهنمای تنظیم ویژه</b>", "کاربر را بدون تاریخ انقضا به فهرست ویژه همین گروه اضافه می‌کند. در همین صفحه نسخه زمان‌دار، حذف و فهرست کاربران ویژه هم آمده است.", specialCommands, true
+		return msgOwnerActionGuide93, msgOwnerActionGuide94, specialCommands, true
 	case "add_special_timed":
-		return "⏳ <b>راهنمای تنظیم ویژه زمان‌دار</b>", "مدت اعتبار بر حسب دقیقه است؛ ۶۰ یعنی یک ساعت و ۱۴۴۰ یعنی یک روز. بعد از انقضا، کاربر دیگر در فهرست ویژه فعال نمایش داده نمی‌شود. دستور حذف و تمدید نیز در همین صفحه است.", specialCommands, true
+		return msgOwnerActionGuide95, msgOwnerActionGuide96, specialCommands, true
 	case "remove_special":
-		return "🗑 <b>راهنمای حذف ویژه</b>", "امتیاز ویژه کاربر را از فهرست همین گروه حذف می‌کند. برای افزودن دائمی یا زمان‌دار، از دستورهای همین صفحه استفاده کنید.", specialCommands, true
+		return msgOwnerActionGuide97, msgOwnerActionGuide98, specialCommands, true
 	case "list_special":
-		return "📋 <b>راهنمای فهرست ویژه</b>", "کاربران ویژه فعال، شناسه‌ها و زمان انقضای آن‌ها را نمایش می‌دهد. دستورهای افزودن، تمدید و حذف نیز در همین صفحه قابل کپی هستند.", specialCommands, true
+		return msgOwnerActionGuide99, msgOwnerActionGuide100, specialCommands, true
 	case "ban":
-		return "🚫 <b>راهنمای بن دائمی</b>", "کاربر را از گروه اخراج و دسترسی ورود مجدد او را مسدود می‌کند. برای برگشت دادن کاربر، یکی از دستورهای رفع بن را اجرا کنید. همه نام‌های معادل و نسخه زمان‌دار در همین صفحه هستند.", banCommands, true
+		return msgOwnerActionGuide101, msgOwnerActionGuide102, banCommands, true
 	case "ban_timed":
-		return "⏱ <b>راهنمای بن موقت</b>", "عدد بعد از دستور، مدت بن بر حسب دقیقه است. مثلاً ۶۰ یعنی یک ساعت. پس از پایان زمان، رفع بن خودکار انجام می‌شود. تمام دستورهای جایگزین و رفع بن در همین صفحه آمده‌اند.", banCommands, true
+		return msgOwnerActionGuide103, msgOwnerActionGuide104, banCommands, true
 	case "unban":
-		return "✅ <b>راهنمای رفع بن</b>", "مسدودیت ورود کاربر را برمی‌دارد و زمان‌بندی رفع بن قبلی او را لغو می‌کند. کاربر می‌تواند در حال حاضر بیرون گروه باشد. دستورهای بن دائمی و موقت نیز در همین صفحه هستند.", banCommands, true
+		return msgOwnerActionGuide105, msgOwnerActionGuide106, banCommands, true
 	case "mute":
-		return "🔇 <b>راهنمای سکوت دائمی</b>", "ارسال پیام و رسانه را برای عضو گروه محدود می‌کند. برای برداشتن محدودیت از «رفع سکوت» یا «حذف سکوت» استفاده کنید. نسخه موقت نیز در همین صفحه است.", muteCommands, true
+		return msgOwnerActionGuide107, msgOwnerActionGuide108, muteCommands, true
 	case "mute_timed":
-		return "⏱ <b>راهنمای سکوت موقت</b>", "عدد مدت بر حسب دقیقه است؛ ۶۰ یعنی یک ساعت. پس از پایان زمان، محدودیت به‌صورت خودکار برداشته می‌شود. دستورهای سکوت دائمی و رفع سکوت هم در همین صفحه هستند.", muteCommands, true
+		return msgOwnerActionGuide109, msgOwnerActionGuide110, muteCommands, true
 	case "unmute":
-		return "🔊 <b>راهنمای رفع سکوت</b>", "محدودیت ارسال پیام کاربر را برمی‌دارد و زمان‌بندی رفع سکوت قبلی او را لغو می‌کند. کاربر باید عضو گروه باشد؛ اگر بن است، ابتدا رفع بن را اجرا کنید.", muteCommands, true
+		return msgOwnerActionGuide111, msgOwnerActionGuide112, muteCommands, true
 	case "warn":
-		return "⚠️ <b>راهنمای ثبت اخطار</b>", "برای کاربر اخطار با علت ثبت می‌کند. با ریپلای، علت را بعد از دستور بنویسید؛ بدون ریپلای شناسه یا یوزرنیم را همراه علت ارسال کنید. حذف تمام اخطارها نیز در همین صفحه است.", warningCommands, true
+		return msgOwnerActionGuide113, msgOwnerActionGuide114, warningCommands, true
 	case "clear_warnings":
-		return "🧹 <b>راهنمای حذف اخطارها</b>", "تمام اخطارهای ثبت‌شده برای کاربر را از سوابق اخطار همین گروه پاک می‌کند؛ گزارش انجام عملیات در رخدادهای مدیریتی باقی می‌ماند. دستور ثبت اخطار هم در همین صفحه است.", warningCommands, true
+		return msgOwnerActionGuide115, msgOwnerActionGuide116, warningCommands, true
 	default:
 		return "", "", nil, false
 	}
@@ -2264,54 +2231,54 @@ func htmlEscape(value string) string {
 
 func groupCommandGuide() []copyCommand {
 	return []copyCommand{
-		{"📋 تنظیم مدیر با یوزرنیم", "تنظیم مدیر @username"},
-		{"📋 تنظیم مدیر با ریپلای", "تنظیم مدیر"},
-		{"📋 فهرست مدیران", "فهرست مدیران"},
-		{"📋 حذف مدیر با یوزرنیم", "حذف مدیر @username"},
-		{"📋 حذف مدیر با ریپلای", "حذف مدیر"},
-		{"📋 تنظیم ویژه دائمی", "تنظیم ویژه @username"},
-		{"📋 تنظیم ویژه دائمی با ریپلای", "تنظیم ویژه"},
-		{"📋 تنظیم ویژه ۶۰ دقیقه", "تنظیم ویژه 60 @username"},
-		{"📋 تنظیم ویژه ۶۰ دقیقه با ریپلای", "تنظیم ویژه 60"},
-		{"📋 فهرست ویژه", "فهرست ویژه"},
-		{"📋 حذف ویژه با یوزرنیم", "حذف ویژه @username"},
-		{"📋 حذف ویژه با ریپلای", "حذف ویژه"},
-		{"📋 بن دائمی", "بن @username"},
-		{"📋 بن دائمی با ریپلای", "بن"},
-		{"📋 بن موقت ۶۰ دقیقه", "بن 60 @username"},
-		{"📋 بن موقت ۶۰ دقیقه با ریپلای", "بن 60"},
-		{"📋 سیک دائمی", "سیک @username"},
-		{"📋 سیک موقت ۶۰ دقیقه", "سیک 60 @username"},
-		{"📋 اخراج دائمی", "اخراج @username"},
-		{"📋 اخراج موقت ۶۰ دقیقه", "اخراج 60 @username"},
-		{"📋 رفع بن", "رفع بن @username"},
-		{"📋 حذف بن", "حذف بن @username"},
-		{"📋 رفع سیک", "رفع سیک @username"},
-		{"📋 حذف سیک", "حذف سیک @username"},
-		{"📋 رفع کیک", "رفع کیک @username"},
-		{"📋 حذف کیک", "حذف کیک @username"},
-		{"📋 رفع اخراج", "رفع اخراج @username"},
-		{"📋 حذف اخراج", "حذف اخراج @username"},
-		{"📋 رفع بن با ریپلای", "رفع بن"},
-		{"📋 سکوت دائمی", "سکوت @username"},
-		{"📋 سکوت دائمی با ریپلای", "سکوت"},
-		{"📋 سکوت موقت ۶۰ دقیقه", "سکوت 60 @username"},
-		{"📋 سکوت موقت ۶۰ دقیقه با ریپلای", "سکوت 60"},
-		{"📋 رفع سکوت", "رفع سکوت @username"},
-		{"📋 حذف سکوت", "حذف سکوت @username"},
-		{"📋 رفع سکوت با ریپلای", "رفع سکوت"},
-		{"📋 اخطار با علت", "اخطار @username علت"},
-		{"📋 اخطار با ریپلای", "اخطار علت"},
-		{"📋 حذف اخطار", "حذف اخطار @username"},
-		{"📋 حذف اخطارها", "حذف اخطارها @username"},
-		{"📋 حذف اخطار با ریپلای", "حذف اخطار"},
+		{msgGroupCommandGuide01, msgOwnerActionGuide02},
+		{msgGroupCommandGuide02, msgOwnerActionGuide04},
+		{msgOwnerActionGuide09, msgOwnerActionGuide10},
+		{msgGroupCommandGuide03, msgOwnerActionGuide06},
+		{msgGroupCommandGuide04, msgOwnerActionGuide08},
+		{msgGroupCommandGuide05, msgOwnerActionGuide12},
+		{msgGroupCommandGuide06, msgOwnerActionGuide14},
+		{msgGroupCommandGuide07, msgOwnerActionGuide16},
+		{msgGroupCommandGuide08, msgOwnerActionGuide18},
+		{msgOwnerActionGuide23, msgOwnerActionGuide24},
+		{msgOwnerActionGuide19, msgOwnerActionGuide20},
+		{msgOwnerActionGuide21, msgOwnerActionGuide22},
+		{msgOwnerActionGuide25, msgOwnerActionGuide26},
+		{msgGroupCommandGuide09, msgOwnerActionGuide54},
+		{msgOwnerActionGuide27, msgOwnerActionGuide28},
+		{msgGroupCommandGuide10, msgOwnerActionGuide60},
+		{msgOwnerActionGuide29, msgOwnerActionGuide30},
+		{msgOwnerActionGuide31, msgOwnerActionGuide32},
+		{msgOwnerActionGuide33, msgOwnerActionGuide34},
+		{msgOwnerActionGuide35, msgOwnerActionGuide36},
+		{msgOwnerActionGuide37, msgOwnerActionGuide38},
+		{msgOwnerActionGuide39, msgOwnerActionGuide40},
+		{msgOwnerActionGuide41, msgOwnerActionGuide42},
+		{msgOwnerActionGuide43, msgOwnerActionGuide44},
+		{msgOwnerActionGuide45, msgOwnerActionGuide46},
+		{msgOwnerActionGuide47, msgOwnerActionGuide48},
+		{msgOwnerActionGuide49, msgOwnerActionGuide50},
+		{msgOwnerActionGuide51, msgOwnerActionGuide52},
+		{msgOwnerActionGuide61, msgOwnerActionGuide62},
+		{msgOwnerActionGuide63, msgOwnerActionGuide64},
+		{msgGroupCommandGuide11, msgOwnerActionGuide72},
+		{msgOwnerActionGuide65, msgOwnerActionGuide66},
+		{msgGroupCommandGuide12, msgOwnerActionGuide74},
+		{msgOwnerActionGuide67, msgOwnerActionGuide68},
+		{msgOwnerActionGuide69, msgOwnerActionGuide70},
+		{msgOwnerActionGuide75, msgOwnerActionGuide76},
+		{msgOwnerActionGuide77, msgGroupCommandGuide13},
+		{msgOwnerActionGuide79, msgGroupCommandGuide14},
+		{msgOwnerActionGuide81, msgOwnerActionGuide82},
+		{msgOwnerActionGuide83, msgOwnerActionGuide84},
+		{msgOwnerActionGuide85, msgOwnerActionGuide86},
 	}
 }
 
 func (h *Handler) sendGroupCommandGuide(c tele.Context) error {
 	commands := groupCommandGuide()
-	description := "این دستورها برای مدیریت اعضا، مدیران اختصاصی، کاربران ویژه و سوابق اخطار همین گروه هستند. دستورهای رفع بن و رفع سکوت، محدودیت و زمان‌بندی مربوط را لغو می‌کنند. مدت‌های زمان‌دار بر حسب دقیقه هستند؛ ۶۰ یعنی یک ساعت."
-	body := buildCommandGuideMessage("<b>🐺 دستورات مدیریتی Wolf Security</b>", description, commands)
+	description := msgSendGroupCommandGuide01
+	body := buildCommandGuideMessage(msgSendGroupCommandGuide02, description, commands)
 	return h.replyGroup(c, body)
 }
 
@@ -2320,25 +2287,25 @@ func (h *Handler) sendGroupCommandGuide(c tele.Context) error {
 func ownerSectionGuideData(section string) (string, string, []copyCommand, bool) {
 	switch section {
 	case "admins":
-		return "🛡️ <b>راهنمای مدیریت مدیران اختصاصی</b>", "مدیر اختصاصی می‌تواند دستورهای مدیریتی Wolf Security را در همین گروه اجرا کند. این نقش، ادمین تلگرام ایجاد نمی‌کند و فقط در همین گروه اعتبار دارد.", []copyCommand{
-			{"📋 افزودن مدیر با یوزرنیم", "تنظیم مدیر @username"},
-			{"📋 افزودن مدیر با ریپلای", "تنظیم مدیر"},
-			{"📋 فهرست مدیران", "فهرست مدیران"},
-			{"📋 حذف مدیر با یوزرنیم", "حذف مدیر @username"},
-			{"📋 حذف مدیر با ریپلای", "حذف مدیر"},
+		return msgOwnerSectionGuideData01, msgOwnerSectionGuideData02, []copyCommand{
+			{msgOwnerSectionGuideData03, msgOwnerActionGuide02},
+			{msgOwnerSectionGuideData04, msgOwnerActionGuide04},
+			{msgOwnerActionGuide09, msgOwnerActionGuide10},
+			{msgGroupCommandGuide03, msgOwnerActionGuide06},
+			{msgGroupCommandGuide04, msgOwnerActionGuide08},
 		}, true
 	case "special":
-		return "⭐ <b>راهنمای مدیریت کاربران ویژه</b>", "کاربر ویژه در فهرست اختصاصی همین گروه ثبت می‌شود. اعتبار می‌تواند نامحدود یا زمان‌دار باشد؛ مدت زمان بر حسب دقیقه است.", []copyCommand{
-			{"📋 ویژه دائمی", "تنظیم ویژه @username"},
-			{"📋 ویژه دائمی با ریپلای", "تنظیم ویژه"},
-			{"📋 ویژه ۶۰ دقیقه‌ای", "تنظیم ویژه 60 @username"},
-			{"📋 ویژه ۶۰ دقیقه‌ای با ریپلای", "تنظیم ویژه 60"},
-			{"📋 فهرست کاربران ویژه", "فهرست ویژه"},
-			{"📋 حذف ویژه", "حذف ویژه @username"},
-			{"📋 حذف ویژه با ریپلای", "حذف ویژه"},
+		return msgOwnerSectionGuideData05, msgOwnerSectionGuideData06, []copyCommand{
+			{msgOwnerSectionGuideData07, msgOwnerActionGuide12},
+			{msgOwnerActionGuide13, msgOwnerActionGuide14},
+			{msgOwnerSectionGuideData08, msgOwnerActionGuide16},
+			{msgOwnerSectionGuideData09, msgOwnerActionGuide18},
+			{msgOwnerSectionGuideData10, msgOwnerActionGuide24},
+			{msgOwnerSectionGuideData11, msgOwnerActionGuide20},
+			{msgOwnerActionGuide21, msgOwnerActionGuide22},
 		}, true
 	case "members":
-		return "👥 <b>راهنمای مدیریت اعضای گروه</b>", "برای هدف‌گیری عضو می‌توانید روی پیام او ریپلای کنید یا شناسه عددی/یوزرنیم شناخته‌شده را بعد از دستور بنویسید. اعداد زمان‌دار بر حسب دقیقه هستند.", groupCommandGuide(), true
+		return msgOwnerSectionGuideData12, msgOwnerSectionGuideData13, groupCommandGuide(), true
 	default:
 		return "", "", nil, false
 	}
@@ -2355,145 +2322,33 @@ func (h *Handler) sendOwnerSectionGuide(c tele.Context, section string) error {
 	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML})
 }
 
-const creatorPanelHelpText = `<b>📖 راهنمای پنل سازنده Wolf Security</b>
+const creatorPanelHelpText = msgGlobal02
 
-👥 <b>مدیریت گروه‌ها:</b> ثبت مالک، فهرست، جستجو، فعال‌سازی، غیرفعال‌سازی و حذف مالک.
-📢 <b>جوین اجباری:</b> افزودن/ویرایش/حذف کانال یا گروه و بررسی عضویت.
-📊 <b>گزارش و آمار:</b> آمار مالکان، گروه‌ها و اطلاعات تجمیعی گروه‌ها.
-📣 <b>پیام همگانی:</b> ارسال متن یا رسانه برای مالکان فعال؛ قبل از ارسال پیش‌نمایش و تأیید نمایش داده می‌شود.
-🛡️ <b>امنیت و دسترسی:</b> مشاهده وضعیت مالکان و وضعیت دسترسی آن‌ها.
-🖥️ <b>مدیریت سرور:</b> مشاهده CPU، RAM، دیسک، Goroutine و اتصال MySQL.
-📜 <b>گزارش رخدادها:</b> مشاهده آخرین تغییرات و عملیات ثبت‌شده.
-💾 <b>پشتیبان‌گیری:</b> ساخت نسخه پشتیبان و بازیابی پس از تأیید.
-⚙️ <b>تنظیمات عمومی:</b> فعال یا غیرفعال کردن حالت تعمیرات.
+const creatorGroupsHelpText = msgGlobal03
 
-در تمام فرم‌ها از دکمه «بازگشت به مرحله قبل» استفاده کنید. برای لغو کامل فرم می‌توانید /cancel بفرستید.`
+const creatorMandatoryHelpText = msgGlobal04
 
-const creatorGroupsHelpText = `<b>📖 راهنمای مدیریت گروه‌ها</b>
+const creatorFeaturesHelpText = msgGlobal05
 
-➕ <b>ثبت مالک جدید:</b> شناسه عددی یا @username مالک را وارد کنید؛ سپس گروه را با شناسه، یوزرنیم عمومی یا لینک عمومی معرفی کنید. برای لینک دعوت خصوصی، مالک باید ربات را به گروه اضافه کند، ادمین کند و /wolf_register را در همان گروه بفرستد.
-📋 <b>فهرست مالکان:</b> نمایش اطلاعات مالک، گروه و وضعیت فعال‌بودن.
-🔍 <b>جستجوی مالک:</b> جستجو با شناسه، یوزرنیم، نام یا عنوان گروه.
-✅ <b>فعال‌سازی / غیرفعال‌سازی:</b> تغییر دسترسی مالک به پنل.
-🗑 <b>حذف مالک:</b> حذف رکورد مالک؛ دیتابیس گروه برای نگهداری اطلاعات باقی می‌ماند.
+const creatorBroadcastHelpText = msgGlobal06
 
-ربات باید در گروه مالک، ادمین و دارای مجوزهای لازم باشد.`
+const creatorBackupHelpText = msgGlobal07
 
-const creatorMandatoryHelpText = `<b>📖 راهنمای جوین اجباری</b>
+const creatorSettingsHelpText = msgGlobal08
 
-📣 افزودن کانال یا 👥 افزودن گروه: شناسه عددی، @username عمومی یا لینک عمومی/پیام را وارد کنید. سپس در صورت درخواست، لینک دعوت مقصد را ثبت کنید.
-✏️ تغییر مقصد: ابتدا مقصد فعلی و سپس مقصد جدید را معرفی کنید.
-🗑 حذف مقصد: شناسه، یوزرنیم یا لینک مقصد را ارسال کنید.
-🔎 بررسی عضویت: شناسه عددی یا یوزرنیم کاربری که قبلاً با ربات تعامل داشته است.
-🔔 وضعیت جوین اجباری: مشاهده وضعیت فعال/غیرفعال.
+const creatorFlowHelpText = msgGlobal09
 
-برای بررسی عضویت، ربات باید در کانال یا گروه مقصد دسترسی ادمین داشته باشد. لینک دعوت خصوصی به‌تنهایی شناسه مقصد را مشخص نمی‌کند.`
+const ownerPanelHelpText = msgGlobal10
 
-const creatorFeaturesHelpText = `<b>📖 راهنمای ابزارهای سازنده</b>
+const ownerGroupHelpText = msgGlobal11
 
-📊 گزارش و آمار: اعداد از دیتابیس مرکزی و دیتابیس گروه‌های ثبت‌شده محاسبه می‌شوند.
-🛡️ امنیت و دسترسی: فهرست مالکان فعال و غیرفعال را نشان می‌دهد؛ تغییر وضعیت از مدیریت گروه‌ها انجام می‌شود.
-🖥️ مدیریت سرور: اطلاعات منابع سرور و وضعیت اتصال MySQL را نمایش می‌دهد.
-📜 گزارش رخدادها: رویدادهای مرکزی و آخرین عملیات ثبت‌شده در گروه‌ها را نشان می‌دهد.
+const ownerAdminsHelpText = msgGlobal12
 
-این بخش‌ها فقط اطلاعات را نمایش می‌دهند و دکمه بازگشت شما را به پنل سازنده برمی‌گرداند.`
+const ownerSpecialHelpText = msgGlobal13
 
-const creatorBroadcastHelpText = `<b>📖 راهنمای پیام همگانی</b>
+const ownerMembersHelpText = msgGlobal14
 
-۱. متن، عکس، ویدئو یا فایل را ارسال کنید.
-۲. ربات پیش‌نمایش می‌سازد.
-۳. با «ارسال همگانی» پیام برای مالکان فعال ارسال می‌شود.
-۴. با «لغو ارسال» عملیات لغو می‌شود.
-
-ارسال با محدودیت سرعت انجام می‌شود. کاربرانی که ربات را مسدود کرده‌اند یا امکان دریافت پیام ندارند در شمار ناموفق‌ها قرار می‌گیرند.`
-
-const creatorBackupHelpText = `<b>📖 راهنمای پشتیبان‌گیری و بازیابی</b>
-
-📦 ساخت و ارسال پشتیبان: از دیتابیس مرکزی و دیتابیس گروه‌های ثبت‌شده خروجی فشرده می‌گیرد.
-♻️ دریافت فایل بازیابی: فایل .sql یا .sql.gz را ارسال کنید. قبل از جایگزینی داده‌های فعلی، تأیید جداگانه گرفته می‌شود.
-
-فایل پشتیبان را محرمانه نگه دارید؛ ممکن است شامل شناسه‌ها و اطلاعات مدیریتی گروه‌ها باشد.`
-
-const creatorSettingsHelpText = `<b>📖 راهنمای تنظیمات عمومی</b>
-
-🚧 فعال‌سازی تعمیرات: استفاده مالکان و کاربران از پنل را موقتاً متوقف می‌کند؛ سازنده همچنان دسترسی دارد.
-🟢 غیرفعال‌سازی تعمیرات: دسترسی عادی را دوباره فعال می‌کند.
-
-پیش از فعال‌سازی تعمیرات مطمئن شوید عملیات مدیریتی ضروری در حال اجرا نیست.`
-
-const creatorFlowHelpText = `<b>📖 راهنمای ورود اطلاعات</b>
-
-• شناسه عددی را بدون فاصله وارد کنید.
-• برای کاربر یا مالک از @username استفاده کنید، اگر قبلاً برای ربات شناخته شده باشد.
-• برای گروه/کانال، شناسه عددی، @username عمومی یا لینک عمومی تلگرام پذیرفته می‌شود.
-• لینک دعوت خصوصی به‌تنهایی برای استخراج شناسه کافی نیست.
-• برای لغو فرم /cancel و برای برگشت یک مرحله دکمه بازگشت را بزنید.`
-
-const ownerPanelHelpText = `<b>📖 راهنمای پنل مالک گروه</b>
-
-⚙️ مدیریت گروه: نمایش مشخصات و آمار گروه.
-🛡️ مدیریت مدیران: افزودن، حذف و مشاهده مدیران اختصاصی Wolf Security.
-⭐ مدیریت ویژه: افزودن/حذف کاربر ویژه و تعیین مدت اعتبار.
-👥 مدیریت اعضا: بن، سکوت و اخطار دائمی یا زمان‌دار.
-
-تمام اطلاعات در دیتابیس اختصاصی همین گروه نگهداری می‌شود. مدیر ربات الزاماً مدیر تلگرامی گروه نیست.`
-
-const ownerGroupHelpText = `<b>📖 راهنمای مدیریت گروه</b>
-
-این صفحه مشخصات مالک و گروه ثبت‌شده، تعداد مدیران ربات، کاربران ویژه و اعضای شناخته‌شده را نمایش می‌دهد.
-
-برای اجرای عملیات روی اعضا از بخش «مدیریت اعضا» استفاده کنید. برای برگشت به پنل مالک، دکمه بازگشت را بزنید.`
-
-const ownerAdminsHelpText = `<b>📖 راهنمای مدیریت مدیران</b>
-
-➕ تنظیم مدیر: شناسه عددی یا @username عضو گروه را وارد کنید.
-📋 فهرست مدیران: مدیران اختصاصی Wolf Security در همین گروه را نشان می‌دهد.
-🗑 حذف مدیر: دسترسی مدیریتی ربات را از کاربر می‌گیرد.
-
-دستورات داخل گروه:
-<code>تنظیم مدیر</code> — با ریپلای یا شناسه/@username
-<code>فهرست مدیران</code>
-<code>حذف مدیر</code> — با ریپلای یا شناسه/@username
-
-این دسترسی با ادمین تلگرامی متفاوت است.`
-
-const ownerSpecialHelpText = `<b>📖 راهنمای کاربران ویژه</b>
-
-➕ تنظیم ویژه: ویژه نامحدود.
-⏳ تنظیم ویژه زمان‌دار: پس از تعیین کاربر، مدت بر حسب دقیقه پرسیده می‌شود.
-📋 فهرست ویژه: کاربران ویژه فعال و زمان انقضا.
-🗑 حذف ویژه: حذف امتیاز ویژه.
-
-دستورات گروه:
-<code>تنظیم ویژه</code> — نامحدود؛ با ریپلای یا هدف بعد از دستور
-<code>تنظیم ویژه 60</code> — ۶۰ دقیقه؛ با ریپلای، یا <code>تنظیم ویژه 60 @username</code>
-<code>فهرست ویژه</code>
-<code>حذف ویژه</code> — با ریپلای یا شناسه/@username`
-
-const ownerMembersHelpText = `<b>📖 راهنمای دستورات مدیریت اعضا</b>
-
-🚫 <code>بن</code> / <code>سیک</code> / <code>اخراج</code> — اخراج دائمی
-⏱ <code>بن 60</code> / <code>سیک 60</code> / <code>اخراج 60</code> — اخراج ۶۰ دقیقه‌ای
-🔇 <code>سکوت</code> — سکوت دائمی
-⏱ <code>سکوت 60</code> — سکوت ۶۰ دقیقه‌ای
-⚠️ <code>اخطار</code> — اخطار بدون علت؛ <code>اخطار تبلیغ</code> با ریپلای علت‌دار است.
-
-برای هدف‌گیری، روی پیام کاربر ریپلای کنید یا شناسه عددی/@username شناخته‌شده را بعد از دستور بنویسید. نمونه: <code>بن @username 30</code>، <code>بن 123456789 30</code>، <code>سکوت @username</code>، <code>اخطار @username تبلیغ</code>.
-
-ربات یوزرنیم‌هایی را می‌شناسد که از پیام‌های متنی/رسانه‌ای گروه، رویداد ورود اعضا، فهرست مدیران تلگرامی یا تعامل قبلی ذخیره شده‌اند. نیازی به /start نیست. برای یوزرنیم کاملاً ناشناخته، Bot API جستجوی عمومی ندارد؛ در این حالت ریپلای یا شناسه عددی لازم است.
-
-<code>راهنما</code> یا <code>دستورات</code> — نمایش راهنما در گروه.
-<code>شناسه من</code> — نمایش شناسه عددی و اعلام می‌کند آیا این حساب به‌عنوان مالک سازنده از .env شناسایی شده است.
-
-زمان‌های موقت پس از ری‌استارت نیز از دیتابیس خوانده و در موعد مقرر رفع می‌شوند.`
-
-const ownerFlowHelpText = `<b>📖 راهنمای ورودی عملیات</b>
-
-• شناسه عددی تلگرام یا @username کاربر را وارد کنید.
-• کاربر باید عضو همان گروه باشد.
-• برای یوزرنیم، ربات باید شناسه کاربر را قبلاً از گروه/رویداد ورود/تعامل با ربات شناخته باشد.
-• مدت زمان را فقط به دقیقه و با عدد مثبت وارد کنید؛ مثال: 60 یعنی یک ساعت.
-• برای لغو، /cancel را بفرستید؛ برای برگشت یک مرحله دکمه بازگشت را بزنید.`
+const ownerFlowHelpText = msgGlobal15
 
 // ==================== group.go ====================
 func isGroupChat(chat *tele.Chat) bool {
@@ -2854,7 +2709,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		Username:   sender.Username,
 		Name:       strings.TrimSpace(sender.FirstName + " " + sender.LastName),
 	})
-	if command == "راهنما" || command == "دستورات" {
+	if command == msgHandleGroupText01 || command == msgHandleGroupText02 {
 		return h.sendGroupCommandGuide(c)
 	}
 	role, allowed, err := h.groupActorRole(ctx, repo, registered, sender.ID)
@@ -2864,19 +2719,19 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if !allowed {
 		return h.replyGroup(c, msgNoModerationPermission)
 	}
-	if command == "فهرست مدیران" {
+	if command == msgOwnerActionGuide10 {
 		members, listErr := repo.ListAdmins(ctx, 50)
 		if listErr != nil {
 			return h.replyGroup(c, msgAdminsListFailed)
 		}
-		return h.replyGroup(c, formatModerationMembers("🛡️ فهرست مدیران ربات در این گروه", members))
+		return h.replyGroup(c, formatModerationMembers(msgHandleGroupText03, members))
 	}
-	if command == "فهرست ویژه" {
+	if command == msgOwnerActionGuide24 {
 		members, listErr := repo.ListSpecial(ctx, 50)
 		if listErr != nil {
 			return h.replyGroup(c, msgSpecialListFailed)
 		}
-		return h.replyGroup(c, formatModerationMembers("⭐ فهرست کاربران ویژه", members))
+		return h.replyGroup(c, formatModerationMembers(msgSendOwnerModerationList04, members))
 	}
 
 	target, durationMinutes, reason, err := h.parseCommandTarget(ctx, repo, msg, command, args)
@@ -2891,28 +2746,28 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if adminErr != nil {
 			return h.replyGroup(c, msgTargetRoleCheckFailed)
 		}
-		if isTargetAdmin && (command == "بن" || command == "سیک" || command == "کیک" || command == "اخراج" || command == "رفع بن" || command == "سکوت" || command == "رفع سکوت" || command == "اخطار" || command == "حذف اخطار") {
+		if isTargetAdmin && (command == msgOwnerActionGuide54 || command == msgOwnerActionGuide56 || command == msgHandleGroupText04 || command == msgOwnerActionGuide58 || command == msgOwnerActionGuide62 || command == msgOwnerActionGuide72 || command == msgOwnerActionGuide76 || command == msgHandleGroupText05 || command == msgOwnerActionGuide86) {
 			return h.replyGroup(c, msgPeerAdminActionDenied)
 		}
 	}
 
 	switch command {
-	case "تنظیم مدیر":
+	case msgOwnerActionGuide04:
 		if err := h.ensureTargetIsGroupMember(c.Chat().ID, target.TelegramID); err != nil {
 			return h.replyGroup(c, "⛔ "+err.Error())
 		}
 		if err := repo.AddAdmin(ctx, target); err != nil {
 			return h.replyGroup(c, msgAddAdminFailed+html.EscapeString(err.Error()))
 		}
-		h.logGroupAction(ctx, repo, sender.ID, role, "add_admin", target, "مدیر ربات ثبت شد")
+		h.logGroupAction(ctx, repo, sender.ID, role, "add_admin", target, msgHandleGroupText06)
 		return h.replyGroup(c, messageAdminAdded(memberDisplay(target), target.TelegramID))
-	case "حذف مدیر":
+	case msgOwnerActionGuide08:
 		if err := repo.RemoveAdmin(ctx, target.TelegramID); err != nil {
 			return h.replyGroup(c, msgAdminNotFound)
 		}
-		h.logGroupAction(ctx, repo, sender.ID, role, "remove_admin", target, "مدیر ربات حذف شد")
+		h.logGroupAction(ctx, repo, sender.ID, role, "remove_admin", target, msgHandleGroupText07)
 		return h.replyGroup(c, messageAdminRemoved(memberDisplay(target)))
-	case "تنظیم ویژه":
+	case msgOwnerActionGuide14:
 		if err := h.ensureTargetIsGroupMember(c.Chat().ID, target.TelegramID); err != nil {
 			return h.replyGroup(c, "⛔ "+err.Error())
 		}
@@ -2927,37 +2782,37 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if err := repo.AddSpecial(ctx, target, expires); err != nil {
 			return h.replyGroup(c, msgSpecialAddFailed)
 		}
-		detail := "بدون انقضا"
+		detail := msgCompleteOwnerAction09
 		if expires != nil {
-			detail = fmt.Sprintf("تا %s", formatJalaliDateTime(*expires))
+			detail = fmt.Sprintf(msgHandleGroupText08, formatJalaliDateTime(*expires))
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "add_special", target, detail)
 		return h.replyGroup(c, messageSpecialAdded(memberDisplay(target), detail))
-	case "حذف ویژه":
+	case msgOwnerActionGuide22:
 		if err := repo.RemoveSpecial(ctx, target.TelegramID); err != nil {
 			return h.replyGroup(c, msgSpecialNotFound)
 		}
-		h.logGroupAction(ctx, repo, sender.ID, role, "remove_special", target, "کاربر ویژه حذف شد")
+		h.logGroupAction(ctx, repo, sender.ID, role, "remove_special", target, msgHandleGroupText09)
 		return h.replyGroup(c, messageSpecialRemoved(memberDisplay(target)))
-	case "بن", "سیک", "کیک", "اخراج":
+	case msgOwnerActionGuide54, msgOwnerActionGuide56, msgHandleGroupText04, msgOwnerActionGuide58:
 		notice, actionErr := h.applyBan(ctx, c.Chat().ID, repo, sender.ID, role, target, durationMinutes)
 		if actionErr != nil {
 			return h.replyGroup(c, msgBanFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
-	case "رفع بن":
+	case msgOwnerActionGuide62:
 		notice, actionErr := h.applyUnban(ctx, c.Chat().ID, repo, sender.ID, role, target)
 		if actionErr != nil {
 			return h.replyGroup(c, msgUnbanFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
-	case "رفع سکوت":
+	case msgOwnerActionGuide76:
 		notice, actionErr := h.applyUnmute(ctx, c.Chat().ID, repo, sender.ID, role, target)
 		if actionErr != nil {
 			return h.replyGroup(c, msgUnmuteFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
-	case "حذف اخطار":
+	case msgOwnerActionGuide86:
 		removed, clearErr := repo.ClearWarnings(ctx, target.TelegramID)
 		if clearErr != nil {
 			return h.replyGroup(c, msgWarningsClearFailed+html.EscapeString(clearErr.Error()))
@@ -2967,18 +2822,18 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "clear_warnings", target, fmt.Sprintf("%d warnings removed", removed))
 		return h.replyGroup(c, messageWarningsCleared(int64(removed), memberDisplay(target)))
-	case "سکوت":
+	case msgOwnerActionGuide72:
 		notice, actionErr := h.applyMute(ctx, c.Chat().ID, repo, sender.ID, role, target, durationMinutes)
 		if actionErr != nil {
 			return h.replyGroup(c, msgMuteFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
-	case "اخطار":
+	case msgHandleGroupText05:
 		if err := h.ensureTargetIsGroupMember(c.Chat().ID, target.TelegramID); err != nil {
 			return h.replyGroup(c, "⛔ "+err.Error())
 		}
 		if reason == "" {
-			reason = "بدون علت مشخص"
+			reason = msgHandleOwnerActionInput11
 		}
 		count, e := repo.AddWarning(ctx, target, sender.ID, reason)
 		if e != nil {
@@ -3024,32 +2879,32 @@ func parseGroupModerationCommand(raw string) (string, []string, bool) {
 		text      string
 		canonical string
 	}{
-		{"فهرست مدیران", "فهرست مدیران"},
-		{"فهرست ویژه", "فهرست ویژه"},
-		{"رفع اخراج", "رفع بن"},
-		{"حذف اخراج", "رفع بن"},
-		{"رفع سیک", "رفع بن"},
-		{"حذف سیک", "رفع بن"},
-		{"رفع کیک", "رفع بن"},
-		{"حذف کیک", "رفع بن"},
-		{"رفع بن", "رفع بن"},
-		{"حذف بن", "رفع بن"},
-		{"رفع سکوت", "رفع سکوت"},
-		{"حذف سکوت", "رفع سکوت"},
-		{"حذف اخطارها", "حذف اخطار"},
-		{"حذف اخطار", "حذف اخطار"},
-		{"تنظیم مدیر", "تنظیم مدیر"},
-		{"حذف مدیر", "حذف مدیر"},
-		{"تنظیم ویژه", "تنظیم ویژه"},
-		{"حذف ویژه", "حذف ویژه"},
-		{"اخطار", "اخطار"},
-		{"دستورات", "دستورات"},
-		{"راهنما", "راهنما"},
-		{"بن", "بن"},
-		{"سیک", "سیک"},
-		{"کیک", "کیک"},
-		{"اخراج", "اخراج"},
-		{"سکوت", "سکوت"},
+		{msgOwnerActionGuide10, msgOwnerActionGuide10},
+		{msgOwnerActionGuide24, msgOwnerActionGuide24},
+		{msgParseGroupModerationCommand01, msgOwnerActionGuide62},
+		{msgParseGroupModerationCommand02, msgOwnerActionGuide62},
+		{msgParseGroupModerationCommand03, msgOwnerActionGuide62},
+		{msgParseGroupModerationCommand04, msgOwnerActionGuide62},
+		{msgParseGroupModerationCommand05, msgOwnerActionGuide62},
+		{msgParseGroupModerationCommand06, msgOwnerActionGuide62},
+		{msgOwnerActionGuide62, msgOwnerActionGuide62},
+		{msgParseGroupModerationCommand07, msgOwnerActionGuide62},
+		{msgOwnerActionGuide76, msgOwnerActionGuide76},
+		{msgParseGroupModerationCommand08, msgOwnerActionGuide76},
+		{msgParseGroupModerationCommand09, msgOwnerActionGuide86},
+		{msgOwnerActionGuide86, msgOwnerActionGuide86},
+		{msgOwnerActionGuide04, msgOwnerActionGuide04},
+		{msgOwnerActionGuide08, msgOwnerActionGuide08},
+		{msgOwnerActionGuide14, msgOwnerActionGuide14},
+		{msgOwnerActionGuide22, msgOwnerActionGuide22},
+		{msgHandleGroupText05, msgHandleGroupText05},
+		{msgHandleGroupText02, msgHandleGroupText02},
+		{msgHandleGroupText01, msgHandleGroupText01},
+		{msgOwnerActionGuide54, msgOwnerActionGuide54},
+		{msgOwnerActionGuide56, msgOwnerActionGuide56},
+		{msgHandleGroupText04, msgHandleGroupText04},
+		{msgOwnerActionGuide58, msgOwnerActionGuide58},
+		{msgOwnerActionGuide72, msgOwnerActionGuide72},
 	}
 	for _, item := range aliases {
 		if joined == item.text {
@@ -3086,7 +2941,7 @@ func (h *Handler) groupActorRole(ctx context.Context, repo *ModerationRepository
 }
 
 func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationRepository, msg *tele.Message, command string, args []string) (Member, int64, string, error) {
-	isDurationCommand := command == "تنظیم ویژه" || command == "بن" || command == "سیک" || command == "کیک" || command == "اخراج" || command == "سکوت"
+	isDurationCommand := command == msgOwnerActionGuide14 || command == msgOwnerActionGuide54 || command == msgOwnerActionGuide56 || command == msgHandleGroupText04 || command == msgOwnerActionGuide58 || command == msgOwnerActionGuide72
 	var target Member
 	var minutes int64
 	var reason string
@@ -3102,7 +2957,7 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 				}
 			}
 		}
-		if command == "اخطار" {
+		if command == msgHandleGroupText05 {
 			reason = strings.TrimSpace(strings.Join(args, " "))
 		}
 		return target, minutes, reason, nil
@@ -3110,7 +2965,7 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 
 	work := append([]string(nil), args...)
 	if len(work) == 0 {
-		return target, 0, "", errors.New("برای اجرای دستور، روی پیام کاربر ریپلای کنید یا شناسه عددی/@username را بعد از دستور بنویسید")
+		return target, 0, "", errors.New(msgParseCommandTarget01)
 	}
 
 	// For timed commands without a reply, the supported form is:
@@ -3142,11 +2997,11 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 	}
 
 	var targetToken string
-	if command == "اخطار" {
+	if command == msgHandleGroupText05 {
 		// With a reply, every argument is the reason. Without a reply, accept
 		// `اخطار <reason> @username` and `اخطار <numeric-id> <reason>`.
 		if len(work) == 0 {
-			return target, 0, "", errors.New("برای اخطار، روی پیام کاربر ریپلای کنید یا شناسه/@username را همراه علت بنویسید")
+			return target, 0, "", errors.New(msgParseCommandTarget02)
 		}
 		targetIndex := -1
 		for i, token := range work {
@@ -3167,7 +3022,7 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 			targetIndex = 0
 		}
 		if targetIndex < 0 {
-			return target, 0, "", errors.New("هدف اخطار مشخص نیست؛ از ریپلای یا شناسه عددی/@username استفاده کنید")
+			return target, 0, "", errors.New(msgParseCommandTarget03)
 		}
 		targetToken = work[targetIndex]
 		reasonParts := append([]string(nil), work[:targetIndex]...)
@@ -3175,7 +3030,7 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 		reason = strings.TrimSpace(strings.Join(reasonParts, " "))
 	} else {
 		if len(work) == 0 {
-			return target, minutes, "", errors.New("کاربر هدف مشخص نشده است؛ روی پیام او ریپلای کنید یا @username/شناسه عددی را اضافه کنید")
+			return target, minutes, "", errors.New(msgParseCommandTarget04)
 		}
 		targetToken = strings.TrimSpace(work[len(work)-1])
 	}
@@ -3186,7 +3041,7 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 		if err != nil {
 			known, lookupErr := h.owners.FindBotUserByUsername(ctx, username)
 			if lookupErr != nil {
-				return target, 0, "", errors.New("این یوزرنیم هنوز برای ربات شناخته‌شده نیست؛ کاربر باید یک‌بار ربات را /start کند یا شناسه عددی بدهید")
+				return target, 0, "", errors.New(msgParseCommandTarget05)
 			}
 			m = Member{TelegramID: known.TelegramID, Username: known.Username, Name: strings.TrimSpace(known.FirstName + " " + known.LastName)}
 			_ = repo.UpsertMember(ctx, m)
@@ -3195,7 +3050,7 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 	} else {
 		id, ok := parsePositiveMinutes(targetToken)
 		if !ok {
-			return target, 0, "", errors.New("شناسه کاربر معتبر نیست؛ از شناسه عددی یا @username استفاده کنید")
+			return target, 0, "", errors.New(msgParseCommandTarget06)
 		}
 		target = Member{TelegramID: id}
 		if m, lookupErr := repo.FindMemberByID(ctx, id); lookupErr == nil {
@@ -3245,7 +3100,7 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *ModerationR
 		var err error
 		until, err = minutesFromNow(minutes)
 		if err != nil {
-			return "", fmt.Errorf("مدت بن خارج از محدوده قابل ذخیره است")
+			return "", fmt.Errorf(msgApplyBan01)
 		}
 	}
 	if err := h.ensureTargetCanBeModerated(groupID, target.TelegramID); err != nil {
@@ -3259,10 +3114,10 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *ModerationR
 		var err error
 		previous, err = repo.FindSchedule(ctx, "unban", target.TelegramID)
 		if err != nil {
-			return "", fmt.Errorf("خواندن زمان‌بندی قبلی بن ناموفق بود: %w", err)
+			return "", fmt.Errorf(msgApplyBan02, err)
 		}
 		if err := repo.CancelSchedule(ctx, "unban", target.TelegramID); err != nil {
-			return "", fmt.Errorf("حذف زمان‌بندی قبلی بن ناموفق بود: %w", err)
+			return "", fmt.Errorf(msgApplyBan03, err)
 		}
 	}
 
@@ -3270,13 +3125,13 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *ModerationR
 		if previous != nil {
 			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
 		}
-		return "", fmt.Errorf("تلگرام درخواست بن را نپذیرفت: %w", err)
+		return "", fmt.Errorf(msgApplyBan04, err)
 	}
 
 	if minutes > 0 {
 		if err := repo.Schedule(ctx, "unban", target.TelegramID, actorID, until); err != nil {
 			_ = h.bot.Unban(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID}, true)
-			return "", fmt.Errorf("ذخیره زمان رفع بن ناموفق بود؛ برای جلوگیری از بن دائمی ناخواسته، کاربر از بن خارج شد: %w", err)
+			return "", fmt.Errorf(msgApplyBan05, err)
 		}
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "temporary_ban", TargetID: target.TelegramID, Username: target.Username, Details: fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))})
 		return messageTemporaryBan(memberDisplay(target), minutes, formatJalaliDateTime(until)), nil
@@ -3292,7 +3147,7 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 		var err error
 		until, err = minutesFromNow(minutes)
 		if err != nil {
-			return "", fmt.Errorf("مدت سکوت خارج از محدوده قابل ذخیره است")
+			return "", fmt.Errorf(msgApplyMute01)
 		}
 	}
 	if err := h.ensureTargetCanBeModerated(groupID, target.TelegramID); err != nil {
@@ -3303,20 +3158,20 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 	// replace the original snapshot with the already-restricted permissions.
 	snapshot, err := repo.FindMutePermissionSnapshot(ctx, target.TelegramID)
 	if err != nil {
-		return "", fmt.Errorf("خواندن دسترسی‌های قبلی کاربر ناموفق بود: %w", err)
+		return "", fmt.Errorf(msgApplyMute02, err)
 	}
 	createdSnapshot := false
 	if snapshot == nil {
 		member, memberErr := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID})
 		if memberErr != nil {
-			return "", fmt.Errorf("دریافت دسترسی‌های فعلی کاربر ناموفق بود: %w", memberErr)
+			return "", fmt.Errorf(msgApplyMute03, memberErr)
 		}
 		original, captureErr := h.captureOriginalMemberRights(groupID, member)
 		if captureErr != nil {
 			return "", captureErr
 		}
 		if err := repo.SaveMutePermissionSnapshot(ctx, target.TelegramID, original); err != nil {
-			return "", fmt.Errorf("ذخیره دسترسی‌های قبل از سکوت ناموفق بود: %w", err)
+			return "", fmt.Errorf(msgApplyMute04, err)
 		}
 		createdSnapshot = true
 		// Re-read the canonical row in case two moderation commands raced.
@@ -3325,7 +3180,7 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 			if err == nil {
 				err = fmt.Errorf("snapshot was not available after saving")
 			}
-			return "", fmt.Errorf("تأیید ذخیره دسترسی‌های قبلی ناموفق بود: %w", err)
+			return "", fmt.Errorf(msgApplyMute05, err)
 		}
 	}
 
@@ -3336,13 +3191,13 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 			if createdSnapshot {
 				_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
 			}
-			return "", fmt.Errorf("خواندن زمان‌بندی قبلی سکوت ناموفق بود: %w", err)
+			return "", fmt.Errorf(msgApplyMute06, err)
 		}
 		if err := repo.CancelSchedule(ctx, "unmute", target.TelegramID); err != nil {
 			if createdSnapshot {
 				_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
 			}
-			return "", fmt.Errorf("حذف زمان‌بندی قبلی سکوت ناموفق بود: %w", err)
+			return "", fmt.Errorf(msgApplyMute07, err)
 		}
 	}
 
@@ -3355,7 +3210,7 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 		if createdSnapshot {
 			_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
 		}
-		return "", fmt.Errorf("تلگرام درخواست سکوت را نپذیرفت: %w", err)
+		return "", fmt.Errorf(msgApplyMute08, err)
 	}
 
 	if minutes > 0 {
@@ -3368,9 +3223,9 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 			if restoreErr == nil {
 				_ = repo.CancelSchedule(ctx, "unmute", target.TelegramID)
 				_ = repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID)
-				return "", fmt.Errorf("ذخیره زمان رفع سکوت ناموفق بود؛ دسترسی‌های قبلی کاربر بازیابی شدند: %w", err)
+				return "", fmt.Errorf(msgApplyMute09, err)
 			}
-			return "", fmt.Errorf("ذخیره زمان رفع سکوت ناموفق بود و بازیابی دسترسی‌ها نیز شکست خورد؛ snapshot برای بازیابی نگه داشته شد: save=%v; restore=%w", err, restoreErr)
+			return "", fmt.Errorf(msgApplyMute10, err, restoreErr)
 		}
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "temporary_mute", TargetID: target.TelegramID, Username: target.Username, Details: fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))})
 		return messageTemporaryMute(memberDisplay(target), minutes, formatJalaliDateTime(until)), nil
@@ -3383,16 +3238,16 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 func (h *Handler) applyUnban(ctx context.Context, groupID int64, repo *ModerationRepository, actorID int64, role string, target Member) (string, error) {
 	previous, err := repo.FindSchedule(ctx, "unban", target.TelegramID)
 	if err != nil {
-		return "", fmt.Errorf("خواندن زمان‌بندی رفع بن ناموفق بود: %w", err)
+		return "", fmt.Errorf(msgApplyUnban01, err)
 	}
 	if err := repo.CancelSchedule(ctx, "unban", target.TelegramID); err != nil {
-		return "", fmt.Errorf("لغو زمان‌بندی قبلی بن ناموفق بود: %w", err)
+		return "", fmt.Errorf(msgApplyUnban02, err)
 	}
 	if err := h.bot.Unban(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID}, true); err != nil {
 		if previous != nil {
 			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
 		}
-		return "", fmt.Errorf("تلگرام درخواست رفع بن را نپذیرفت: %w", err)
+		return "", fmt.Errorf(msgApplyUnban03, err)
 	}
 	_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "unban", TargetID: target.TelegramID, Username: target.Username, Details: "manual unban"})
 	return messageUserUnbanned(memberDisplay(target)), nil
@@ -3407,12 +3262,12 @@ func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *Moderati
 		return "", errors.New(msgTargetNotInGroup)
 	}
 	if member.Role == tele.Creator || member.Role == tele.Administrator {
-		return "", errors.New("برای رفع محدودیت مدیر تلگرامی، باید دسترسی مدیریتی او از طریق تلگرام تغییر کند")
+		return "", errors.New(msgApplyUnmute01)
 	}
 
 	snapshot, err := repo.FindMutePermissionSnapshot(ctx, target.TelegramID)
 	if err != nil {
-		return "", fmt.Errorf("خواندن دسترسی‌های ذخیره‌شده برای رفع سکوت ناموفق بود: %w", err)
+		return "", fmt.Errorf(msgApplyUnmute02, err)
 	}
 	var restoreRights tele.Rights
 	if snapshot != nil {
@@ -3422,25 +3277,25 @@ func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *Moderati
 		// no original snapshot exists, so restore the current group defaults.
 		restoreRights, err = h.defaultMemberRights(groupID)
 		if err != nil {
-			return "", fmt.Errorf("دسترسی‌های پیش‌فرض گروه برای بازیابی قابل دریافت نیست: %w", err)
+			return "", fmt.Errorf(msgApplyUnmute03, err)
 		}
 	}
 
 	previous, err := repo.FindSchedule(ctx, "unmute", target.TelegramID)
 	if err != nil {
-		return "", fmt.Errorf("خواندن زمان‌بندی قبلی رفع سکوت ناموفق بود: %w", err)
+		return "", fmt.Errorf(msgApplyUnmute04, err)
 	}
 	if err := repo.CancelSchedule(ctx, "unmute", target.TelegramID); err != nil {
-		return "", fmt.Errorf("لغو زمان‌بندی قبلی سکوت ناموفق بود: %w", err)
+		return "", fmt.Errorf(msgApplyUnmute05, err)
 	}
 	if err := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: target.TelegramID}, Rights: restoreRights}); err != nil {
 		if previous != nil {
 			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
 		}
-		return "", fmt.Errorf("تلگرام درخواست بازیابی کامل دسترسی‌های قبلی را نپذیرفت: %w", err)
+		return "", fmt.Errorf(msgApplyUnmute06, err)
 	}
 	if err := repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID); err != nil {
-		return "", fmt.Errorf("دسترسی‌ها بازیابی شدند، اما پاک‌کردن snapshot ناموفق بود: %w", err)
+		return "", fmt.Errorf(msgApplyUnmute07, err)
 	}
 	_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "unmute", TargetID: target.TelegramID, Username: target.Username, Details: "restored saved pre-mute permissions"})
 	return messageUserUnmuted(memberDisplay(target)), nil
@@ -3448,7 +3303,7 @@ func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *Moderati
 
 func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 	if targetID <= 0 {
-		return errors.New("شناسه کاربر معتبر نیست")
+		return errors.New(msgEnsureTargetCanBeModerated01)
 	}
 	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: targetID})
 	if err != nil {
@@ -3458,7 +3313,7 @@ func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 		return errors.New(msgTargetNotInGroup)
 	}
 	if member.Role == tele.Creator || member.Role == tele.Administrator {
-		return errors.New("امکان بن یا سکوت مالک و مدیر تلگرامی گروه وجود ندارد؛ ابتدا سطح مدیر تلگرامی را تغییر دهید")
+		return errors.New(msgEnsureTargetCanBeModerated02)
 	}
 	return nil
 }
@@ -3497,7 +3352,7 @@ func formatModerationMembers(title string, members []Member) string {
 	var b strings.Builder
 	b.WriteString("<b>" + html.EscapeString(title) + "</b>")
 	if len(members) == 0 {
-		b.WriteString("\n\nفهرست خالی است.")
+		b.WriteString(msgFormatModerationMembers01)
 		return b.String()
 	}
 	for i, m := range members {
@@ -3506,9 +3361,9 @@ func formatModerationMembers(title string, members []Member) string {
 			fmt.Fprintf(&b, "\n🔗 @%s", html.EscapeString(m.Username))
 		}
 		if m.ExpiresAtUnix != nil {
-			fmt.Fprintf(&b, "\n⏳ انقضا: <code>%s</code>", formatJalaliDateTime(*m.ExpiresAtUnix))
-		} else if strings.Contains(title, "ویژه") {
-			b.WriteString("\n♾ اعتبار: نامحدود")
+			fmt.Fprintf(&b, msgFormatModerationMembers02, formatJalaliDateTime(*m.ExpiresAtUnix))
+		} else if strings.Contains(title, msgFormatModerationMembers03) {
+			b.WriteString(msgFormatModerationMembers04)
 		}
 	}
 	return b.String()
@@ -3521,143 +3376,143 @@ func memberDisplay(m Member) string {
 	if m.Username != "" {
 		return "@" + strings.TrimPrefix(m.Username, "@")
 	}
-	return fmt.Sprintf("کاربر %d", m.TelegramID)
+	return fmt.Sprintf(msgMemberDisplay01, m.TelegramID)
 }
 
 // ==================== messages.go ====================
 const (
-	msgTargetNotInGroup        = "⛔ کاربر در گروه حضور ندارد؛ ابتدا باید عضو گروه شود تا امکان اجرای این دستور فراهم شود."
-	msgTargetMembershipUnknown = "⚠️ وضعیت عضویت کاربر در گروه قابل بررسی نیست. لطفاً دسترسی‌های ربات را بررسی کنید."
-	msgBanFailed               = "❌ اجرای مسدودسازی ناموفق بود: "
-	msgUnbanFailed             = "❌ رفع مسدودسازی ناموفق بود: "
-	msgMuteFailed              = "❌ اعمال محدودیت سکوت ناموفق بود: "
-	msgUnmuteFailed            = "❌ رفع محدودیت سکوت ناموفق بود: "
+	msgTargetNotInGroup        = msgGlobal16
+	msgTargetMembershipUnknown = msgGlobal17
+	msgBanFailed               = msgGlobal18
+	msgUnbanFailed             = msgGlobal19
+	msgMuteFailed              = msgGlobal20
+	msgUnmuteFailed            = msgGlobal21
 
-	msgGroupLookupFailed      = "❌ بررسی اطلاعات گروه ناموفق بود: "
-	msgGroupProvisionFailed   = "❌ آماده‌سازی پایگاه داده گروه ناموفق بود: "
-	msgGroupDatabaseFailed    = "❌ اتصال به پایگاه داده اختصاصی گروه ناموفق بود: "
-	msgPermissionCheckFailed  = "⚠️ بررسی مجوز اجرای دستور ناموفق بود."
-	msgNoModerationPermission = "⛔ شما مجوز اجرای دستورات مدیریتی Wolf Security را ندارید."
-	msgAdminsListFailed       = "❌ دریافت فهرست مدیران ناموفق بود."
-	msgSpecialListFailed      = "❌ دریافت فهرست کاربران ویژه ناموفق بود."
-	msgProtectedAccount       = "⛔ این حساب محافظت‌شده است و این عملیات روی آن اجرا نمی‌شود."
-	msgTargetRoleCheckFailed  = "⚠️ بررسی سطح دسترسی کاربر هدف ناموفق بود."
-	msgPeerAdminActionDenied  = "⛔ مدیران هم‌سطح نمی‌توانند یکدیگر را بن، سکوت یا اخطار کنند."
-	msgAddAdminFailed         = "❌ ثبت مدیر ناموفق بود: "
-	msgAdminNotFound          = "❌ این کاربر در فهرست مدیران ربات وجود ندارد."
-	msgSpecialAddFailed       = "❌ ثبت کاربر ویژه ناموفق بود."
-	msgSpecialDurationInvalid = "❌ مدت اعتبار واردشده بیش از محدوده قابل ذخیره است."
-	msgSpecialNotFound        = "❌ این کاربر در فهرست ویژه وجود ندارد."
-	msgWarningsClearFailed    = "❌ حذف اخطارها ناموفق بود: "
-	msgNoWarnings             = "ℹ️ برای این کاربر اخطاری ثبت نشده است."
-	msgWarningAddFailed       = "❌ ثبت اخطار ناموفق بود."
+	msgGroupLookupFailed      = msgGlobal22
+	msgGroupProvisionFailed   = msgGlobal23
+	msgGroupDatabaseFailed    = msgGlobal24
+	msgPermissionCheckFailed  = msgGlobal25
+	msgNoModerationPermission = msgGlobal26
+	msgAdminsListFailed       = msgSendOwnerModerationList01
+	msgSpecialListFailed      = msgGlobal27
+	msgProtectedAccount       = msgGlobal28
+	msgTargetRoleCheckFailed  = msgGlobal29
+	msgPeerAdminActionDenied  = msgGlobal30
+	msgAddAdminFailed         = msgCompleteOwnerAction02
+	msgAdminNotFound          = msgGlobal31
+	msgSpecialAddFailed       = msgCompleteOwnerAction08
+	msgSpecialDurationInvalid = msgGlobal32
+	msgSpecialNotFound        = msgCompleteOwnerAction11
+	msgWarningsClearFailed    = msgGlobal33
+	msgNoWarnings             = msgGlobal34
+	msgWarningAddFailed       = msgCompleteOwnerAction19
 )
 
 func messageUserBanned(target string) string {
-	return fmt.Sprintf("🚫 کاربر «%s» با موفقیت از گروه مسدود شد.", html.EscapeString(target))
+	return fmt.Sprintf(msgMessageUserBanned01, html.EscapeString(target))
 }
 
 func messageUserUnbanned(target string) string {
-	return fmt.Sprintf("✅ کاربر «%s» با موفقیت رفع مسدودی شد.", html.EscapeString(target))
+	return fmt.Sprintf(msgMessageUserUnbanned01, html.EscapeString(target))
 }
 
 func messageUserMuted(target string) string {
-	return fmt.Sprintf("🔇 محدودیت ارسال پیام برای کاربر «%s» با موفقیت اعمال شد.", html.EscapeString(target))
+	return fmt.Sprintf(msgMessageUserMuted01, html.EscapeString(target))
 }
 
 func messageUserUnmuted(target string) string {
-	return fmt.Sprintf("✅ محدودیت سکوت کاربر «%s» با موفقیت لغو شد و دسترسی‌های پیشین او بازیابی شدند.", html.EscapeString(target))
+	return fmt.Sprintf(msgMessageUserUnmuted01, html.EscapeString(target))
 }
 
 func messageTemporaryBan(target string, minutes int64, until string) string {
-	return fmt.Sprintf("🚫 کاربر «%s» به مدت %s دقیقه از گروه مسدود شد.\n⏰ زمان رفع خودکار مسدودی: <code>%s</code>", html.EscapeString(target), persianDigits(fmt.Sprintf("%d", minutes)), until)
+	return fmt.Sprintf(msgMessageTemporaryBan01, html.EscapeString(target), persianDigits(fmt.Sprintf("%d", minutes)), until)
 }
 
 func messageTemporaryMute(target string, minutes int64, until string) string {
-	return fmt.Sprintf("🔇 محدودیت ارسال پیام برای کاربر «%s» به مدت %s دقیقه اعمال شد.\n⏰ زمان رفع خودکار سکوت: <code>%s</code>", html.EscapeString(target), persianDigits(fmt.Sprintf("%d", minutes)), until)
+	return fmt.Sprintf(msgMessageTemporaryMute01, html.EscapeString(target), persianDigits(fmt.Sprintf("%d", minutes)), until)
 }
 
 func messageAdminAdded(target string, userID int64) string {
-	return fmt.Sprintf("✅ کاربر «%s» با شناسه <code>%s</code> به مدیران ربات این گروه افزوده شد.", html.EscapeString(target), persianDigits(fmt.Sprintf("%d", userID)))
+	return fmt.Sprintf(msgMessageAdminAdded01, html.EscapeString(target), persianDigits(fmt.Sprintf("%d", userID)))
 }
 
 func messageAdminRemoved(target string) string {
-	return fmt.Sprintf("✅ دسترسی مدیریتی ربات برای کاربر «%s» با موفقیت لغو شد.", html.EscapeString(target))
+	return fmt.Sprintf(msgMessageAdminRemoved01, html.EscapeString(target))
 }
 
 func messageSpecialAdded(target, detail string) string {
-	return fmt.Sprintf("⭐ کاربر «%s» به فهرست کاربران ویژه افزوده شد.\n⏳ اعتبار: %s", html.EscapeString(target), html.EscapeString(detail))
+	return fmt.Sprintf(msgMessageSpecialAdded01, html.EscapeString(target), html.EscapeString(detail))
 }
 
 func messageSpecialRemoved(target string) string {
-	return fmt.Sprintf("✅ وضعیت ویژه کاربر «%s» با موفقیت لغو شد.", html.EscapeString(target))
+	return fmt.Sprintf(msgMessageSpecialRemoved01, html.EscapeString(target))
 }
 
 func messageWarningsCleared(count int64, target string) string {
-	return fmt.Sprintf("✅ تعداد %s اخطار از سوابق کاربر «%s» حذف شد.", persianDigits(fmt.Sprintf("%d", count)), html.EscapeString(target))
+	return fmt.Sprintf(msgMessageWarningsCleared01, persianDigits(fmt.Sprintf("%d", count)), html.EscapeString(target))
 }
 
 func messageWarningAdded(target, reason string, count int64) string {
-	return fmt.Sprintf("⚠️ برای کاربر «%s» یک اخطار ثبت شد.\n📝 علت: %s\n🔢 تعداد اخطارهای ثبت‌شده: %s", html.EscapeString(target), html.EscapeString(reason), persianDigits(fmt.Sprintf("%d", count)))
+	return fmt.Sprintf(msgMessageWarningAdded01, html.EscapeString(target), html.EscapeString(reason), persianDigits(fmt.Sprintf("%d", count)))
 }
 
 // ==================== keyboards.go ====================
 const (
-	CreatorGroups    = "👥 مدیریت گروه‌ها"
-	CreatorMandatory = "📢 مدیریت کانال و گروه اجباری"
-	CreatorStats     = "📊 گزارش و آمار"
-	CreatorBroadcast = "📣 پیام همگانی"
-	CreatorSecurity  = "🛡️ مدیریت امنیت و دسترسی"
-	CreatorServer    = "🖥️ مدیریت سرور"
-	CreatorAudit     = "📜 گزارش رخدادها"
-	CreatorBackup    = "💾 پشتیبان‌گیری و بازیابی"
-	CreatorSettings  = "⚙️ تنظیمات عمومی ربات"
+	CreatorGroups    = msgGlobal35
+	CreatorMandatory = msgGlobal36
+	CreatorStats     = msgGlobal37
+	CreatorBroadcast = msgGlobal38
+	CreatorSecurity  = msgGlobal39
+	CreatorServer    = msgGlobal40
+	CreatorAudit     = msgGlobal41
+	CreatorBackup    = msgGlobal42
+	CreatorSettings  = msgGlobal43
 
-	CreatorBackToPanel     = "🔙 بازگشت به پنل سازنده"
-	CreatorBackStep        = "🔙 بازگشت به مرحله قبل"
-	CreatorBroadcastSend   = "✅ ارسال همگانی"
-	CreatorBroadcastCancel = "❌ لغو ارسال"
-	CreatorMaintenanceOn   = "🟢 فعال‌سازی تعمیرات"
-	CreatorMaintenanceOff  = "🔴 غیرفعال‌سازی تعمیرات"
-	CreatorBackupNow       = "📦 ساخت و ارسال پشتیبان"
-	CreatorRestoreFile     = "♻️ دریافت فایل بازیابی"
+	CreatorBackToPanel     = msgGlobal44
+	CreatorBackStep        = msgGlobal45
+	CreatorBroadcastSend   = msgGlobal46
+	CreatorBroadcastCancel = msgGlobal47
+	CreatorMaintenanceOn   = msgGlobal48
+	CreatorMaintenanceOff  = msgGlobal49
+	CreatorBackupNow       = msgGlobal50
+	CreatorRestoreFile     = msgGlobal51
 
-	CreatorAddOwner     = "➕ ثبت مالک جدید"
-	CreatorListOwners   = "📋 فهرست مالکان"
-	CreatorSearchOwner  = "🔍 جستجوی مالک"
-	CreatorEnableOwner  = "✅ فعال‌سازی مالک"
-	CreatorDisableOwner = "⛔ غیرفعال‌سازی مالک"
-	CreatorDeleteOwner  = "🗑 حذف مالک"
+	CreatorAddOwner     = msgGlobal52
+	CreatorListOwners   = msgGlobal53
+	CreatorSearchOwner  = msgGlobal54
+	CreatorEnableOwner  = msgGlobal55
+	CreatorDisableOwner = msgGlobal56
+	CreatorDeleteOwner  = msgGlobal57
 
-	MandatoryAddChannel = "📣 افزودن کانال"
-	MandatoryAddGroup   = "👥 افزودن گروه"
-	MandatoryEdit       = "✏️ تغییر مقصد عضویت"
-	MandatoryDelete     = "🗑 حذف مقصد"
-	MandatoryCheck      = "🔎 بررسی عضویت"
-	MandatoryStatus     = "🔔 وضعیت جوین اجباری"
+	MandatoryAddChannel = msgGlobal58
+	MandatoryAddGroup   = msgGlobal59
+	MandatoryEdit       = msgGlobal60
+	MandatoryDelete     = msgGlobal61
+	MandatoryCheck      = msgGlobal62
+	MandatoryStatus     = msgGlobal63
 
-	MandatoryJoinConfirm = "✅ تایید عضویت"
+	MandatoryJoinConfirm = msgGlobal64
 
-	OwnerGroup   = "⚙️ مدیریت گروه"
-	OwnerAdmins  = "🛡️ مدیریت مدیران"
-	OwnerSpecial = "⭐ مدیریت ویژه"
-	OwnerMembers = "👥 مدیریت اعضا"
+	OwnerGroup   = msgGlobal65
+	OwnerAdmins  = msgGlobal66
+	OwnerSpecial = msgGlobal67
+	OwnerMembers = msgGlobal68
 
-	OwnerBackToPanel = "🔙 بازگشت به پنل مالک گروه"
-	OwnerBackStep    = "🔙 بازگشت به مرحله قبل"
+	OwnerBackToPanel = msgGlobal69
+	OwnerBackStep    = msgGlobal45
 
-	OwnerAdminAdd      = "➕ تنظیم مدیر"
-	OwnerAdminList     = "📋 فهرست مدیران"
-	OwnerAdminRemove   = "🗑 حذف مدیر"
-	OwnerSpecialAdd    = "➕ تنظیم ویژه"
-	OwnerSpecialTimed  = "⏳ تنظیم ویژه زمان‌دار"
-	OwnerSpecialList   = "📋 فهرست ویژه"
-	OwnerSpecialRemove = "🗑 حذف ویژه"
-	OwnerBan           = "🚫 بن دائمی"
-	OwnerBanTimed      = "⏱ بن موقت"
-	OwnerMute          = "🔇 سکوت دائمی"
-	OwnerMuteTimed     = "⏱ سکوت موقت"
-	OwnerWarn          = "⚠️ اخطار"
+	OwnerAdminAdd      = msgGlobal70
+	OwnerAdminList     = msgOwnerActionGuide09
+	OwnerAdminRemove   = msgGlobal71
+	OwnerSpecialAdd    = msgGlobal72
+	OwnerSpecialTimed  = msgGlobal73
+	OwnerSpecialList   = msgOwnerActionGuide23
+	OwnerSpecialRemove = msgGlobal74
+	OwnerBan           = msgGlobal75
+	OwnerBanTimed      = msgGlobal76
+	OwnerMute          = msgGlobal77
+	OwnerMuteTimed     = msgGlobal78
+	OwnerWarn          = msgGlobal79
 )
 
 func styled(m *tele.ReplyMarkup, text string, style tele.ButtonStyle) tele.Btn {
@@ -3794,7 +3649,7 @@ func CreatorBackupMenu() *tele.ReplyMarkup {
 
 func CreatorRestoreConfirmKeyboard() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
-	m.Reply(m.Row(styled(m, "تأیید بازیابی", tele.ButtonStyleDanger), styled(m, "لغو بازیابی", tele.ButtonStylePrimary)))
+	m.Reply(m.Row(styled(m, msgPanelButton02, tele.ButtonStyleDanger), styled(m, msgPanelButton03, tele.ButtonStylePrimary)))
 	return m
 }
 
@@ -3808,15 +3663,15 @@ func MandatoryJoinConfirmKeyboard() *tele.ReplyMarkup {
 // They are intentionally NOT added to any Reply Keyboard or Inline Keyboard.
 // Help content is sent as a chat message when the user opens a feature section.
 const (
-	CreatorHelp          = "📖 راهنمای پنل سازنده"
-	CreatorGroupsHelp    = "📖 راهنمای مدیریت گروه‌ها"
-	CreatorMandatoryHelp = "📖 راهنمای عضویت اجباری"
-	CreatorFlowHelp      = "📖 راهنمای مراحل سازنده"
+	CreatorHelp          = msgGlobal80
+	CreatorGroupsHelp    = msgGlobal81
+	CreatorMandatoryHelp = msgGlobal82
+	CreatorFlowHelp      = msgGlobal83
 
-	OwnerHelp        = "📖 راهنمای پنل مالک گروه"
-	OwnerGroupHelp   = "📖 راهنمای مدیریت گروه"
-	OwnerAdminHelp   = "📖 راهنمای مدیریت مدیران"
-	OwnerSpecialHelp = "📖 راهنمای مدیریت کاربران ویژه"
-	OwnerMembersHelp = "📖 راهنمای مدیریت اعضا"
-	OwnerFlowHelp    = "📖 راهنمای مراحل مالک گروه"
+	OwnerHelp        = msgGlobal84
+	OwnerGroupHelp   = msgGlobal85
+	OwnerAdminHelp   = msgGlobal86
+	OwnerSpecialHelp = msgGlobal87
+	OwnerMembersHelp = msgGlobal88
+	OwnerFlowHelp    = msgGlobal89
 )
