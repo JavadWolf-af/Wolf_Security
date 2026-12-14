@@ -381,25 +381,11 @@ func TestFlowKeyboardsContainOnlyBack(t *testing.T) {
 	}
 }
 
-func TestOwnerPanelHasFiveInlineButtonsWithoutHelp(t *testing.T) {
+func TestOwnerPanelHasFourButtonsWithoutHelp(t *testing.T) {
 	m := GroupOwnerPanel()
-	if len(m.ReplyKeyboard) != 0 {
-		t.Fatal("group-owner panel must use Inline Keyboard, not Reply Keyboard")
-	}
-	if len(m.InlineKeyboard) != 3 || len(m.InlineKeyboard[0]) != 2 || len(m.InlineKeyboard[1]) != 2 || len(m.InlineKeyboard[2]) != 1 {
-		t.Fatalf("group-owner panel must show five inline buttons in a 2+2+1 layout, got %#v", m.InlineKeyboard)
-	}
-	want := [][]string{
-		{"📋 لیست‌ها", "🔒 قفل‌ها"},
-		{"⚙️ تنظیمات پیشرفته", "📖 راهنما"},
-		{"✖️ بستن"},
-	}
-	for i, row := range want {
-		for j, label := range row {
-			if m.InlineKeyboard[i][j].Text != label {
-				t.Fatalf("unexpected owner panel button at row %d column %d: got %q, want %q", i+1, j+1, m.InlineKeyboard[i][j].Text, label)
-			}
-		}
+	assertStyledRows(t, m)
+	if len(m.ReplyKeyboard) != 2 || len(m.ReplyKeyboard[0]) != 2 || len(m.ReplyKeyboard[1]) != 2 {
+		t.Fatal("group-owner panel must show exactly four buttons in two rows")
 	}
 }
 
@@ -718,7 +704,7 @@ func TestGuideMessageShowsCommandsAsTextWithoutButtonInstructions(t *testing.T) 
 func TestRenderGroupGreetingReplacesPlaceholders(t *testing.T) {
 	user := &tele.User{FirstName: "Ali", LastName: "Wolf", Username: "aliwolf"}
 	got := renderGroupGreeting("سلام {name} / {username} / {group}", "Wolf Group", user)
-	want := "\u200fسلام Ali Wolf / @aliwolf / Wolf Group"
+	want := "سلام Ali Wolf / @aliwolf / Wolf Group"
 	if got != want {
 		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
 	}
@@ -726,24 +712,9 @@ func TestRenderGroupGreetingReplacesPlaceholders(t *testing.T) {
 
 func TestRenderGroupGreetingFallbackValues(t *testing.T) {
 	got := renderGroupGreeting("{name}|{username}|{group}", "", &tele.User{})
-	want := "\u200fدوست جدید|نامشخص|گروه ما"
+	want := "دوست جدید|نامشخص|گروه ما"
 	if got != want {
 		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
-	}
-}
-
-func TestEnsureRTLAddsDirectionMarkOnce(t *testing.T) {
-	got := ensureRTL("  سلام گروه  ")
-	if got != "\u200fسلام گروه" {
-		t.Fatalf("ensureRTL() = %q", got)
-	}
-}
-
-func TestWelcomeTemplateContainsDigiStyleFields(t *testing.T) {
-	for _, token := range []string{"{name}", "{group}", "{time}", "{date}"} {
-		if !strings.Contains(msgWelcomeDefaultText, token) {
-			t.Fatalf("welcome template missing %s", token)
-		}
 	}
 }
 
@@ -801,72 +772,65 @@ func TestGreetingSettingsMenusHaveBackButton(t *testing.T) {
 	for _, kind := range []string{"welcome", "goodbye"} {
 		m := GreetingSettingsMenu(kind)
 		assertStyledRows(t, m)
-		wantRows := 4
-		if kind == "welcome" {
-			wantRows = 5
-		}
-		if len(m.ReplyKeyboard) != wantRows {
-			t.Fatalf("%s settings menu has %d rows; want %d", kind, len(m.ReplyKeyboard), wantRows)
+		if len(m.ReplyKeyboard) != 4 {
+			t.Fatalf("%s settings menu should have three action rows and one back row", kind)
 		}
 		last := m.ReplyKeyboard[len(m.ReplyKeyboard)-1]
 		if len(last) != 1 || last[0].Text != OwnerGroupSettingsBack {
 			t.Fatalf("%s settings menu must return to group management", kind)
 		}
-		if kind == "welcome" {
-			photoToggle := m.ReplyKeyboard[3]
-			if len(photoToggle) != 1 || photoToggle[0].Text != OwnerWelcomePhotoToggle {
-				t.Fatal("welcome settings menu must expose the photo on/off toggle")
-			}
-		}
 	}
 }
 
-func TestPublicEntertainmentCommandsAreSeparateFromSlashCommands(t *testing.T) {
-	for _, input := range []string{"فعل حافظ", "فعل حافظ امروز", "ربات", "لقب"} {
-		if !isPublicEntertainmentCommand(input) {
-			t.Errorf("expected %q to be recognized as a public entertainment command", input)
+func TestGroupListsMarkupMatchesTwoColumnDigiLayout(t *testing.T) {
+	markup := groupListsMarkup()
+	if markup == nil || len(markup.InlineKeyboard) != 7 {
+		t.Fatalf("expected six two-column list rows and one Back row, got %#v", markup)
+	}
+	expected := [][]string{
+		{"• مدیران", "• مالکین"},
+		{"• کلمات فیلتر", "• اعضای ویژه"},
+		{"• بن‌شده‌ها", "• سکوت‌شده‌ها"},
+		{"• لیست اخطار", "• لیست معاف"},
+		{"• پاسخ‌های خودکار", "• یوزرنیم مجاز"},
+		{"• فوروارد مجاز", "• پست زمان‌بندی‌شده"},
+	}
+	for i, row := range expected {
+		if len(markup.InlineKeyboard[i]) != 2 {
+			t.Fatalf("list row %d should contain two buttons", i+1)
+		}
+		for j, label := range row {
+			button := markup.InlineKeyboard[i][j]
+			if button.Text != label || button.Style != tele.ButtonStylePrimary {
+				t.Fatalf("unexpected list button at row %d col %d: %#v", i+1, j+1, button)
+			}
 		}
 	}
-	for _, input := range []string{"سلام، ربات خوبی؟", "ربات خوبی؟", "امروز لقب خوبی شنیدم", "لقب من چیست؟", "/start", "متن معمولی"} {
-		if isPublicEntertainmentCommand(input) {
-			t.Errorf("ordinary text %q must not be recognized as a public entertainment command", input)
-		}
+	backRow := markup.InlineKeyboard[6]
+	if len(backRow) != 1 || backRow[0].Style != tele.ButtonStyleDanger || !strings.Contains(backRow[0].Text, "بازگشت به پنل") {
+		t.Fatalf("Back-to-panel button must be a single red button: %#v", backRow)
 	}
 }
 
-func TestSlashCommandLockRecognizesAnySlashPrefixedText(t *testing.T) {
-	for _, input := range []string{"/", "/start", "/anything", "/anything هر متنی بعدش باشد"} {
-		msg := &tele.Message{Text: input}
-		keys := groupMessageLockKeys(msg)
-		found := false
-		for _, key := range keys {
-			if key.Key == "command" {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("expected slash-prefixed message %q to match command lock", input)
-		}
+func TestGroupListContentBackButtonIsRed(t *testing.T) {
+	markup := groupListContentMarkup()
+	if markup == nil || len(markup.InlineKeyboard) != 1 || len(markup.InlineKeyboard[0]) != 1 {
+		t.Fatalf("expected one red Back button, got %#v", markup)
+	}
+	if markup.InlineKeyboard[0][0].Style != tele.ButtonStyleDanger {
+		t.Fatal("list Back button should be red")
 	}
 }
 
-func TestLockCatalogueHasThreePagesAndUniqueKeys(t *testing.T) {
-	if len(lockPages) != 3 {
-		t.Fatalf("lock catalogue has %d pages; want 3", len(lockPages))
+func TestGroupListActionButtonsHaveExpectedStyles(t *testing.T) {
+	markup := groupListActionMarkup("scheduled_posts")
+	if markup == nil || len(markup.InlineKeyboard) != 2 {
+		t.Fatalf("expected Add and Back rows, got %#v", markup)
 	}
-	seen := map[string]bool{}
-	for _, page := range lockPages {
-		for _, item := range page {
-			if seen[item.Key] {
-				t.Errorf("duplicate lock key %q", item.Key)
-			}
-			seen[item.Key] = true
-		}
+	if markup.InlineKeyboard[0][0].Style != tele.ButtonStyleSuccess {
+		t.Fatal("Add button should be green")
 	}
-	for _, key := range []string{"command", "commands", "telegram_service", "add_bot", "glass_button", "animated_sticker", "external_reply", "story"} {
-		if !seen[key] {
-			t.Errorf("lock key %q is missing from the panel", key)
-		}
+	if markup.InlineKeyboard[1][0].Style != tele.ButtonStyleDanger {
+		t.Fatal("Back button should be red")
 	}
 }

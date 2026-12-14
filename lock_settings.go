@@ -69,6 +69,89 @@ func groupPanelInline() *tele.ReplyMarkup {
 	return m
 }
 
+// groupListOption defines one independently addressable list in the group panel.
+type groupListOption struct {
+	Key   string
+	Label string
+}
+
+var groupListOptions = []groupListOption{
+	{Key: "admins", Label: "• مدیران"},
+	{Key: "owners", Label: "• مالکین"},
+	{Key: "filter_words", Label: "• کلمات فیلتر"},
+	{Key: "special", Label: "• اعضای ویژه"},
+	{Key: "banned", Label: "• بن‌شده‌ها"},
+	{Key: "muted", Label: "• سکوت‌شده‌ها"},
+	{Key: "warnings", Label: "• لیست اخطار"},
+	{Key: "exempt", Label: "• لیست معاف"},
+	{Key: "auto_replies", Label: "• پاسخ‌های خودکار"},
+	{Key: "allowed_usernames", Label: "• یوزرنیم مجاز"},
+	{Key: "allowed_forwards", Label: "• فوروارد مجاز"},
+	{Key: "scheduled_posts", Label: "• پست زمان‌بندی‌شده"},
+}
+
+func groupListsMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	rows := make([]tele.Row, 0, 7)
+	for i := 0; i < len(groupListOptions); i += 2 {
+		left := groupListOptions[i]
+		leftButton := m.Data(left.Label, "gl:"+left.Key, "")
+		leftButton.Style = tele.ButtonStylePrimary
+		if i+1 < len(groupListOptions) {
+			right := groupListOptions[i+1]
+			rightButton := m.Data(right.Label, "gl:"+right.Key, "")
+			rightButton.Style = tele.ButtonStylePrimary
+			rows = append(rows, m.Row(leftButton, rightButton))
+		} else {
+			rows = append(rows, m.Row(leftButton))
+		}
+	}
+	back := m.Data("◀ بازگشت به پنل", "gp:panel", "")
+	back.Style = tele.ButtonStyleDanger
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
+	return m
+}
+
+func groupListContentMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(back))
+	return m
+}
+
+func groupListActionMarkup(action string) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	labels := map[string]string{
+		"filter_words":      "➕ افزودن کلمه به لیست فیلتر",
+		"auto_replies":      "• مدیریت پاسخ‌ها",
+		"allowed_usernames": "➕ افزودن یوزرنیم به لیست مجاز",
+		"allowed_forwards":  "➕ افزودن کانال به لیست ویژه",
+		"scheduled_posts":   "➕ افزودن",
+	}
+	label := labels[action]
+	if label == "" {
+		label = "➕ افزودن"
+	}
+	add := m.Data(label, "gla:"+action, "")
+	add.Style = tele.ButtonStyleSuccess
+	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(add), m.Row(back))
+	return m
+}
+
+func groupAdminListMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	clear := m.Data("🧹 پاکسازی لیست", "gla:clear_admins", "")
+	clear.Style = tele.ButtonStyleDanger
+	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(clear), m.Row(back))
+	return m
+}
+
 func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *tele.ReplyMarkup {
 	if page < 1 || page > len(lockPages) {
 		page = 1
@@ -110,7 +193,7 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 		rows = append(rows, m.Row(nav...))
 	}
 	back := m.Data("◀ بازگشت به پنل", "gp:panel", "")
-	back.Style = tele.ButtonStylePrimary
+	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
 	return m
@@ -133,16 +216,22 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		case "gp:close":
 			return c.Edit("پنل بسته شد.", &tele.SendOptions{ReplyMarkup: nil})
 		case "gp:lists":
-			return c.Edit("📋 بخش لیست‌ها\n⏳ این قابلیت به‌زودی اضافه می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+			return h.showGroupLists(c)
 		case "gp:advanced":
-			return c.Edit("⚙️ تنظیمات پیشرفته\n⏳ این قابلیت به‌زودی اضافه می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+			return h.showGroupPanelPlaceholder(c, "⚙️ تنظیمات پیشرفته\n⏳ این قابلیت به‌زودی اضافه می‌شود.")
 		case "gp:help":
-			return c.Edit("📖 راهنما\n⏳ این قابلیت به‌زودی اضافه می‌شود.", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+			return h.showGroupPanelPlaceholder(c, "📖 راهنما\n⏳ این قابلیت به‌زودی اضافه می‌شود.")
 		case "gp:locks", "gp:locks:1":
 			return h.showLockPage(c, 1)
 		case "gp:panel":
-			return c.Edit("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+			return h.showGroupPanelPlaceholder(c, "• لطفاً بخش مورد نظر را انتخاب کنید:")
 		}
+	}
+	if strings.HasPrefix(data, "gl:") {
+		return h.showGroupList(c, strings.TrimPrefix(data, "gl:"))
+	}
+	if strings.HasPrefix(data, "gla:") {
+		return h.handleGroupListAction(c, strings.TrimPrefix(data, "gla:"))
 	}
 	if strings.HasPrefix(data, "lock:") {
 		parts := strings.Split(data, ":")
@@ -209,6 +298,275 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		return h.showLockPage(c, page)
 	}
 	return nil
+}
+
+func (h *Handler) showGroupPanelPlaceholder(c tele.Context, text string) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
+	}
+	return c.Edit(text, &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+}
+
+func (h *Handler) showGroupLists(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
+	}
+	return c.Edit("📋 بخش لیست‌ها :\n\nبا انتخاب هر گزینه، فهرست مربوط به همان گروه نمایش داده می‌شود.", &tele.SendOptions{ReplyMarkup: groupListsMarkup()})
+}
+
+func (h *Handler) showGroupList(c tele.Context, key string) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	var label string
+	valid := false
+	for _, option := range groupListOptions {
+		if option.Key == key {
+			valid, label = true, strings.TrimPrefix(option.Label, "• ")
+			break
+		}
+	}
+	if !valid {
+		return c.Respond(&tele.CallbackResponse{Text: "فهرست انتخاب‌شده معتبر نیست."})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دریافت اطلاعات فهرست ناموفق بود."})
+	}
+	repo := NewModerationRepository(db)
+
+	// These screens have dedicated Digi-style explanatory layouts. Their
+	// add/manage workflows will be connected when their storage tables are added.
+	switch key {
+	case "filter_words":
+		return c.Edit("• لیست عبارات فیلتر شده خالی است.\n\nبا افزودن کلمه به این لیست، ربات می‌تواند آن عبارت را در پیام‌های گروه تشخیص دهد و مطابق تنظیمات فیلتر با آن برخورد کند.", &tele.SendOptions{ReplyMarkup: groupListActionMarkup("filter_words")})
+	case "auto_replies":
+		text := "▪️ لیست پاسخ‌ها در این بخش نمایش داده می‌شود.\n\n💡 مدیران گروه می‌توانند برای کلمات یا عبارت‌های کلیدی، پاسخ‌های خودکار تنظیم کنند. به‌محض ارسال آن کلمه یا عبارت در گروه، ربات پاسخ از پیش تعیین‌شده را ارسال می‌کند.\n\nدر حال حاضر لیست پاسخ‌های خودکار خالی است."
+		return c.Edit(text, &tele.SendOptions{ReplyMarkup: groupListActionMarkup("auto_replies")})
+	case "allowed_usernames":
+		text := "▪️ لیست یوزرنیم‌های مجاز در این بخش نمایش داده می‌شود.\n\n💡 با افزودن یک یوزرنیم به این فهرست، می‌توانید آن کاربر را از برخی محدودیت‌های تعیین‌شده در گروه مستثنا کنید.\n\nدر حال حاضر لیست یوزرنیم‌های مجاز خالی است."
+		return c.Edit(text, &tele.SendOptions{ReplyMarkup: groupListActionMarkup("allowed_usernames")})
+	case "allowed_forwards":
+		text := "▪️ لیست کانال‌های ویژه در این بخش نمایش داده می‌شود.\n\n💡 برای افزودن کانال عمومی، لینک یا یوزرنیم آن و برای کانال خصوصی، شناسه عددی کانال را ارسال کنید.\n\nبا افزودن کانال به این فهرست، پیام‌های فورواردشده از آن کانال می‌توانند طبق تنظیمات گروه مجاز باشند.\n\nدر حال حاضر لیست کانال‌های ویژه خالی است."
+		return c.Edit(text, &tele.SendOptions{ReplyMarkup: groupListActionMarkup("allowed_forwards")})
+	case "scheduled_posts":
+		return h.showScheduledPostsPage(c)
+	}
+
+	var members []Member
+	var owner *Owner
+	switch key {
+	case "owners":
+		registered, findErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
+		if findErr == nil && registered.Active {
+			owner = &registered
+		} else if findErr != nil && !errors.Is(findErr, sql.ErrNoRows) {
+			return c.Respond(&tele.CallbackResponse{Text: "دریافت فهرست مالکین ناموفق بود."})
+		}
+	case "admins":
+		members, err = repo.ListAdmins(ctx, 100)
+	case "special":
+		members, err = repo.ListSpecial(ctx, 100)
+	case "warnings":
+		members, err = listWarnedMembers(ctx, db, 100)
+	case "banned":
+		members, err = listActiveModerationMembers(ctx, db, "ban", 100)
+	case "muted":
+		members, err = listActiveModerationMembers(ctx, db, "mute", 100)
+	default:
+		return c.Respond(&tele.CallbackResponse{Text: "لیست مورد نظر خالی می‌باشد.", ShowAlert: true})
+	}
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دریافت اطلاعات فهرست ناموفق بود."})
+	}
+	if owner == nil && len(members) == 0 {
+		return c.Respond(&tele.CallbackResponse{Text: "لیست مورد نظر خالی می‌باشد.", ShowAlert: true})
+	}
+
+	var body strings.Builder
+	switch key {
+	case "owners":
+		body.WriteString("🏅 <b>لیست مالکین ربات:</b>\n\n")
+	case "admins":
+		body.WriteString("🥈 <b>لیست مدیران ربات:</b>\n\n")
+	case "special":
+		fmt.Fprintf(&body, "🌟 <b>لیست اعضای ویژه:</b>\n\n")
+	default:
+		fmt.Fprintf(&body, "📋 <b>لیست %s:</b>\n\n", html.EscapeString(label))
+	}
+	if owner != nil {
+		name := strings.TrimSpace(owner.FirstName + " " + owner.LastName)
+		if name == "" {
+			name = "بدون نام"
+		}
+		fmt.Fprintf(&body, "🥇 <b>مالک گروه</b>\n🆔 شناسه: <code>%d</code>\n👤 نام: %s", owner.TelegramID, html.EscapeString(name))
+		if owner.Username != "" {
+			fmt.Fprintf(&body, "\n🔗 یوزرنیم: @%s", html.EscapeString(owner.Username))
+		}
+	} else {
+		for i, member := range members {
+			name := memberDisplay(member)
+			fmt.Fprintf(&body, "%d. 🆔 شناسه: <code>%d</code>\n👤 نام: %s", i+1, member.TelegramID, html.EscapeString(name))
+			if member.Username != "" {
+				fmt.Fprintf(&body, "\n🔗 یوزرنیم: @%s", html.EscapeString(member.Username))
+			}
+			if member.ExpiresAtUnix != nil {
+				fmt.Fprintf(&body, "\n⏳ اعتبار تا: %s", formatJalaliDateTime(*member.ExpiresAtUnix))
+			}
+			body.WriteString("\n〰️〰️〰️〰️\n\n")
+		}
+	}
+	markup := groupListContentMarkup()
+	if key == "admins" {
+		markup = groupAdminListMarkup()
+	}
+	return c.Edit(body.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: markup})
+}
+
+func (h *Handler) showScheduledPostsPage(c tele.Context) error {
+	now := time.Now().In(tehranLocation)
+	jy, jm, jd := gregorianToJalali(now.Year(), int(now.Month()), now.Day())
+	weekdays := [...]string{"یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"}
+	months := [...]string{"", "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"}
+	clock := persianDigits(now.Format("15:04"))
+	date := persianDigits(fmt.Sprintf("%s %d %s %d", weekdays[int(now.Weekday())], jd, months[jm], jy))
+	text := fmt.Sprintf("🕑 <b>پیام‌های زمان‌بندی‌شده</b>\n\n<b>زمان فعلی:</b> %s، %s\n\nبا استفاده از این قابلیت، می‌توانید پیام‌های زمان‌بندی‌شده را طبق برنامه در گروه ارسال کنید.\n\n💡 <b>کاربردهای این بخش:</b>\n📢 ارسال منظم قوانین گروه برای اعضای جدید.\n💎 ارسال بنرهای تبلیغاتی در بازه‌های زمانی مشخص.\n🔄 اختصاص دادن هر روز هفته به یک موضوع خاص!\nو...\n\n📭 <b>لیست پست‌های زمان‌بندی‌شده خالی است.</b>", date, clock)
+	return c.Edit(text, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupListActionMarkup("scheduled_posts")})
+}
+
+func (h *Handler) handleGroupListAction(c tele.Context, action string) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
+	}
+	messages := map[string]string{
+		"filter_words":      "برای افزودن کلمه فیلتر، ابتدا باید مدیریت و ذخیره‌سازی این فهرست تکمیل شود.",
+		"auto_replies":      "بخش مدیریت پاسخ‌های خودکار در مرحله بعد تکمیل می‌شود.",
+		"allowed_usernames": "برای افزودن یوزرنیم مجاز، در مرحله بعد ورودی و ذخیره‌سازی این فهرست فعال می‌شود.",
+		"allowed_forwards":  "لطفاً لینک یا شناسه کانال را وارد کنید؛ روند ثبت کانال در مرحله بعد فعال می‌شود.",
+		"scheduled_posts":   "بخش افزودن پیام زمان‌بندی‌شده در مرحله بعد تکمیل می‌شود.",
+		"clear_admins":      "پاکسازی فهرست مدیران نیازمند تأیید نهایی است و در مرحله بعد فعال می‌شود.",
+	}
+	message, ok := messages[action]
+	if !ok {
+		message = "این عملیات در دسترس نیست."
+	}
+	return c.Respond(&tele.CallbackResponse{Text: message, ShowAlert: true})
+}
+
+func listWarnedMembers(ctx context.Context, db *sql.DB, limit int) ([]Member, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	rows, err := db.QueryContext(ctx, `SELECT user_id, MAX(username), MAX(display_name)
+		FROM warnings GROUP BY user_id
+		ORDER BY MAX(created_at) DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var members []Member
+	for rows.Next() {
+		var member Member
+		if err := rows.Scan(&member.TelegramID, &member.Username, &member.Name); err != nil {
+			return nil, err
+		}
+		members = append(members, member)
+	}
+	return members, rows.Err()
+}
+
+// listActiveModerationMembers reconstructs the current ban/mute lists from the
+// latest moderation action per user. Temporary restrictions are included only
+// while their corresponding future unban/unmute job still exists.
+func listActiveModerationMembers(ctx context.Context, db *sql.DB, kind string, limit int) ([]Member, error) {
+	if kind != "ban" && kind != "mute" {
+		return nil, errors.New("unsupported moderation list")
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	activeActions := map[string]map[string]bool{
+		"ban":  {"permanent_ban": true, "temporary_ban": true},
+		"mute": {"permanent_mute": true, "temporary_mute": true},
+	}[kind]
+	clearAction := map[string]string{"ban": "unban", "mute": "unmute"}[kind]
+	rows, err := db.QueryContext(ctx, `SELECT target_id, target_username, action, details
+		FROM moderation_logs
+		WHERE action IN (?, ?, ?)
+		ORDER BY id DESC LIMIT 1000`,
+		map[string]string{"ban": "permanent_ban", "mute": "permanent_mute"}[kind],
+		map[string]string{"ban": "temporary_ban", "mute": "temporary_mute"}[kind],
+		clearAction)
+	if err != nil {
+		return nil, err
+	}
+	type latestAction struct {
+		username string
+		action   string
+	}
+	latest := make(map[int64]latestAction)
+	orderedIDs := make([]int64, 0, 64)
+	for rows.Next() {
+		var id int64
+		var username, action, details string
+		if err := rows.Scan(&id, &username, &action, &details); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if _, exists := latest[id]; !exists {
+			latest[id] = latestAction{username: username, action: action}
+			orderedIDs = append(orderedIDs, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	result := make([]Member, 0, len(orderedIDs))
+	for _, id := range orderedIDs {
+		state := latest[id]
+		if !activeActions[state.action] {
+			continue
+		}
+		if strings.HasPrefix(state.action, "temporary_") {
+			var count int
+			if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM scheduled_actions WHERE action_type=? AND user_id=? AND execute_at_unix>UNIX_TIMESTAMP()`, clearAction, id).Scan(&count); err != nil {
+				return nil, err
+			}
+			if count == 0 {
+				continue
+			}
+		}
+		member := Member{TelegramID: id, Username: state.username}
+		_ = db.QueryRowContext(ctx, `SELECT username, display_name FROM members WHERE telegram_id=?`, id).Scan(&member.Username, &member.Name)
+		result = append(result, member)
+		if len(result) >= limit {
+			break
+		}
+	}
+	return result, nil
 }
 
 func (h *Handler) showLockPage(c tele.Context, page int) error {
