@@ -1080,6 +1080,14 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
 		return nil
 	}
+	if strings.TrimSpace(msg.Text) == "پنل" || strings.TrimSpace(msg.Text) == "/panel" {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return h.replyGroup(c, "⚠️ این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید.")
+		}
+		return c.Send("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+	}
 
 	// Parse first so ordinary chat messages never create group databases.
 	command, args, isCommand := parseGroupModerationCommand(msg.Text)
@@ -1852,14 +1860,7 @@ func memberDisplay(m Member) string {
 	return fmt.Sprintf(msgMemberDisplay01, m.TelegramID)
 }
 
-func GroupOwnerPanel() *tele.ReplyMarkup {
-	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
-	m.Reply(
-		m.Row(styled(m, OwnerGroup, tele.ButtonStylePrimary), styled(m, OwnerAdmins, tele.ButtonStyleSuccess)),
-		m.Row(styled(m, OwnerSpecial, tele.ButtonStyleSuccess), styled(m, OwnerMembers, tele.ButtonStylePrimary)),
-	)
-	return m
-}
+func GroupOwnerPanel() *tele.ReplyMarkup { return groupPanelInline() }
 
 func GroupOwnerSectionBack() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}

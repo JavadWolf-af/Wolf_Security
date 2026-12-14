@@ -57,6 +57,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	b.Handle("/start", h.start)
 	b.Handle("/wolf_register", h.registerPrivateGroupFromGroup)
 	b.Handle(tele.OnText, h.panelButton)
+	b.Handle(tele.OnCallback, h.handleLockCallback)
 	b.Handle(tele.OnUserJoined, h.handleGroupMembershipEvent)
 	b.Handle(tele.OnUserLeft, h.handleGroupMembershipEvent)
 	// chat_member events require the bot to be an administrator in each
