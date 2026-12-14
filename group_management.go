@@ -2502,3 +2502,10 @@ func (h *Handler) registerPrivateGroupFromGroup(c tele.Context) error {
 	h.clearCreatorFlow(h.cfg.SuperOwnerID)
 	return c.Send(fmt.Sprintf(msgRegisterPrivateGroupFromGroup05, html.EscapeString(c.Chat().Title), c.Chat().ID, ownerID), &tele.SendOptions{ParseMode: tele.ModeHTML})
 }
+
+// handleGroupServiceMessage processes Telegram service messages through the
+// same group-lock enforcement and sender-cache path as other group messages.
+// This handler is registered for service-message updates by panels.go.
+func (h *Handler) handleGroupServiceMessage(c tele.Context) error {
+	return h.cacheGroupSender(c)
+}
