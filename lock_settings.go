@@ -125,6 +125,7 @@ func groupListActionMarkup(action string) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	labels := map[string]string{
 		"filter_words":      "➕ افزودن کلمه به لیست فیلتر",
+		"exempt":            "➕ افزودن کاربر به لیست معاف",
 		"auto_replies":      "• مدیریت پاسخ‌ها",
 		"allowed_usernames": "➕ افزودن یوزرنیم به لیست مجاز",
 		"allowed_forwards":  "➕ افزودن کانال به لیست ویژه",
@@ -229,6 +230,15 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 	}
 	if strings.HasPrefix(data, "gl:") {
 		return h.showGroupList(c, strings.TrimPrefix(data, "gl:"))
+	}
+	if strings.HasPrefix(data, "gfw:mode:") {
+		return h.setFilterMode(c, strings.TrimPrefix(data, "gfw:mode:"))
+	}
+	if strings.HasPrefix(data, "gfw:duration:") {
+		return h.handleFilterDurationCallback(c, strings.TrimPrefix(data, "gfw:duration:"))
+	}
+	if data == "gfw:choose" {
+		return h.showFilterModePage(c)
 	}
 	if strings.HasPrefix(data, "gla:") {
 		return h.handleGroupListAction(c, strings.TrimPrefix(data, "gla:"))
@@ -354,7 +364,29 @@ func (h *Handler) showGroupList(c tele.Context, key string) error {
 	// add/manage workflows will be connected when their storage tables are added.
 	switch key {
 	case "filter_words":
-		return c.Edit("• لیست عبارات فیلتر شده خالی است.\n\nبا افزودن کلمه به این لیست، ربات می‌تواند آن عبارت را در پیام‌های گروه تشخیص دهد و مطابق تنظیمات فیلتر با آن برخورد کند.", &tele.SendOptions{ReplyMarkup: groupListActionMarkup("filter_words")})
+		var words []string
+		rows, queryErr := db.QueryContext(ctx, `SELECT word FROM group_filter_words WHERE is_active=1 ORDER BY word LIMIT 100`)
+		if queryErr == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var word string
+				if rows.Scan(&word) == nil {
+					words = append(words, word)
+				}
+			}
+		}
+		var body strings.Builder
+		if len(words) == 0 {
+			body.WriteString("• لیست عبارات فیلتر شده خالی است.\n\n")
+		} else {
+			body.WriteString("📋 <b>لیست عبارات فیلترشده:</b>\n\n")
+			for i, w := range words {
+				fmt.Fprintf(&body, "%d. %s\n", i+1, html.EscapeString(w))
+			}
+			body.WriteString("\n")
+		}
+		body.WriteString("با افزودن کلمه به این لیست، ربات می‌تواند آن عبارت را در پیام‌های گروه تشخیص دهد و مطابق تنظیمات فیلتر با آن برخورد کند.")
+		return c.Edit(body.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupListActionMarkup("filter_words")})
 	case "auto_replies":
 		text := "▪️ لیست پاسخ‌ها در این بخش نمایش داده می‌شود.\n\n💡 مدیران گروه می‌توانند برای کلمات یا عبارت‌های کلیدی، پاسخ‌های خودکار تنظیم کنند. به‌محض ارسال آن کلمه یا عبارت در گروه، ربات پاسخ از پیش تعیین‌شده را ارسال می‌کند.\n\nدر حال حاضر لیست پاسخ‌های خودکار خالی است."
 		return c.Edit(text, &tele.SendOptions{ReplyMarkup: groupListActionMarkup("auto_replies")})
@@ -384,6 +416,8 @@ func (h *Handler) showGroupList(c tele.Context, key string) error {
 		members, err = repo.ListSpecial(ctx, 100)
 	case "warnings":
 		members, err = listWarnedMembers(ctx, db, 100)
+	case "exempt":
+		members, err = listExemptMembers(ctx, db, 100)
 	case "banned":
 		members, err = listActiveModerationMembers(ctx, db, "ban", 100)
 	case "muted":
@@ -393,6 +427,23 @@ func (h *Handler) showGroupList(c tele.Context, key string) error {
 	}
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "دریافت اطلاعات فهرست ناموفق بود."})
+	}
+	if key == "exempt" {
+		var body strings.Builder
+		if len(members) == 0 {
+			body.WriteString("• لیست کاربران معاف خالی است.\n\n")
+		} else {
+			body.WriteString("🛡 <b>لیست کاربران معاف:</b>\n\n")
+			for i, member := range members {
+				fmt.Fprintf(&body, "%d. 🆔 شناسه: <code>%d</code>\n👤 نام: %s\n", i+1, member.TelegramID, html.EscapeString(memberDisplay(member)))
+				if member.Username != "" {
+					fmt.Fprintf(&body, "🔗 یوزرنیم: @%s\n", html.EscapeString(member.Username))
+				}
+				body.WriteString("〰️〰️〰️〰️\n\n")
+			}
+		}
+		body.WriteString("کاربران این فهرست از مجازات خودکار فیلتر کلمات معاف هستند.")
+		return c.Edit(body.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupListActionMarkup("exempt")})
 	}
 	if owner == nil && len(members) == 0 {
 		return c.Respond(&tele.CallbackResponse{Text: "لیست مورد نظر خالی می‌باشد.", ShowAlert: true})
@@ -435,6 +486,9 @@ func (h *Handler) showGroupList(c tele.Context, key string) error {
 	if key == "admins" {
 		markup = groupAdminListMarkup()
 	}
+	if key == "exempt" {
+		markup = groupListActionMarkup("exempt")
+	}
 	return c.Edit(body.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: markup})
 }
 
@@ -458,13 +512,30 @@ func (h *Handler) handleGroupListAction(c tele.Context, action string) error {
 	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
 	}
+	if action == "filter_words" {
+		return h.showFilterModePage(c)
+	}
+	if action == "exempt" {
+		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "exempt_members", Step: "collect"})
+		return c.Edit("برای افزودن کاربر به فهرست معاف، روی پیام او ریپلای کنید یا شناسه عددی/@username او را بفرستید.\nبرای حذف: /remove شناسه\nبرای پایان: /done", &tele.SendOptions{ReplyMarkup: nil})
+	}
 	messages := map[string]string{
-		"filter_words":      "برای افزودن کلمه فیلتر، ابتدا باید مدیریت و ذخیره‌سازی این فهرست تکمیل شود.",
+		"filter_words":      "",
 		"auto_replies":      "بخش مدیریت پاسخ‌های خودکار در مرحله بعد تکمیل می‌شود.",
 		"allowed_usernames": "برای افزودن یوزرنیم مجاز، در مرحله بعد ورودی و ذخیره‌سازی این فهرست فعال می‌شود.",
 		"allowed_forwards":  "لطفاً لینک یا شناسه کانال را وارد کنید؛ روند ثبت کانال در مرحله بعد فعال می‌شود.",
 		"scheduled_posts":   "بخش افزودن پیام زمان‌بندی‌شده در مرحله بعد تکمیل می‌شود.",
 		"clear_admins":      "پاکسازی فهرست مدیران نیازمند تأیید نهایی است و در مرحله بعد فعال می‌شود.",
+	}
+	if action == "clear_admins" {
+		db, err := h.groups.Open(ctx, c.Chat().ID)
+		if err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "خطا در پایگاه داده."})
+		}
+		if _, err := db.ExecContext(ctx, `DELETE FROM admins`); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "پاکسازی مدیران ناموفق بود."})
+		}
+		return c.Respond(&tele.CallbackResponse{Text: "فهرست مدیران پاکسازی شد.", ShowAlert: true})
 	}
 	message, ok := messages[action]
 	if !ok {
@@ -477,9 +548,10 @@ func listWarnedMembers(ctx context.Context, db *sql.DB, limit int) ([]Member, er
 	if limit <= 0 || limit > 100 {
 		limit = 100
 	}
-	rows, err := db.QueryContext(ctx, `SELECT user_id, MAX(username), MAX(display_name)
-		FROM warnings GROUP BY user_id
-		ORDER BY MAX(created_at) DESC LIMIT ?`, limit)
+	rows, err := db.QueryContext(ctx, `SELECT w.user_id, w.username, w.display_name
+		FROM warnings w
+		JOIN (SELECT user_id, MAX(id) AS latest_id FROM warnings GROUP BY user_id) latest ON latest.latest_id=w.id
+		ORDER BY w.id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -744,6 +816,9 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 	}
 	if h.bot.Me != nil && c.Sender().ID == h.bot.Me.ID {
 		return false, nil
+	}
+	if blocked, err := h.enforceFilteredWords(c); blocked || err != nil {
+		return blocked, err
 	}
 	keys := groupMessageLockKeys(c.Message())
 	if len(keys) == 0 {
