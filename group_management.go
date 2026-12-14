@@ -1096,6 +1096,8 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		switch flow.Action {
 		case "filter_words":
 			return h.handleFilterWordInput(c, flow, msg.Text)
+		case "filter_remove":
+			return h.handleFilterWordRemoveInput(c, flow, msg.Text)
 		case "exempt_members":
 			return h.handleExemptMemberInput(c, flow, msg.Text)
 		}

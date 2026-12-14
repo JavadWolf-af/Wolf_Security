@@ -237,8 +237,53 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 	if strings.HasPrefix(data, "gfw:duration:") {
 		return h.handleFilterDurationCallback(c, strings.TrimPrefix(data, "gfw:duration:"))
 	}
-	if data == "gfw:choose" {
+	switch data {
+	case "gfw:choose":
 		return h.showFilterModePage(c)
+	case "gfw:add":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		db, err := h.groups.Open(ctx, c.Chat().ID)
+		if err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "خطا در پایگاه داده."})
+		}
+		var mode string
+		var minutes int64 = 30
+		_ = db.QueryRowContext(ctx, `SELECT action_mode, mute_minutes FROM group_filter_config WHERE id=1`).Scan(&mode, &minutes)
+		if mode == "" {
+			return h.showFilterModePage(c)
+		}
+		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_words", Step: "collect", Section: mode})
+		return c.Edit("• لطفاً کلمات را به صورت تکی ارسال کنید!\nو در پایان دستور /done را لمس کنید.\n\n"+filterModeDescription(mode, minutes), &tele.SendOptions{ReplyMarkup: nil})
+	case "gfw:remove":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_remove", Step: "collect"})
+		return c.Edit("• لطفاً کلمه یا عبارت دقیقی را که می‌خواهید حذف شود ارسال کنید.\nبرای لغو /cancel را بفرستید.", &tele.SendOptions{ReplyMarkup: nil})
+	case "gfw:clear":
+		return c.Edit("⚠️ آیا مطمئن هستید تمام کلمات فیلتر این گروه پاک شوند؟", &tele.SendOptions{ReplyMarkup: filterWordsClearConfirmMarkup()})
+	case "gfw:clear:confirm":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		db, err := h.groups.Open(ctx, c.Chat().ID)
+		if err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "خطا در پایگاه داده."})
+		}
+		if _, err = db.ExecContext(ctx, `DELETE FROM group_filter_words`); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "پاکسازی ناموفق بود."})
+		}
+		return h.showFilterWordsManagement(c)
+	case "gfw:clear:cancel":
+		return h.showFilterWordsManagement(c)
 	}
 	if strings.HasPrefix(data, "gla:") {
 		return h.handleGroupListAction(c, strings.TrimPrefix(data, "gla:"))
@@ -364,29 +409,7 @@ func (h *Handler) showGroupList(c tele.Context, key string) error {
 	// add/manage workflows will be connected when their storage tables are added.
 	switch key {
 	case "filter_words":
-		var words []string
-		rows, queryErr := db.QueryContext(ctx, `SELECT word FROM group_filter_words WHERE is_active=1 ORDER BY word LIMIT 100`)
-		if queryErr == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var word string
-				if rows.Scan(&word) == nil {
-					words = append(words, word)
-				}
-			}
-		}
-		var body strings.Builder
-		if len(words) == 0 {
-			body.WriteString("• لیست عبارات فیلتر شده خالی است.\n\n")
-		} else {
-			body.WriteString("📋 <b>لیست عبارات فیلترشده:</b>\n\n")
-			for i, w := range words {
-				fmt.Fprintf(&body, "%d. %s\n", i+1, html.EscapeString(w))
-			}
-			body.WriteString("\n")
-		}
-		body.WriteString("با افزودن کلمه به این لیست، ربات می‌تواند آن عبارت را در پیام‌های گروه تشخیص دهد و مطابق تنظیمات فیلتر با آن برخورد کند.")
-		return c.Edit(body.String(), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupListActionMarkup("filter_words")})
+		return h.showFilterWordsManagement(c)
 	case "auto_replies":
 		text := "▪️ لیست پاسخ‌ها در این بخش نمایش داده می‌شود.\n\n💡 مدیران گروه می‌توانند برای کلمات یا عبارت‌های کلیدی، پاسخ‌های خودکار تنظیم کنند. به‌محض ارسال آن کلمه یا عبارت در گروه، ربات پاسخ از پیش تعیین‌شده را ارسال می‌کند.\n\nدر حال حاضر لیست پاسخ‌های خودکار خالی است."
 		return c.Edit(text, &tele.SendOptions{ReplyMarkup: groupListActionMarkup("auto_replies")})
