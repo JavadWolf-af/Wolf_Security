@@ -46,7 +46,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	} else if lookupErr != nil {
 		h.log.Error("lookup group owner before moderation command", "group_id", c.Chat().ID, "error", lookupErr)
 		if isCreator {
-			return h.replyGroup(c, "❌ بررسی اطلاعات گروه ناموفق بود: "+html.EscapeString(lookupErr.Error()))
+			return h.replyGroup(c, msgGroupLookupFailed+html.EscapeString(lookupErr.Error()))
 		}
 		return nil
 	}
@@ -58,7 +58,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil {
 			h.log.Error("ensure group moderation storage", "group_id", c.Chat().ID, "error", err)
 			if isCreator {
-				return h.replyGroup(c, "❌ آماده‌سازی دیتابیس گروه ناموفق بود: "+html.EscapeString(err.Error()))
+				return h.replyGroup(c, msgGroupProvisionFailed+html.EscapeString(err.Error()))
 			}
 			return nil
 		}
@@ -74,7 +74,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if err != nil {
 		h.log.Error("open group moderation database", "group_id", c.Chat().ID, "error", err)
 		if isCreator {
-			return h.replyGroup(c, "❌ اتصال به دیتابیس اختصاصی گروه ناموفق بود: "+html.EscapeString(err.Error()))
+			return h.replyGroup(c, msgGroupDatabaseFailed+html.EscapeString(err.Error()))
 		}
 		return nil
 	}
@@ -89,22 +89,22 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	}
 	role, allowed, err := h.groupActorRole(ctx, repo, registered, sender.ID)
 	if err != nil {
-		return c.Send("⚠️ بررسی مجوز اجرای دستور ناموفق بود.")
+		return h.replyGroup(c, msgPermissionCheckFailed)
 	}
 	if !allowed {
-		return h.replyGroup(c, "⛔ شما مجوز اجرای دستورات مدیریتی Wolf Security را ندارید.")
+		return h.replyGroup(c, msgNoModerationPermission)
 	}
 	if command == "فهرست مدیران" {
 		members, listErr := repo.ListAdmins(ctx, 50)
 		if listErr != nil {
-			return h.replyGroup(c, "❌ دریافت فهرست مدیران ناموفق بود.")
+			return h.replyGroup(c, msgAdminsListFailed)
 		}
 		return h.replyGroup(c, formatModerationMembers("🛡️ فهرست مدیران ربات در این گروه", members))
 	}
 	if command == "فهرست ویژه" {
 		members, listErr := repo.ListSpecial(ctx, 50)
 		if listErr != nil {
-			return h.replyGroup(c, "❌ دریافت فهرست کاربران ویژه ناموفق بود.")
+			return h.replyGroup(c, msgSpecialListFailed)
 		}
 		return h.replyGroup(c, formatModerationMembers("⭐ فهرست کاربران ویژه", members))
 	}
@@ -114,15 +114,15 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		return h.replyGroup(c, "⚠️ "+err.Error())
 	}
 	if target.TelegramID == registered.TelegramID || target.TelegramID == h.cfg.SuperOwnerID || (h.bot.Me != nil && target.TelegramID == h.bot.Me.ID) {
-		return h.replyGroup(c, "⛔ این حساب محافظت‌شده است و این عملیات روی آن اجرا نمی‌شود.")
+		return h.replyGroup(c, msgProtectedAccount)
 	}
 	if role == "admin" {
 		isTargetAdmin, adminErr := repo.IsAdmin(ctx, target.TelegramID)
 		if adminErr != nil {
-			return h.replyGroup(c, "⚠️ بررسی سطح دسترسی کاربر هدف ناموفق بود.")
+			return h.replyGroup(c, msgTargetRoleCheckFailed)
 		}
 		if isTargetAdmin && (command == "بن" || command == "سیک" || command == "کیک" || command == "اخراج" || command == "رفع بن" || command == "سکوت" || command == "رفع سکوت" || command == "اخطار" || command == "حذف اخطار") {
-			return h.replyGroup(c, "⛔ مدیران هم‌سطح نمی‌توانند یکدیگر را بن، سکوت یا اخطار کنند.")
+			return h.replyGroup(c, msgPeerAdminActionDenied)
 		}
 	}
 
@@ -132,16 +132,16 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 			return h.replyGroup(c, "⛔ "+err.Error())
 		}
 		if err := repo.AddAdmin(ctx, target); err != nil {
-			return h.replyGroup(c, "❌ ثبت مدیر ناموفق بود: "+html.EscapeString(err.Error()))
+			return h.replyGroup(c, msgAddAdminFailed+html.EscapeString(err.Error()))
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "add_admin", target, "مدیر ربات ثبت شد")
-		return h.replyGroup(c, fmt.Sprintf("✅ %s با شناسه <code>%d</code> به مدیران ربات این گروه اضافه شد.", html.EscapeString(memberDisplay(target)), target.TelegramID))
+		return h.replyGroup(c, messageAdminAdded(memberDisplay(target), target.TelegramID))
 	case "حذف مدیر":
 		if err := repo.RemoveAdmin(ctx, target.TelegramID); err != nil {
-			return h.replyGroup(c, "❌ این کاربر در فهرست مدیران ربات وجود ندارد.")
+			return h.replyGroup(c, msgAdminNotFound)
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "remove_admin", target, "مدیر ربات حذف شد")
-		return h.replyGroup(c, "✅ دسترسی مدیریتی ربات از "+html.EscapeString(memberDisplay(target))+" حذف شد.")
+		return h.replyGroup(c, messageAdminRemoved(memberDisplay(target)))
 	case "تنظیم ویژه":
 		if err := h.ensureTargetIsGroupMember(c.Chat().ID, target.TelegramID); err != nil {
 			return h.replyGroup(c, "⛔ "+err.Error())
@@ -150,57 +150,57 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if durationMinutes > 0 {
 			unix, e := minutesFromNow(durationMinutes)
 			if e != nil {
-				return h.replyGroup(c, "❌ مدت اعتبار واردشده بیش از محدوده قابل ذخیره است.")
+				return h.replyGroup(c, msgSpecialDurationInvalid)
 			}
 			expires = &unix
 		}
 		if err := repo.AddSpecial(ctx, target, expires); err != nil {
-			return h.replyGroup(c, "❌ ثبت کاربر ویژه ناموفق بود.")
+			return h.replyGroup(c, msgSpecialAddFailed)
 		}
 		detail := "بدون انقضا"
 		if expires != nil {
-			detail = fmt.Sprintf("تا %s", time.Unix(*expires, 0).Format("2006-01-02 15:04:05"))
+			detail = fmt.Sprintf("تا %s", formatJalaliDateTime(*expires))
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "add_special", target, detail)
-		return h.replyGroup(c, fmt.Sprintf("⭐ %s به کاربران ویژه اضافه شد.\n⏳ اعتبار: %s", html.EscapeString(memberDisplay(target)), html.EscapeString(detail)))
+		return h.replyGroup(c, messageSpecialAdded(memberDisplay(target), detail))
 	case "حذف ویژه":
 		if err := repo.RemoveSpecial(ctx, target.TelegramID); err != nil {
-			return h.replyGroup(c, "❌ این کاربر در فهرست ویژه وجود ندارد.")
+			return h.replyGroup(c, msgSpecialNotFound)
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "remove_special", target, "کاربر ویژه حذف شد")
-		return h.replyGroup(c, "✅ امتیاز ویژه "+html.EscapeString(memberDisplay(target))+" حذف شد.")
+		return h.replyGroup(c, messageSpecialRemoved(memberDisplay(target)))
 	case "بن", "سیک", "کیک", "اخراج":
 		notice, actionErr := h.applyBan(ctx, c.Chat().ID, repo, sender.ID, role, target, durationMinutes)
 		if actionErr != nil {
-			return h.replyGroup(c, "❌ اجرای بن ناموفق بود: "+html.EscapeString(actionErr.Error()))
+			return h.replyGroup(c, msgBanFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
 	case "رفع بن":
 		notice, actionErr := h.applyUnban(ctx, c.Chat().ID, repo, sender.ID, role, target)
 		if actionErr != nil {
-			return h.replyGroup(c, "❌ رفع بن ناموفق بود: "+html.EscapeString(actionErr.Error()))
+			return h.replyGroup(c, msgUnbanFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
 	case "رفع سکوت":
 		notice, actionErr := h.applyUnmute(ctx, c.Chat().ID, repo, sender.ID, role, target)
 		if actionErr != nil {
-			return h.replyGroup(c, "❌ رفع سکوت ناموفق بود: "+html.EscapeString(actionErr.Error()))
+			return h.replyGroup(c, msgUnmuteFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
 	case "حذف اخطار":
 		removed, clearErr := repo.ClearWarnings(ctx, target.TelegramID)
 		if clearErr != nil {
-			return h.replyGroup(c, "❌ حذف اخطارها ناموفق بود: "+html.EscapeString(clearErr.Error()))
+			return h.replyGroup(c, msgWarningsClearFailed+html.EscapeString(clearErr.Error()))
 		}
 		if removed == 0 {
-			return h.replyGroup(c, "ℹ️ برای این کاربر اخطاری ثبت نشده بود.")
+			return h.replyGroup(c, msgNoWarnings)
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "clear_warnings", target, fmt.Sprintf("%d warnings removed", removed))
-		return h.replyGroup(c, fmt.Sprintf("✅ %d اخطار از سوابق %s حذف شد.", removed, html.EscapeString(memberDisplay(target))))
+		return h.replyGroup(c, messageWarningsCleared(int64(removed), memberDisplay(target)))
 	case "سکوت":
 		notice, actionErr := h.applyMute(ctx, c.Chat().ID, repo, sender.ID, role, target, durationMinutes)
 		if actionErr != nil {
-			return h.replyGroup(c, "❌ اجرای سکوت ناموفق بود: "+html.EscapeString(actionErr.Error()))
+			return h.replyGroup(c, msgMuteFailed+html.EscapeString(actionErr.Error()))
 		}
 		return h.replyGroup(c, notice)
 	case "اخطار":
@@ -212,10 +212,10 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		}
 		count, e := repo.AddWarning(ctx, target, sender.ID, reason)
 		if e != nil {
-			return h.replyGroup(c, "❌ ثبت اخطار ناموفق بود.")
+			return h.replyGroup(c, msgWarningAddFailed)
 		}
 		h.logGroupAction(ctx, repo, sender.ID, role, "warning", target, reason)
-		return h.replyGroup(c, fmt.Sprintf("⚠️ به %s اخطار داده شد.\n📝 علت: %s\n🔢 تعداد اخطار ثبت‌شده: %d", html.EscapeString(memberDisplay(target)), html.EscapeString(reason), count))
+		return h.replyGroup(c, messageWarningAdded(memberDisplay(target), reason, int64(count)))
 	}
 	return nil
 }
@@ -509,11 +509,11 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *moderation.
 			return "", fmt.Errorf("ذخیره زمان رفع بن ناموفق بود؛ برای جلوگیری از بن دائمی ناخواسته، کاربر از بن خارج شد: %w", err)
 		}
 		_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "temporary_ban", TargetID: target.TelegramID, Username: target.Username, Details: fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))})
-		return fmt.Sprintf("🚫 %s به مدت %d دقیقه از گروه اخراج شد.\n⏰ رفع بن خودکار: <code>%s</code>", html.EscapeString(memberDisplay(target)), minutes, time.Unix(until, 0).Format("2006-01-02 15:04:05")), nil
+		return messageTemporaryBan(memberDisplay(target), minutes, formatJalaliDateTime(until)), nil
 	}
 
 	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "permanent_ban", TargetID: target.TelegramID, Username: target.Username, Details: "permanent"})
-	return "🚫 " + html.EscapeString(memberDisplay(target)) + " به‌صورت دائمی از گروه اخراج شد.", nil
+	return messageUserBanned(memberDisplay(target)), nil
 }
 
 func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *moderation.Repository, actorID int64, role string, target moderation.Member, minutes int64) (string, error) {
@@ -603,11 +603,11 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *moderation
 			return "", fmt.Errorf("ذخیره زمان رفع سکوت ناموفق بود و بازیابی دسترسی‌ها نیز شکست خورد؛ snapshot برای بازیابی نگه داشته شد: save=%v; restore=%w", err, restoreErr)
 		}
 		_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "temporary_mute", TargetID: target.TelegramID, Username: target.Username, Details: fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))})
-		return fmt.Sprintf("🔇 %s به مدت %d دقیقه سکوت شد.\n⏰ رفع سکوت خودکار: <code>%s</code>", html.EscapeString(memberDisplay(target)), minutes, time.Unix(until, 0).Format("2006-01-02 15:04:05")), nil
+		return messageTemporaryMute(memberDisplay(target), minutes, formatJalaliDateTime(until)), nil
 	}
 
 	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "permanent_mute", TargetID: target.TelegramID, Username: target.Username, Details: "permanent"})
-	return "🔇 " + html.EscapeString(memberDisplay(target)) + " به‌صورت دائمی سکوت شد.", nil
+	return messageUserMuted(memberDisplay(target)), nil
 }
 
 func (h *Handler) applyUnban(ctx context.Context, groupID int64, repo *moderation.Repository, actorID int64, role string, target moderation.Member) (string, error) {
@@ -625,16 +625,16 @@ func (h *Handler) applyUnban(ctx context.Context, groupID int64, repo *moderatio
 		return "", fmt.Errorf("تلگرام درخواست رفع بن را نپذیرفت: %w", err)
 	}
 	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "unban", TargetID: target.TelegramID, Username: target.Username, Details: "manual unban"})
-	return "✅ بنِ " + html.EscapeString(memberDisplay(target)) + " برداشته شد.", nil
+	return messageUserUnbanned(memberDisplay(target)), nil
 }
 
 func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *moderation.Repository, actorID int64, role string, target moderation.Member) (string, error) {
 	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID})
 	if err != nil {
-		return "", errors.New("وضعیت کاربر در گروه قابل دریافت نیست؛ اگر کاربر بن شده است ابتدا «رفع بن» را اجرا کنید")
+		return "", errors.New(msgTargetMembershipUnknown)
 	}
 	if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
-		return "", errors.New("کاربر عضو گروه نیست؛ ابتدا در صورت نیاز «رفع بن» را اجرا کنید")
+		return "", errors.New(msgTargetNotInGroup)
 	}
 	if member.Role == tele.Creator || member.Role == tele.Administrator {
 		return "", errors.New("برای رفع محدودیت مدیر تلگرامی، باید دسترسی مدیریتی او از طریق تلگرام تغییر کند")
@@ -673,7 +673,7 @@ func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *moderati
 		return "", fmt.Errorf("دسترسی‌ها بازیابی شدند، اما پاک‌کردن snapshot ناموفق بود: %w", err)
 	}
 	_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "unmute", TargetID: target.TelegramID, Username: target.Username, Details: "restored saved pre-mute permissions"})
-	return "✅ سکوتِ " + html.EscapeString(memberDisplay(target)) + " برداشته شد و دسترسی‌های قبلی او بازیابی شدند.", nil
+	return messageUserUnmuted(memberDisplay(target)), nil
 }
 
 func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
@@ -682,10 +682,10 @@ func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 	}
 	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: targetID})
 	if err != nil {
-		return errors.New("کاربر در گروه پیدا نشد یا وضعیت او قابل دریافت نیست")
+		return errors.New(msgTargetMembershipUnknown)
 	}
 	if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
-		return errors.New("کاربر در حال حاضر عضو این گروه نیست")
+		return errors.New(msgTargetNotInGroup)
 	}
 	if member.Role == tele.Creator || member.Role == tele.Administrator {
 		return errors.New("امکان بن یا سکوت مالک و مدیر تلگرامی گروه وجود ندارد؛ ابتدا سطح مدیر تلگرامی را تغییر دهید")
@@ -696,10 +696,10 @@ func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 func (h *Handler) ensureTargetIsGroupMember(groupID, targetID int64) error {
 	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: targetID})
 	if err != nil {
-		return errors.New("عضویت کاربر در گروه قابل تأیید نیست")
+		return errors.New(msgTargetMembershipUnknown)
 	}
 	if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
-		return errors.New("کاربر باید ابتدا عضو گروه باشد")
+		return errors.New(msgTargetNotInGroup)
 	}
 	return nil
 }
@@ -709,8 +709,18 @@ func (h *Handler) logGroupAction(ctx context.Context, repo *moderation.Repositor
 }
 
 func (h *Handler) replyGroup(c tele.Context, message string) error {
-	_, err := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyTo: c.Message(), ParseMode: tele.ModeHTML})
-	return err
+	sent, err := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyTo: c.Message(), ParseMode: tele.ModeHTML})
+	if err != nil {
+		return err
+	}
+	// Keep group chats tidy: delete only the bot's response after 30 seconds.
+	time.AfterFunc(30*time.Second, func() {
+		if deleteErr := h.bot.Delete(sent); deleteErr != nil && h.log != nil {
+			h.log.Warn("auto-delete group moderation response failed",
+				"group_id", sent.Chat.ID, "message_id", sent.ID, "error", deleteErr)
+		}
+	})
+	return nil
 }
 
 func formatModerationMembers(title string, members []moderation.Member) string {
@@ -726,7 +736,7 @@ func formatModerationMembers(title string, members []moderation.Member) string {
 			fmt.Fprintf(&b, "\n🔗 @%s", html.EscapeString(m.Username))
 		}
 		if m.ExpiresAtUnix != nil {
-			fmt.Fprintf(&b, "\n⏳ انقضا: <code>%s</code>", time.Unix(*m.ExpiresAtUnix, 0).Format("2006-01-02 15:04:05"))
+			fmt.Fprintf(&b, "\n⏳ انقضا: <code>%s</code>", formatJalaliDateTime(*m.ExpiresAtUnix))
 		} else if strings.Contains(title, "ویژه") {
 			b.WriteString("\n♾ اعتبار: نامحدود")
 		}

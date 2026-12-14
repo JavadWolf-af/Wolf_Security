@@ -377,7 +377,7 @@ func (h *Handler) completeOwnerAction(c tele.Context, flow ownerActionFlow, repo
 		}
 		detail := "بدون انقضا"
 		if expires != nil {
-			detail = time.Unix(*expires, 0).Format("2006-01-02 15:04:05")
+			detail = formatJalaliDateTime(*expires)
 		}
 		_ = repo.Log(ctx, moderation.LogEntry{ActorID: actorID, ActorRole: role, Action: "add_special", TargetID: target.TelegramID, Username: target.Username, Details: detail})
 		return h.finishOwnerAction(c, fmt.Sprintf("⭐ %s کاربر ویژه شد.\n⏳ اعتبار: %s", html.EscapeString(memberDisplay(target)), html.EscapeString(detail)))

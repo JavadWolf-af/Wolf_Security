@@ -197,7 +197,7 @@ func (h *Handler) sendGroupCommandGuide(c tele.Context) error {
 	commands := groupCommandGuide()
 	description := "این دستورها برای مدیریت اعضا، مدیران اختصاصی، کاربران ویژه و سوابق اخطار همین گروه هستند. دستورهای رفع بن و رفع سکوت، محدودیت و زمان‌بندی مربوط را لغو می‌کنند. مدت‌های زمان‌دار بر حسب دقیقه هستند؛ ۶۰ یعنی یک ساعت."
 	body := buildCommandGuideMessage("<b>🐺 دستورات مدیریتی Wolf Security</b>", description, commands)
-	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML})
+	return h.replyGroup(c, body)
 }
 
 // ownerSectionGuideData returns the help content and copyable commands for a
