@@ -787,12 +787,22 @@ func TestGreetingSettingsMenusHaveBackButton(t *testing.T) {
 	for _, kind := range []string{"welcome", "goodbye"} {
 		m := GreetingSettingsMenu(kind)
 		assertStyledRows(t, m)
-		if len(m.ReplyKeyboard) != 4 {
-			t.Fatalf("%s settings menu should have three action rows and one back row", kind)
+		wantRows := 4
+		if kind == "welcome" {
+			wantRows = 5
+		}
+		if len(m.ReplyKeyboard) != wantRows {
+			t.Fatalf("%s settings menu has %d rows; want %d", kind, len(m.ReplyKeyboard), wantRows)
 		}
 		last := m.ReplyKeyboard[len(m.ReplyKeyboard)-1]
 		if len(last) != 1 || last[0].Text != OwnerGroupSettingsBack {
 			t.Fatalf("%s settings menu must return to group management", kind)
+		}
+		if kind == "welcome" {
+			photoToggle := m.ReplyKeyboard[3]
+			if len(photoToggle) != 1 || photoToggle[0].Text != OwnerWelcomePhotoToggle {
+				t.Fatal("welcome settings menu must expose the photo on/off toggle")
+			}
 		}
 	}
 }

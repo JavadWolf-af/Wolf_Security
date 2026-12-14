@@ -81,7 +81,7 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 		OwnerBan, OwnerBanTimed, OwnerMute, OwnerMuteTimed, OwnerWarn,
 		OwnerWelcomeSettings, OwnerGoodbyeSettings, OwnerGroupSettingsBack,
 		OwnerWelcomeText, OwnerWelcomePhoto, OwnerWelcomeToggle, OwnerWelcomePreview,
-		OwnerWelcomeDefaultText, OwnerWelcomeDefaultPhoto,
+		OwnerWelcomeDefaultText, OwnerWelcomeDefaultPhoto, OwnerWelcomePhotoToggle,
 		OwnerGoodbyeText, OwnerGoodbyePhoto, OwnerGoodbyeToggle, OwnerGoodbyePreview,
 		OwnerGoodbyeDefaultText, OwnerGoodbyeDefaultPhoto:
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -115,6 +115,8 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 			return true, h.sendGreetingSettings(c, o.GroupChatID, "goodbye")
 		case OwnerWelcomeToggle:
 			return true, h.toggleGreeting(c, o.GroupChatID, "welcome")
+		case OwnerWelcomePhotoToggle:
+			return true, h.toggleGreetingPhoto(c, o.GroupChatID, "welcome")
 		case OwnerGoodbyeToggle:
 			return true, h.toggleGreeting(c, o.GroupChatID, "goodbye")
 		case OwnerWelcomeText:
@@ -1946,6 +1948,7 @@ const (
 	OwnerWelcomePreview      = msgWelcomePreviewButton
 	OwnerWelcomeDefaultText  = msgWelcomeDefaultTextButton
 	OwnerWelcomeDefaultPhoto = msgWelcomeDefaultPhotoButton
+	OwnerWelcomePhotoToggle  = msgWelcomePhotoToggleButton
 	OwnerGoodbyeText         = msgGoodbyeTextButton
 	OwnerGoodbyePhoto        = msgGoodbyePhotoButton
 	OwnerGoodbyeToggle       = msgGoodbyeToggleButton
@@ -2014,6 +2017,22 @@ func groupGreetingEnabled(ctx context.Context, repo *ModerationRepository, key s
 	return !strings.EqualFold(strings.TrimSpace(value), "off"), nil
 }
 
+// groupGreetingPhotoEnabled controls whether the welcome greeting includes an image.
+// Missing settings preserve the historical behavior: images are enabled by default.
+func groupGreetingPhotoEnabled(ctx context.Context, repo *ModerationRepository, kind string) (bool, error) {
+	if kind != "welcome" {
+		return true, nil
+	}
+	value, err := repo.groupSetting(ctx, "welcome_photo_enabled")
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !strings.EqualFold(strings.TrimSpace(value), "off"), nil
+}
+
 func GroupManagementMenu() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(
@@ -2030,6 +2049,7 @@ func GreetingSettingsMenu(kind string) *tele.ReplyMarkup {
 			m.Row(styled(m, OwnerWelcomeText, tele.ButtonStylePrimary), styled(m, OwnerWelcomePhoto, tele.ButtonStyleSuccess)),
 			m.Row(styled(m, OwnerWelcomeToggle, tele.ButtonStylePrimary), styled(m, OwnerWelcomePreview, tele.ButtonStyleSuccess)),
 			m.Row(styled(m, OwnerWelcomeDefaultText, tele.ButtonStylePrimary), styled(m, OwnerWelcomeDefaultPhoto, tele.ButtonStylePrimary)),
+			m.Row(styled(m, OwnerWelcomePhotoToggle, tele.ButtonStyleSuccess)),
 			m.Row(styled(m, OwnerGroupSettingsBack, tele.ButtonStylePrimary)),
 		)
 		return m
@@ -2090,6 +2110,13 @@ func (h *Handler) sendGreetingSettings(c tele.Context, groupID int64, kind strin
 	if photoID != "" {
 		imageStatus = msgGreetingImageCustom
 	}
+	photoEnabled, err := groupGreetingPhotoEnabled(ctx, repo, kind)
+	if err != nil {
+		return c.Send(msgGreetingSettingsFailed)
+	}
+	if !photoEnabled {
+		imageStatus = msgGreetingImageOff
+	}
 	title := msgWelcomeMenuTitle
 	if kind == "goodbye" {
 		title = msgGoodbyeMenuTitle
@@ -2147,6 +2174,37 @@ func (h *Handler) toggleGreeting(c tele.Context, groupID int64, kind string) err
 		newValue, notice = "on", msgGreetingEnabled
 	}
 	if err := repo.setGroupSetting(ctx, enabledKey, newValue); err != nil {
+		return c.Send(msgGreetingSettingsFailed)
+	}
+	if err := c.Send(notice); err != nil {
+		return err
+	}
+	return h.sendGreetingSettings(c, groupID, kind)
+}
+
+func (h *Handler) toggleGreetingPhoto(c tele.Context, groupID int64, kind string) error {
+	if kind != "welcome" {
+		return c.Send(msgGreetingSettingsFailed)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	db, err := h.groups.Open(ctx, groupID)
+	if err != nil {
+		return c.Send(msgGreetingSettingsFailed)
+	}
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingPhotoEnabled(ctx, repo, kind)
+	if err != nil {
+		return c.Send(msgGreetingSettingsFailed)
+	}
+	newValue := "off"
+	notice := msgGreetingPhotoDisabled
+	if !enabled {
+		newValue = "on"
+		notice = msgGreetingPhotoEnabled
+	}
+	if err := repo.setGroupSetting(ctx, "welcome_photo_enabled", newValue); err != nil {
+		h.log.Error("toggle welcome photo", "group_id", groupID, "error", err)
 		return c.Send(msgGreetingSettingsFailed)
 	}
 	if err := c.Send(notice); err != nil {
@@ -2292,6 +2350,17 @@ func (h *Handler) sendGreetingMedia(to tele.Recipient, repo *ModerationRepositor
 		return err
 	}
 	caption = ensureRTL(renderGroupGreeting(caption, groupTitle, member))
+	photoEnabled, err := groupGreetingPhotoEnabled(ctx, repo, kind)
+	if err != nil {
+		return err
+	}
+	if kind == "welcome" && !photoEnabled {
+		sent, sendErr := h.bot.Send(to, ensureRTL(caption), &tele.SendOptions{ParseMode: tele.ModeHTML})
+		if sendErr == nil {
+			h.scheduleGroupMessageDeletion(sent, 30*time.Second)
+		}
+		return sendErr
+	}
 	if strings.TrimSpace(photoID) != "" {
 		photo := &tele.Photo{File: tele.File{FileID: photoID}, Caption: caption}
 		if sent, sendErr := h.bot.Send(to, photo, &tele.SendOptions{ParseMode: tele.ModeHTML}); sendErr == nil {
