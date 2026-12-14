@@ -192,7 +192,8 @@ func (h *Handler) sendFilterWordsManagement(c tele.Context) error {
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`).Scan(&count); err != nil {
 		return c.Send("❌ خواندن تعداد کلمات فیلتر ناموفق بود.")
 	}
-	return c.Send("📋 مدیریت کلمات فیلتر", &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup(count > 0)})
+	menuText := fmt.Sprintf("📋 مدیریت کلمات فیلتر\n\n✅ تعداد عبارت‌های ثبت‌شده: %d", count)
+	return c.Send(menuText, &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup(count > 0)})
 }
 
 func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFlow, input string) error {
@@ -213,7 +214,7 @@ func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFl
 	if command == "/cancel" || command == "/done" || strings.EqualFold(value, "بازگشت") {
 		h.clearOwnerAction(c.Sender().ID)
 		_ = c.Delete()
-		return h.showFilterWordsManagement(c)
+		return h.sendFilterWordsManagement(c)
 	}
 	if value == "" || strings.ContainsAny(value, "\r\n") {
 		return h.replyGroup(c, "لطفاً دقیقاً یک کلمه یا عبارت را در یک پیام ارسال کنید.")
@@ -231,7 +232,8 @@ func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFl
 		return h.replyGroup(c, "این عبارت در فهرست فیلتر پیدا نشد.")
 	}
 	h.clearOwnerAction(c.Sender().ID)
-	return h.showFilterWordsManagement(c)
+	_ = c.Delete()
+	return h.sendFilterWordsManagement(c)
 }
 
 func (h *Handler) handleFilterDurationCallback(c tele.Context, action string) error {
@@ -344,12 +346,6 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 	}
 	if doneCommand {
 		h.clearOwnerAction(c.Sender().ID)
-		db, err := h.groups.Open(ctx, flow.GroupID)
-		if err != nil {
-			return h.replyGroup(c, "❌ دریافت فهرست کلمات ناموفق بود.")
-		}
-		var count int
-		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`).Scan(&count)
 		_ = c.Delete()
 		return h.sendFilterWordsManagement(c)
 	}

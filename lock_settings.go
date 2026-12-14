@@ -297,10 +297,10 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		if _, err = db.ExecContext(ctx, `DELETE FROM group_filter_words`); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "پاکسازی ناموفق بود."})
 		}
-		// Clear stale collection state. The user must deliberately re-enter
-		// the filter-word section and press Add to start a new collection.
+		// Clear any unfinished collection and refresh the filter menu. With
+		// an empty list, Clear/Remove actions disappear and Add remains available.
 		h.clearOwnerAction(c.Sender().ID)
-		return c.Edit("✅ لیست کلمات فیلتر با موفقیت پاکسازی شد.\n\nبرای افزودن کلمات جدید، به بخش لیست‌ها برگردید و دوباره «کلمات فیلتر» را انتخاب کنید.", &tele.SendOptions{ReplyMarkup: groupListContentMarkup()})
+		return h.showFilterWordsManagement(c)
 	case "gfw:clear:cancel":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showFilterWordsManagement(c)

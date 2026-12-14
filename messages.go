@@ -4,6 +4,10 @@ package main
 // Edit wording here; keep message flow and business logic in their respective files.
 
 const (
+	msgPublicCommandsLockDisabled = "🔓 قفل دستورات عمومی غیرفعال شد."
+	msgPublicCommandsLockEnabled  = "🔒 قفل دستورات عمومی فعال شد."
+	msgSlashCommandLockDisabled   = "🔓 قفل دستورات اسلش غیرفعال شد."
+	msgSlashCommandLockEnabled    = "🔒 قفل دستورات اسلش فعال شد."
 	// ReadServerInfo: پیام‌ها و متن‌های مربوط به این بخش
 	msgReadServerInfo01 = "نامشخص"
 	msgReadServerInfo02 = "%d هسته در دسترس"
