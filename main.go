@@ -439,8 +439,9 @@ func (r *ModerationRepository) ClearWarnings(ctx context.Context, userID int64) 
 // immediately before Wolf Security muted a member. It is stored per group so
 // manual and scheduled unmute operations can restore the same permissions.
 
-// AllDenied reports whether every member permission was disabled. This is used
-// only to identify legacy Wolf Security mutes created before snapshots existed.
+// AllDenied reports whether every member permission is disabled. It is useful
+// for validating snapshots, but must never be used to infer that a snapshot is
+// missing: an all-false permission set can be the user's legitimate prior state.
 func (p MutePermissionSnapshot) AllDenied() bool {
 	return !p.CanSendMessages && !p.CanSendAudios && !p.CanSendDocuments &&
 		!p.CanSendPhotos && !p.CanSendVideos && !p.CanSendVideoNotes &&

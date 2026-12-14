@@ -1084,6 +1084,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if !isCommand {
 		return nil
 	}
+	// Remove the moderator's command together with the bot response after 30s.
+	// Telegram requires the bot to have can_delete_messages in this group.
+	h.scheduleGroupMessageDeletion(msg, 30*time.Second)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -1376,21 +1379,44 @@ func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationReposi
 	var minutes int64
 	var reason string
 
-	if msg.ReplyTo != nil && msg.ReplyTo.Sender != nil {
-		u := msg.ReplyTo.Sender
-		target = Member{TelegramID: u.ID, Username: u.Username, Name: strings.TrimSpace(u.FirstName + " " + u.LastName)}
-		if isDurationCommand {
-			for _, arg := range args {
-				if n, ok := parsePositiveMinutes(arg); ok {
-					minutes = n
-					break
+	// A reply is always the primary target. Do not fall through to argument
+	// parsing merely because the command contains no username/ID: that was the
+	// source of the misleading "reply or ID" error for reply-based commands.
+	if msg != nil && msg.ReplyTo == nil && h != nil && h.log != nil {
+		chatID := int64(0)
+		if msg.Chat != nil {
+			chatID = msg.Chat.ID
+		}
+		h.log.Warn("moderation command arrived without Telegram reply_to payload", "message_id", msg.ID, "chat_id", chatID, "command", command)
+	}
+	if msg != nil && msg.ReplyTo != nil {
+		if u := msg.ReplyTo.Sender; u != nil && u.ID > 0 {
+			target = Member{TelegramID: u.ID, Username: u.Username, Name: strings.TrimSpace(u.FirstName + " " + u.LastName)}
+			if isDurationCommand {
+				for _, arg := range args {
+					if n, ok := parsePositiveMinutes(arg); ok {
+						minutes = n
+						break
+					}
 				}
 			}
+			if command == msgHandleGroupText05 {
+				reason = strings.TrimSpace(strings.Join(args, " "))
+			}
+			return target, minutes, reason, nil
 		}
-		if command == msgHandleGroupText05 {
-			reason = strings.TrimSpace(strings.Join(args, " "))
+		// Telegram supplied a reply object but did not include a user sender.
+		// This occurs for channel/anonymous senders and truncated reply payloads;
+		// never guess a user from the replied-to message ID. Log enough metadata
+		// to distinguish this from Telegram omitting reply_to entirely.
+		if h != nil && h.log != nil {
+			chatID := int64(0)
+			if msg.Chat != nil {
+				chatID = msg.Chat.ID
+			}
+			h.log.Warn("moderation reply has no user sender", "message_id", msg.ID, "reply_message_id", msg.ReplyTo.ID, "chat_id", chatID, "command", command)
 		}
-		return target, minutes, reason, nil
+		return target, 0, "", errors.New(msgParseCommandTarget07)
 	}
 
 	work := append([]string(nil), args...)
@@ -1699,17 +1725,12 @@ func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *Moderati
 	if err != nil {
 		return "", fmt.Errorf(msgApplyUnmute02, err)
 	}
-	var restoreRights tele.Rights
-	if snapshot != nil {
-		restoreRights = rightsFromMuteSnapshot(*snapshot)
-	} else {
-		// Compatibility path for users muted by older Wolf Security releases:
-		// no original snapshot exists, so restore the current group defaults.
-		restoreRights, err = h.defaultMemberRights(groupID)
-		if err != nil {
-			return "", fmt.Errorf(msgApplyUnmute03, err)
-		}
+	if snapshot == nil {
+		// Never guess from current group defaults: they may have changed since
+		// the mute, and doing so could grant or remove permissions incorrectly.
+		return "", errors.New(msgApplyUnmute03)
 	}
+	restoreRights := rightsFromMuteSnapshot(*snapshot)
 
 	previous, err := repo.FindSchedule(ctx, "unmute", target.TelegramID)
 	if err != nil {
@@ -1764,18 +1785,38 @@ func (h *Handler) logGroupAction(ctx context.Context, repo *ModerationRepository
 }
 
 func (h *Handler) replyGroup(c tele.Context, message string) error {
+	message = ensureRTL(message)
 	sent, err := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyTo: c.Message(), ParseMode: tele.ModeHTML})
 	if err != nil {
 		return err
 	}
-	// Keep group chats tidy: delete only the bot's response after 30 seconds.
-	time.AfterFunc(30*time.Second, func() {
-		if deleteErr := h.bot.Delete(sent); deleteErr != nil && h.log != nil {
-			h.log.Warn("auto-delete group moderation response failed",
-				"group_id", sent.Chat.ID, "message_id", sent.ID, "error", deleteErr)
+	h.scheduleGroupMessageDeletion(sent, 30*time.Second)
+	return nil
+}
+
+// ensureRTL adds Unicode's right-to-left mark. Telegram does not expose a
+// text-align option for messages, so this is the reliable direction hint.
+func ensureRTL(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return value
+	}
+	if strings.HasPrefix(value, "\u200f") {
+		return value
+	}
+	return "\u200f" + value
+}
+
+func (h *Handler) scheduleGroupMessageDeletion(message *tele.Message, delay time.Duration) {
+	if h == nil || h.bot == nil || message == nil || delay <= 0 {
+		return
+	}
+	time.AfterFunc(delay, func() {
+		if err := h.bot.Delete(message); err != nil && h.log != nil {
+			h.log.Warn("auto-delete group message failed",
+				"group_id", message.Chat.ID, "message_id", message.ID, "error", err)
 		}
 	})
-	return nil
 }
 
 func formatModerationMembers(title string, members []Member) string {
@@ -2250,10 +2291,11 @@ func (h *Handler) sendGreetingMedia(to tele.Recipient, repo *ModerationRepositor
 	if err != nil {
 		return err
 	}
-	caption = renderGroupGreeting(caption, groupTitle, member)
+	caption = ensureRTL(renderGroupGreeting(caption, groupTitle, member))
 	if strings.TrimSpace(photoID) != "" {
 		photo := &tele.Photo{File: tele.File{FileID: photoID}, Caption: caption}
-		if _, sendErr := h.bot.Send(to, photo); sendErr == nil {
+		if sent, sendErr := h.bot.Send(to, photo, &tele.SendOptions{ParseMode: tele.ModeHTML}); sendErr == nil {
+			h.scheduleGroupMessageDeletion(sent, 30*time.Second)
 			return nil
 		} else {
 			h.log.Warn("send custom group greeting image; falling back to Wolf Security logo", "error", sendErr)
@@ -2264,7 +2306,10 @@ func (h *Handler) sendGreetingMedia(to tele.Recipient, repo *ModerationRepositor
 	} else {
 		h.log.Warn("send default Wolf Security logo; falling back to text", "error", err)
 	}
-	_, err = h.bot.Send(to, caption)
+	sent, err := h.bot.Send(to, ensureRTL(caption), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	if err == nil {
+		h.scheduleGroupMessageDeletion(sent, 30*time.Second)
+	}
 	return err
 }
 
@@ -2273,16 +2318,18 @@ func (h *Handler) sendDefaultWolfLogo(to tele.Recipient, caption string) error {
 	defer defaultWolfLogoCache.Unlock()
 	if defaultWolfLogoCache.fileID != "" {
 		photo := &tele.Photo{File: tele.File{FileID: defaultWolfLogoCache.fileID}, Caption: caption}
-		if _, err := h.bot.Send(to, photo); err == nil {
+		if sent, err := h.bot.Send(to, photo, &tele.SendOptions{ParseMode: tele.ModeHTML}); err == nil {
+			h.scheduleGroupMessageDeletion(sent, 30*time.Second)
 			return nil
 		}
 		defaultWolfLogoCache.fileID = ""
 	}
 	photo := &tele.Photo{File: tele.FromReader(bytes.NewReader(wolfSecurityLogo)), Caption: caption}
-	sent, err := h.bot.Send(to, photo)
+	sent, err := h.bot.Send(to, photo, &tele.SendOptions{ParseMode: tele.ModeHTML})
 	if err != nil {
 		return err
 	}
+	h.scheduleGroupMessageDeletion(sent, 30*time.Second)
 	if sent != nil && sent.Photo != nil && sent.Photo.FileID != "" {
 		defaultWolfLogoCache.fileID = sent.Photo.FileID
 	}
@@ -2295,20 +2342,29 @@ func renderGroupGreeting(template, groupTitle string, member *tele.User) string 
 	if member != nil {
 		fullName := strings.TrimSpace(member.FirstName + " " + member.LastName)
 		if fullName != "" {
-			name = fullName
+			name = html.EscapeString(fullName)
 		}
 		if strings.TrimSpace(member.Username) != "" {
-			username = "@" + strings.TrimPrefix(strings.TrimSpace(member.Username), "@")
+			username = "@" + html.EscapeString(strings.TrimPrefix(strings.TrimSpace(member.Username), "@"))
 		}
 	}
 	if strings.TrimSpace(groupTitle) == "" {
 		groupTitle = "گروه ما"
 	}
-	return strings.NewReplacer(
+	groupTitle = html.EscapeString(groupTitle)
+	now := time.Now().In(tehranLocation)
+	jy, jm, jd := gregorianToJalali(now.Year(), int(now.Month()), now.Day())
+	weekdays := [...]string{"یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"}
+	months := [...]string{"", "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"}
+	clock := persianDigits(now.Format("15:04"))
+	date := persianDigits(fmt.Sprintf("%s %d %s %d", weekdays[int(now.Weekday())], jd, months[jm], jy))
+	return ensureRTL(strings.NewReplacer(
 		"{name}", name,
 		"{username}", username,
 		"{group}", groupTitle,
-	).Replace(template)
+		"{time}", clock,
+		"{date}", date,
+	).Replace(template))
 }
 
 func (h *Handler) verifyGroupBotRights(groupID int64) error {

@@ -532,6 +532,43 @@ func TestAllDeniedSnapshotRecognizesLegacyMute(t *testing.T) {
 	}
 }
 
+func TestRestrictedMemberAllDeniedRightsArePreservedExactly(t *testing.T) {
+	member := &tele.ChatMember{Role: tele.Restricted, Rights: tele.Rights{Independent: true}}
+	defaults := allAllowedMemberRights()
+	snapshot, err := originalMemberRightsSnapshot(member, defaults)
+	if err != nil {
+		t.Fatalf("originalMemberRightsSnapshot returned error: %v", err)
+	}
+	if !snapshot.AllDenied() {
+		t.Fatalf("restricted member's all-denied rights were replaced by group defaults: %#v", snapshot)
+	}
+}
+
+func TestOrdinaryMemberUsesGroupDefaultRights(t *testing.T) {
+	member := &tele.ChatMember{Role: tele.Member}
+	defaults := tele.Rights{CanSendMessages: true, CanSendPhotos: true, Independent: true}
+	snapshot, err := originalMemberRightsSnapshot(member, defaults)
+	if err != nil {
+		t.Fatalf("originalMemberRightsSnapshot returned error: %v", err)
+	}
+	if snapshot.CanSendMessages != defaults.CanSendMessages || snapshot.CanSendPhotos != defaults.CanSendPhotos || snapshot.CanSendPolls != defaults.CanSendPolls {
+		t.Fatalf("ordinary member snapshot does not match group defaults: %#v", snapshot)
+	}
+}
+
+func TestReplyTargetTakesPriorityOverCommandArguments(t *testing.T) {
+	msg := &tele.Message{
+		ReplyTo: &tele.Message{Sender: &tele.User{ID: 7654321, Username: "replied_user", FirstName: "Replied"}},
+	}
+	target, minutes, reason, err := (&Handler{}).parseCommandTarget(nil, nil, msg, msgOwnerActionGuide54, nil)
+	if err != nil {
+		t.Fatalf("reply target was not recognized: %v", err)
+	}
+	if target.TelegramID != 7654321 || target.Username != "replied_user" || minutes != 0 || reason != "" {
+		t.Fatalf("unexpected reply target parse result: target=%#v minutes=%d reason=%q", target, minutes, reason)
+	}
+}
+
 func TestDecodeDefaultMemberRightsUsesTelegramOptionalFieldDefaults(t *testing.T) {
 	rights, err := decodeDefaultMemberRights([]byte(`{"ok":true,"result":{"permissions":{"can_send_messages":true,"can_pin_messages":true}}}`))
 	if err != nil {
@@ -667,7 +704,7 @@ func TestGuideMessageShowsCommandsAsTextWithoutButtonInstructions(t *testing.T) 
 func TestRenderGroupGreetingReplacesPlaceholders(t *testing.T) {
 	user := &tele.User{FirstName: "Ali", LastName: "Wolf", Username: "aliwolf"}
 	got := renderGroupGreeting("سلام {name} / {username} / {group}", "Wolf Group", user)
-	want := "سلام Ali Wolf / @aliwolf / Wolf Group"
+	want := "\u200fسلام Ali Wolf / @aliwolf / Wolf Group"
 	if got != want {
 		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
 	}
@@ -675,9 +712,24 @@ func TestRenderGroupGreetingReplacesPlaceholders(t *testing.T) {
 
 func TestRenderGroupGreetingFallbackValues(t *testing.T) {
 	got := renderGroupGreeting("{name}|{username}|{group}", "", &tele.User{})
-	want := "دوست جدید|نامشخص|گروه ما"
+	want := "\u200fدوست جدید|نامشخص|گروه ما"
 	if got != want {
 		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
+	}
+}
+
+func TestEnsureRTLAddsDirectionMarkOnce(t *testing.T) {
+	got := ensureRTL("  سلام گروه  ")
+	if got != "\u200fسلام گروه" {
+		t.Fatalf("ensureRTL() = %q", got)
+	}
+}
+
+func TestWelcomeTemplateContainsDigiStyleFields(t *testing.T) {
+	for _, token := range []string{"{name}", "{group}", "{time}", "{date}"} {
+		if !strings.Contains(msgWelcomeDefaultText, token) {
+			t.Fatalf("welcome template missing %s", token)
+		}
 	}
 }
 

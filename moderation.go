@@ -154,23 +154,36 @@ func boolOrDefault(value *bool, fallback bool) bool {
 	return *value
 }
 
-// captureOriginalMemberRights captures custom restrictions when they exist;
-// otherwise it uses the group's current default permissions.
+// captureOriginalMemberRights captures the effective rights that must be
+// restored after Wolf Security's mute. A Restricted member's rights are the
+// exact per-member permissions returned by Telegram, including the legitimate
+// case where every permission is false. Never replace an all-false snapshot
+// with group defaults: that would silently grant permissions the user did not
+// have before the mute. For ordinary members Telegram does not expose a
+// per-member rights object, so the group's current default permissions apply.
+func originalMemberRightsSnapshot(member *tele.ChatMember, defaults tele.Rights) (MutePermissionSnapshot, error) {
+	if member == nil {
+		return MutePermissionSnapshot{}, fmt.Errorf("دریافت وضعیت عضویت کاربر از تلگرام ناموفق بود")
+	}
+	if member.Role == tele.Restricted {
+		// All-false is a valid state, not evidence of an old Wolf mute.
+		return muteSnapshotFromRights(member.Rights), nil
+	}
+	return muteSnapshotFromRights(defaults), nil
+}
+
 func (h *Handler) captureOriginalMemberRights(groupID int64, member *tele.ChatMember) (MutePermissionSnapshot, error) {
-	if member != nil && member.Role == tele.Restricted {
-		current := muteSnapshotFromRights(member.Rights)
-		if !current.AllDenied() {
-			return current, nil
-		}
-		// Older Wolf Security versions muted users without saving permissions.
-		// Their all-false rights are indistinguishable from that legacy mute,
-		// so use the group's current default permissions as the safest recovery.
+	if member == nil {
+		return MutePermissionSnapshot{}, fmt.Errorf("دریافت وضعیت عضویت کاربر از تلگرام ناموفق بود")
+	}
+	if member.Role == tele.Restricted {
+		return originalMemberRightsSnapshot(member, tele.Rights{})
 	}
 	defaults, err := h.defaultMemberRights(groupID)
 	if err != nil {
 		return MutePermissionSnapshot{}, err
 	}
-	return muteSnapshotFromRights(defaults), nil
+	return originalMemberRightsSnapshot(member, defaults)
 }
 
 // Iran uses UTC+03:30 year-round. All user-facing moderation timestamps are
