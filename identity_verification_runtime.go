@@ -10,12 +10,16 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tele "gopkg.in/telebot.v4"
 )
 
 const identityGateLifetime = 15 * time.Minute
+
+var identityGroupSchemaReady sync.Map
+var identityGateSchemaReady sync.Map
 
 type identityChallenge struct {
 	Left     int
@@ -64,6 +68,7 @@ func identityGroupChallengeText(ch identityChallenge, user *tele.User) string {
 }
 
 func ensureIdentityGroupTables(ctx context.Context, db *sql.DB) error {
+	if _, ok := identityGroupSchemaReady.Load(db); ok { return nil }
 	queries := []string{
 		`CREATE TABLE IF NOT EXISTS identity_verification_sessions (
 			user_id BIGINT NOT NULL PRIMARY KEY,
@@ -81,10 +86,12 @@ func ensureIdentityGroupTables(ctx context.Context, db *sql.DB) error {
 	for _, q := range queries {
 		if _, err := db.ExecContext(ctx, q); err != nil { return fmt.Errorf("create identity verification table: %w", err) }
 	}
+	identityGroupSchemaReady.Store(db, struct{}{})
 	return nil
 }
 
 func ensureIdentityGateTables(db *sql.DB) error {
+	if _, ok := identityGateSchemaReady.Load(db); ok { return nil }
 	queries := []string{
 		`CREATE TABLE IF NOT EXISTS identity_gate_challenges (
 			user_id BIGINT NOT NULL PRIMARY KEY,
@@ -105,6 +112,7 @@ func ensureIdentityGateTables(db *sql.DB) error {
 	for _, q := range queries {
 		if _, err := db.Exec(q); err != nil { return fmt.Errorf("create identity gate table: %w", err) }
 	}
+	identityGateSchemaReady.Store(db, struct{}{})
 	return nil
 }
 
