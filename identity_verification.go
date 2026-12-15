@@ -54,16 +54,16 @@ func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository)
 	incoming := m.Data(incomingLabel, "ga:id:incoming", "")
 	incoming.Style = incomingStyle
 
+	rows := []tele.Row{m.Row(group), m.Row(incoming)}
 	if incomingOn {
 		gate := m.Data("🔗 نمایش لینک درگاه ورودی", "ga:id:gate", "")
 		gate.Style = tele.ButtonStylePrimary
-		m.Inline(m.Row(group), m.Row(incoming), m.Row(gate))
-	} else {
-		m.Inline(m.Row(group), m.Row(incoming))
+		rows = append(rows, m.Row(gate))
 	}
 	back := m.Data("◀ بازگشت", "ga:id:advanced", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(append(m.InlineKeyboard, m.Row(back))...)
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
 	return m
 }
 
@@ -90,6 +90,11 @@ func (h *Handler) toggleIdentityVerification(c tele.Context, key string, showInc
 	}
 	if err := repo.setGroupSetting(ctx, key, value); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."})
+	}
+	if key == identityIncomingEnabledKey && value == "off" {
+		if err := h.disableIdentityIncomingGate(ctx, c.Chat().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "درگاه غیرفعال شد، اما پاک‌سازی لینک‌های قبلی کامل نشد."})
+		}
 	}
 	if key == identityGroupEnabledKey {
 		if err := ensureIdentityGroupTables(ctx, db); err != nil {
