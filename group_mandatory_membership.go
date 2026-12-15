@@ -1,0 +1,253 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"html"
+	"strconv"
+	"strings"
+	"time"
+
+	tele "gopkg.in/telebot.v4"
+)
+
+const (
+	groupMandatoryEnabledKey = "group_mandatory_membership_enabled"
+	groupMandatoryChatIDKey = "group_mandatory_membership_chat_id"
+	groupMandatoryTitleKey = "group_mandatory_membership_title"
+	groupMandatoryUsernameKey = "group_mandatory_membership_username"
+	groupMandatoryURLKey = "group_mandatory_membership_url"
+	groupMandatoryTypeKey = "group_mandatory_membership_type"
+	groupMandatoryTextKey = "group_mandatory_membership_text"
+	groupMandatoryDefaultText = "• برای ارسال پیام در این گروه، ابتدا در مقصد زیر عضو شوید."
+)
+
+const groupMandatoryInfo = "• با فعال کردن این قابلیت\n\n⋆ می‌توان گروه یا کانالی در ربات ثبت کرد.\n⋆ ربات کاربران را به عضویت در آن مقصد ملزم می‌کند.\n⋆ کاربران پس از عضویت اجازه چت کردن در گروه را خواهند داشت."
+
+func (h *Handler) showGroupMandatoryMembership(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	body := groupMandatoryInfo
+	if title := advancedSetting(ctx, repo, groupMandatoryTitleKey, ""); title != "" {
+		body += "\n\n📌 مقصد فعلی: " + html.EscapeString(title)
+	}
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
+}
+
+func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	active := advancedSettingOn(ctx, repo, groupMandatoryEnabledKey)
+	toggleLabel := "قفل عضویت اجباری : ❌"
+	toggleStyle := tele.ButtonStylePrimary
+	if active {
+		toggleLabel = "قفل عضویت اجباری : ✅"
+		toggleStyle = tele.ButtonStyleSuccess
+	}
+	toggle := m.Data(toggleLabel, "ga:membership:toggle", "")
+	toggle.Style = toggleStyle
+
+	destination := advancedSetting(ctx, repo, groupMandatoryTitleKey, "تنظیم نشده")
+	destinationButton := m.Data("🎯 مقصد : "+destination, "ga:membership:destination", "")
+	destinationButton.Style = tele.ButtonStylePrimary
+	textButton := m.Data("📝 متن پیام عضویت اجباری", "ga:membership:text", "")
+	textButton.Style = tele.ButtonStylePrimary
+	back := m.Data("◀ بازگشت", "ga:membership:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(textButton), m.Row(back))
+	return m
+}
+
+func (h *Handler) beginGroupMandatoryInput(c tele.Context, action string) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: action, Step: "collect"})
+	if action == "group_mandatory_destination" {
+		botIdentity := ""
+		if h.bot.Me != nil && strings.TrimSpace(h.bot.Me.Username) != "" {
+			botIdentity = "\nربات: @" + strings.TrimPrefix(h.bot.Me.Username, "@")
+		}
+		return c.Respond(&tele.CallbackResponse{
+			Text: "لطفاً آیدی عددی یا آیدی عمومی گروه/کانال را ارسال کنید.\nمثال: @link4you یا -1001234567890\n⚠️ مقصد خصوصی پشتیبانی نمی‌شود." + botIdentity,
+			ShowAlert: true,
+		})
+	}
+	return c.Respond(&tele.CallbackResponse{
+		Text: "لطفاً متن دلخواه پیام عضویت اجباری را ارسال کنید.",
+		ShowAlert: true,
+	})
+}
+
+func (h *Handler) toggleGroupMandatoryMembership(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	active := advancedSettingOn(ctx, repo, groupMandatoryEnabledKey)
+	value := "on"
+	notice := "قفل عضویت اجباری فعال شد."
+	if active {
+		value = "off"
+		notice = "قفل عضویت اجباری غیرفعال شد."
+	} else if advancedSetting(ctx, repo, groupMandatoryChatIDKey, "") == "" {
+		return c.Respond(&tele.CallbackResponse{Text: "ابتدا مقصد عضویت اجباری را تنظیم کنید."})
+	}
+	if err := repo.setGroupSetting(ctx, groupMandatoryEnabledKey, value); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."})
+	}
+	if err := c.Respond(&tele.CallbackResponse{Text: notice}); err != nil {
+		return err
+	}
+	return h.showGroupMandatoryMembership(c)
+}
+
+func (h *Handler) handleGroupMandatoryInput(c tele.Context, flow ownerActionFlow, input string) error {
+	if c.Chat() == nil || c.Sender() == nil || flow.GroupID != c.Chat().ID {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, flow.GroupID, c.Sender().ID); err != nil {
+		h.clearOwnerAction(c.Sender().ID)
+		return c.Send("⚠️ دسترسی شما برای تغییر این تنظیمات تأیید نشد.")
+	}
+	input = strings.TrimSpace(input)
+	if input == "" {
+		return c.Send("⚠️ مقدار خالی قابل قبول نیست. دوباره ارسال کنید.")
+	}
+	db, err := h.groups.Open(ctx, flow.GroupID)
+	if err != nil {
+		return c.Send("⚠️ خطا در دریافت تنظیمات گروه.")
+	}
+	repo := NewModerationRepository(db)
+
+	switch flow.Action {
+	case "group_mandatory_destination":
+		ref, parseErr := parseGroupReference(input)
+		if parseErr != nil {
+			return c.Send("⚠️ آیدی یا لینک عمومی معتبر نیست. لطفاً دوباره ارسال کنید.")
+		}
+		if ref.PrivateInvite {
+			return c.Send("⚠️ کانال یا گروه خصوصی پشتیبانی نمی‌شود.")
+		}
+		chat, resolveErr := h.resolveChatInput(input)
+		if resolveErr != nil || chat == nil {
+			return c.Send("⚠️ مقصد پیدا نشد. آیدی عددی یا آیدی عمومی معتبر را ارسال کنید.")
+		}
+		if chat.ID == flow.GroupID {
+			return c.Send("⚠️ نمی‌توانید همین گروه را به‌عنوان مقصد عضویت اجباری ثبت کنید.")
+		}
+		if chat.Type != tele.ChatChannel && chat.Type != tele.ChatGroup && chat.Type != tele.ChatSuperGroup {
+			return c.Send("⚠️ مقصد باید یک گروه یا کانال تلگرام باشد.")
+		}
+		if strings.TrimSpace(chat.Username) == "" {
+			return c.Send("⚠️ کانال یا گروه خصوصی پشتیبانی نمی‌شود.")
+		}
+		if h.bot.Me == nil {
+			return c.Send("⚠️ اطلاعات ربات در دسترس نیست.")
+		}
+		botMember, memberErr := h.bot.ChatMemberOf(chat, h.bot.Me)
+		if memberErr != nil || botMember == nil || (botMember.Role != tele.Administrator && botMember.Role != tele.Creator) {
+			return c.Send("⚠️ ابتدا ربات Wolf Security را در مقصد ادمین کنید تا بتواند عضویت کاربران را بررسی کند.")
+		}
+		values := map[string]string{
+			groupMandatoryChatIDKey: fmt.Sprint(chat.ID),
+			groupMandatoryTitleKey: chat.Title,
+			groupMandatoryUsernameKey: chat.Username,
+			groupMandatoryURLKey: "https://t.me/" + strings.TrimPrefix(chat.Username, "@"),
+			groupMandatoryTypeKey: string(chat.Type),
+		}
+		for key, value := range values {
+			if err := repo.setGroupSetting(ctx, key, value); err != nil {
+				return c.Send("⚠️ ذخیره مقصد ناموفق بود.")
+			}
+		}
+		h.clearOwnerAction(c.Sender().ID)
+		if _, err := h.bot.Send(c.Chat(), "✅ مقصد عضویت اجباری با موفقیت ثبت شد."); err != nil {
+			return err
+		}
+		return c.Send(panelWidthText(groupMandatoryInfo+"\n\n📌 مقصد فعلی: "+html.EscapeString(chat.Title)), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
+
+	case "group_mandatory_text":
+		if len([]rune(input)) > 1000 {
+			return c.Send("⚠️ متن پیام حداکثر می‌تواند ۱۰۰۰ نویسه باشد.")
+		}
+		if err := repo.setGroupSetting(ctx, groupMandatoryTextKey, input); err != nil {
+			return c.Send("⚠️ ذخیره متن پیام ناموفق بود.")
+		}
+		h.clearOwnerAction(c.Sender().ID)
+		if _, err := h.bot.Send(c.Chat(), "✅ متن پیام عضویت اجباری با موفقیت ذخیره شد."); err != nil {
+			return err
+		}
+		return c.Send(panelWidthText(groupMandatoryInfo), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
+	}
+	return nil
+}
+
+// enforceGroupMandatoryMembership blocks ordinary members from chatting until
+// they join the configured public group or channel. Telegram admins and the
+// configured group owner retain their management access.
+func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Context, db *sql.DB) (bool, error) {
+	if c == nil || c.Message() == nil || !isGroupChat(c.Chat()) || c.Sender() == nil || c.Sender().IsBot {
+		return false, nil
+	}
+	repo := NewModerationRepository(db)
+	if !advancedSettingOn(ctx, repo, groupMandatoryEnabledKey) {
+		return false, nil
+	}
+	if h.identityMemberExempt(ctx, db, c.Chat().ID, c.Sender()) {
+		return false, nil
+	}
+	rawID := advancedSetting(ctx, repo, groupMandatoryChatIDKey, "")
+	targetID, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || targetID == 0 {
+		h.log.Warn("mandatory membership is enabled without a valid destination", "group_id", c.Chat().ID)
+		return false, nil
+	}
+	target := &tele.Chat{ID: targetID}
+	member, err := h.bot.ChatMemberOf(target, c.Sender())
+	if err != nil || member == nil {
+		h.log.Warn("check mandatory group membership", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "destination_id", targetID, "error", err)
+		return false, nil
+	}
+	if member.Role != tele.Left && member.Role != tele.Kicked {
+		return false, nil
+	}
+	_ = h.bot.Delete(c.Message())
+	message := advancedSetting(ctx, repo, groupMandatoryTextKey, groupMandatoryDefaultText)
+	url := advancedSetting(ctx, repo, groupMandatoryURLKey, "")
+	if url == "" {
+		return true, nil
+	}
+	markup := &tele.ReplyMarkup{}
+	join := markup.URL("📮 عضویت در مقصد", url)
+	markup.Inline(markup.Row(join))
+	if _, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyMarkup: markup}); sendErr != nil {
+		h.log.Warn("send mandatory membership prompt", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", sendErr)
+	}
+	return true, nil
+}
+

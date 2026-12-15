@@ -84,6 +84,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, antiTreasonEnabledKey) {
 		lines = append(lines, "├ ضد خیانت : فعال")
 	}
+	if advancedSettingOn(ctx, repo, groupMandatoryEnabledKey) {
+		lines = append(lines, "├ عضویت اجباری : فعال")
+	}
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
@@ -99,9 +102,11 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	identity.Style = tele.ButtonStylePrimary
 	treason := m.Data("🛡️ ضد خیانت", "ga:treason:open", "")
 	treason.Style = tele.ButtonStylePrimary
+	mandatory := m.Data("📮 عضویت اجباری", "ga:membership:open", "")
+	mandatory.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory), m.Row(back))
 	return m
 }
 
@@ -299,6 +304,19 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.toggleIdentityVerification(c, identityIncomingEnabledKey, true)
 	case data == "ga:id:back":
 		return h.showIdentityVerification(c)
+	case data == "ga:membership:open":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showGroupMandatoryMembership(c)
+	case data == "ga:membership:toggle":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.toggleGroupMandatoryMembership(c)
+	case data == "ga:membership:destination":
+		return h.beginGroupMandatoryInput(c, "group_mandatory_destination")
+	case data == "ga:membership:text":
+		return h.beginGroupMandatoryInput(c, "group_mandatory_text")
+	case data == "ga:membership:back":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showAdvancedSettings(c)
 	case data == "ga:info":
 		return h.showTemporaryMediaInfo(c)
 	case data == "ga:toggle":
