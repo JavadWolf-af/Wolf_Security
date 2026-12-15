@@ -501,6 +501,8 @@ func (h *Handler) runScheduledModeration(ctx context.Context) {
 				for _, action := range actions {
 					var actionErr error
 					switch action.Type {
+					case "delete_message":
+						actionErr = h.bot.Delete(&tele.Message{ID: int(action.UserID), Chat: &tele.Chat{ID: groupID}})
 					case "unban":
 						actionErr = h.bot.Unban(&tele.Chat{ID: groupID}, &tele.User{ID: action.UserID}, true)
 					case "unmute":
