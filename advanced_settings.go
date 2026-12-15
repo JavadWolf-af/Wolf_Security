@@ -314,8 +314,8 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.beginGroupMandatoryInput(c, "group_mandatory_destination")
 	case data == "ga:membership:noop":
 		return c.Respond()
-	case data == "ga:membership:text":
-		return h.beginGroupMandatoryInput(c, "group_mandatory_text")
+	case data == "ga:membership:verify":
+		return h.verifyGroupMandatoryMembership(c)
 	case strings.HasPrefix(data, "ga:membership:time:"):
 		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:membership:time:"))
 		if err != nil || (delta != -5 && delta != -1 && delta != 1 && delta != 5) {
