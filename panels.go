@@ -63,6 +63,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	// chat_member events require the bot to be an administrator in each
 	// mandatory destination and "chat_member" in LongPoller.AllowedUpdates.
 	b.Handle(tele.OnChatMember, h.handleMandatoryChatMemberUpdate)
+	b.Handle(tele.OnChatMember, h.handleAntiTreasonUpdate)
 	b.Handle(tele.OnChatJoinRequest, h.handleIdentityGateJoinRequest)
 	b.Handle(tele.OnMedia, h.handleCreatorBroadcastMedia)
 	b.Handle(tele.OnDocument, h.handleCreatorDocument)
