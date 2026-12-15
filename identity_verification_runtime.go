@@ -42,6 +42,12 @@ func newIdentityChallenge() (identityChallenge, error) {
 	return ch, nil
 }
 
+func identityChallengeRights() tele.Rights {
+	// Keep text enabled only so the member can submit the numeric answer.
+	// All media, polls and other message types remain blocked independently.
+	return tele.Rights{CanSendMessages:true, Independent:true}
+}
+
 func identityChallengeText(ch identityChallenge) string {
 	return fmt.Sprintf("🔐 <b>تأیید هویت</b>\n\nبرای اثبات اینکه ربات نیستید، حاصل عبارت زیر را ارسال کنید:\n\n<b>%s %s %s = ؟</b>\n\nپاسخ را فقط به‌صورت عدد در همین گفتگو بفرستید.", persianDigits(strconv.Itoa(ch.Left)), ch.Operator, persianDigits(strconv.Itoa(ch.Right)))
 }
@@ -129,7 +135,11 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 	if sessionErr == nil {
 		if msg.Text != "" {
 			value, parseErr := strconv.Atoi(strings.TrimSpace(normalizeTelegramDigits(msg.Text)))
-			if parseErr == nil && int64(value) == answer {
+			if parseErr != nil {
+				_ = h.bot.Delete(msg)
+				return true, nil
+			}
+			if int64(value) == answer {
 				var snapshot MutePermissionSnapshot
 				if err := json.Unmarshal([]byte(storedJSON), &snapshot); err != nil {
 					h.log.Error("decode identity permission snapshot", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", err)
@@ -192,7 +202,7 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 	if err != nil { _ = h.bot.Delete(msg); return true, nil }
 	_, err = db.ExecContext(ctx, `INSERT IGNORE INTO identity_verification_sessions (user_id, permissions_json, answer) VALUES (?, ?, ?)`, c.Sender().ID, string(data), ch.Answer)
 	if err != nil { _ = h.bot.Delete(msg); return true, nil }
-	if err := h.bot.Restrict(c.Chat(), &tele.ChatMember{User:c.Sender(), RestrictedUntil:tele.Forever(), Rights:mutedMemberRights()}); err != nil {
+	if err := h.bot.Restrict(c.Chat(), &tele.ChatMember{User:c.Sender(), RestrictedUntil:tele.Forever(), Rights:identityChallengeRights()}); err != nil {
 		_, _ = db.ExecContext(ctx, `DELETE FROM identity_verification_sessions WHERE user_id=?`, c.Sender().ID)
 		h.log.Error("restrict unverified group member", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", err)
 		_ = h.bot.Delete(msg)
