@@ -63,6 +63,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	// chat_member events require the bot to be an administrator in each
 	// mandatory destination and "chat_member" in LongPoller.AllowedUpdates.
 	b.Handle(tele.OnChatMember, h.handleMandatoryChatMemberUpdate)
+	b.Handle(tele.OnChatJoinRequest, h.handleIdentityGateJoinRequest)
 	b.Handle(tele.OnMedia, h.handleCreatorBroadcastMedia)
 	b.Handle(tele.OnDocument, h.handleCreatorDocument)
 	// Cache senders from message types that do not pass through OnText/OnMedia,
@@ -88,6 +89,9 @@ func (h *Handler) start(c tele.Context) error {
 	user := c.Sender()
 	if user == nil {
 		return nil
+	}
+	if args := c.Args(); len(args) > 0 && strings.HasPrefix(args[0], "gate_") {
+		return h.beginIdentityGate(c, args[0])
 	}
 
 	h.clearCreatorFlow(user.ID)
@@ -199,6 +203,8 @@ func (h *Handler) panelButton(c tele.Context) error {
 		return nil
 	}
 	if c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup {
+		blocked, err := h.handleGroupIdentityVerification(c)
+		if blocked || err != nil { return err }
 		return h.handleGroupText(c)
 	}
 	if c.Chat().Type != tele.ChatPrivate {
@@ -206,6 +212,7 @@ func (h *Handler) panelButton(c tele.Context) error {
 	}
 	userID := c.Sender().ID
 	text := strings.TrimSpace(c.Text())
+	if handled, err := h.handleIdentityGateAnswer(c); handled { return err }
 	if text == MandatoryJoinConfirm {
 		return h.handleMandatoryJoinConfirm(c)
 	}
@@ -578,6 +585,10 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 // handleCreatorBroadcastMedia captures Telegram media messages during a broadcast flow.
 // The original message is copied so captions, entities and media stay intact.
 func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
+	if isGroupChat(c.Chat()) {
+		blocked, err := h.handleGroupIdentityVerification(c)
+		if blocked || err != nil { return err }
+	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
@@ -614,6 +625,10 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 }
 
 func (h *Handler) handleCreatorDocument(c tele.Context) error {
+	if isGroupChat(c.Chat()) {
+		blocked, err := h.handleGroupIdentityVerification(c)
+		if blocked || err != nil { return err }
+	}
 	if handled, err := h.handleGroupGreetingPhotoInput(c); handled {
 		return err
 	}
