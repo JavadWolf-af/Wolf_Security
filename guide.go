@@ -68,18 +68,109 @@ func groupGuideChildren(path []string) []groupGuideEntry {
 
 func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	rows := make([]tele.Row, 0, (len(children)+1)/2+1)
-	for i := 0; i < len(children); i += 2 {
-		left := children[i]
-		leftButton := m.Data(left.Path[len(left.Path)-1], fmt.Sprintf("guide:open:%d", left.ID), "")
-		leftButton.Style = tele.ButtonStylePrimary
-		if i+1 < len(children) {
-			right := children[i+1]
-			rightButton := m.Data(right.Path[len(right.Path)-1], fmt.Sprintf("guide:open:%d", right.ID), "")
-			rightButton.Style = tele.ButtonStylePrimary
-			rows = append(rows, m.Row(leftButton, rightButton))
-		} else {
-			rows = append(rows, m.Row(leftButton))
+	rows := make([]tele.Row, 0, len(children)+1)
+	button := func(entry groupGuideEntry) tele.Btn {
+		b := m.Data(entry.Path[len(entry.Path)-1], fmt.Sprintf("guide:open:%d", entry.ID), "")
+		b.Style = tele.ButtonStylePrimary
+		return b
+	}
+	appendFullWidth := func(entry groupGuideEntry) {
+		rows = append(rows, m.Row(button(entry)))
+	}
+
+	if len(path) == 0 {
+		// Main guide: emphasize the requested sections as full-width rows.
+		full := map[string]bool{
+			"• مدیریت قفل‌ها": true,
+			"• ارتقا و عزل کاربران": true,
+			"• پاسخ خودکار": true,
+			"• سرگرمی و کاربردی": true,
+		}
+		pending := make([]groupGuideEntry, 0, 2)
+		flush := func() {
+			for i := 0; i < len(pending); i += 3 {
+				end := i + 3
+				if end > len(pending) { end = len(pending) }
+				buttons := make([]tele.Btn, 0, end-i)
+				for j := i; j < end; j++ { buttons = append(buttons, button(pending[j])) }
+				rows = append(rows, m.Row(buttons...))
+			}
+			pending = pending[:0]
+		}
+		for _, entry := range children {
+			if full[entry.Path[len(entry.Path)-1]] {
+				flush()
+				appendFullWidth(entry)
+			} else {
+				pending = append(pending, entry)
+			}
+		}
+		flush()
+	} else if len(path) == 1 && path[0] == "• مدیریت قفل‌ها" {
+		// Three buttons per row, with the requested categories occupying their own row.
+		full := map[string]bool{
+			"• سرویس تلگرام": true,
+			"• دکمه شیشه ای": true,
+			"• ربات و اضافه کننده ربات": true,
+			"• فیلم و فیلم سلفی": true,
+			"• صدا و ویس": true,
+			"• دستورات عمومی": true,
+		}
+		pending := make([]groupGuideEntry, 0, 3)
+		flush := func() {
+			switch len(pending) {
+			case 1:
+				rows = append(rows, m.Row(button(pending[0])))
+			case 2:
+				rows = append(rows, m.Row(button(pending[0]), button(pending[1])))
+			case 3:
+				rows = append(rows, m.Row(button(pending[0]), button(pending[1]), button(pending[2])))
+			}
+			pending = pending[:0]
+		}
+		for _, entry := range children {
+			if full[entry.Path[len(entry.Path)-1]] {
+				flush()
+				appendFullWidth(entry)
+			} else {
+				pending = append(pending, entry)
+				if len(pending) == 3 { flush() }
+			}
+		}
+		flush()
+	} else if len(path) == 1 && path[0] == "• تنظیمی" {
+		full := map[string]bool{
+			"• مشاهده تنظیمات": true,
+			"• اسپم ( هرزنامه )": true,
+			"• فلود ( پیام مکرر )": true,
+		}
+		pending := make([]groupGuideEntry, 0, 2)
+		flush := func() {
+			for i := 0; i < len(pending); i += 2 {
+				if i+1 < len(pending) {
+					rows = append(rows, m.Row(button(pending[i]), button(pending[i+1])))
+				} else {
+					rows = append(rows, m.Row(button(pending[i])))
+				}
+			}
+			pending = pending[:0]
+		}
+		for _, entry := range children {
+			if full[entry.Path[len(entry.Path)-1]] {
+				flush()
+				appendFullWidth(entry)
+			} else {
+				pending = append(pending, entry)
+			}
+		}
+		flush()
+	} else {
+		for i := 0; i < len(children); i += 3 {
+			end := i + 3
+			if end > len(children) { end = len(children) }
+			buttons := make([]tele.Btn, 0, end-i)
+			for j := i; j < end; j++ { buttons = append(buttons, button(children[j])) }
+			rows = append(rows, m.Row(buttons...))
 		}
 	}
 
@@ -105,7 +196,7 @@ func groupGuideHTML(source string) string {
 		if strings.HasPrefix(commandLine, "❯") && !strings.HasPrefix(commandLine, "❯❯") {
 			command := strings.TrimSpace(strings.TrimPrefix(commandLine, "❯"))
 			if command != "" {
-				lines[i] = "❯ <code>" + html.EscapeString(command) + "</code>"
+				lines[i] = "<pre>" + html.EscapeString(command) + "</pre>"
 				continue
 			}
 		}
