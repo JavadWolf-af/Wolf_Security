@@ -1111,6 +1111,8 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 			return h.handleFilterWordRemoveInput(c, flow, msg.Text)
 		case "exempt_members":
 			return h.handleExemptMemberInput(c, flow, msg.Text)
+		case "group_mandatory_destination", "group_mandatory_text":
+			return h.handleGroupMandatoryInput(c, flow, msg.Text)
 		}
 	}
 	if strings.TrimSpace(msg.Text) == "پنل" || strings.TrimSpace(msg.Text) == "/panel" {
