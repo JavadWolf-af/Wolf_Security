@@ -585,6 +585,7 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 		return err
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
+		if err := h.handleTemporaryMedia(c); err != nil { return err }
 		return h.cacheGroupSender(c)
 	}
 	if c.Chat() == nil || c.Chat().Type != tele.ChatPrivate || c.Sender() == nil || c.Sender().ID != h.cfg.SuperOwnerID {
@@ -617,6 +618,7 @@ func (h *Handler) handleCreatorDocument(c tele.Context) error {
 		return err
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
+		if err := h.handleTemporaryMedia(c); err != nil { return err }
 		return h.cacheGroupSender(c)
 	}
 	if c.Chat() != nil && c.Chat().Type == tele.ChatPrivate && c.Sender() != nil && c.Sender().ID == h.cfg.SuperOwnerID {

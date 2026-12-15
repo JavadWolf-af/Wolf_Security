@@ -212,6 +212,9 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 	if i := strings.IndexAny(data, "|\f"); i >= 0 {
 		data = data[:i]
 	}
+	if strings.HasPrefix(data, "ga:") {
+		return h.handleAdvancedCallback(c, data)
+	}
 	if strings.HasPrefix(data, "gp:") {
 		switch data {
 		case "gp:close":
@@ -219,7 +222,7 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		case "gp:lists":
 			return h.showGroupLists(c)
 		case "gp:advanced":
-			return h.showGroupPanelPlaceholder(c, "⚙️ تنظیمات پیشرفته\n⏳ این قابلیت به‌زودی اضافه می‌شود.")
+			return h.showAdvancedSettings(c)
 		case "gp:help":
 			return h.showGroupPanelPlaceholder(c, "📖 راهنما\n⏳ این قابلیت به‌زودی اضافه می‌شود.")
 		case "gp:locks", "gp:locks:1":

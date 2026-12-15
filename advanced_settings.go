@@ -1,0 +1,347 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	tele "gopkg.in/telebot.v4"
+)
+
+const (
+	advancedMediaInfo = "• با فعال کردن این قابلیت\n\n⋆ رسانه‌ها پس از زمان مشخص حذف می‌شوند.\n⋆ این قابلیت مانع فیلتر شدن گروه می‌شود."
+	temporaryMediaEnabledKey = "temporary_media_enabled"
+	temporaryMediaAllKey = "temporary_media_all_nontext"
+	temporaryMediaMinutesKey = "temporary_media_minutes"
+	temporaryMediaUserModeKey = "temporary_media_user_mode"
+)
+
+var temporaryMediaTypes = []struct{ Key, Label string }{
+	{"gif", "گیف"}, {"sticker", "استیکر"}, {"video", "فیلم"},
+	{"photo", "عکس"}, {"file", "فایل"}, {"audio", "آهنگ"},
+}
+
+func (h *Handler) authorizeAdvancedSettings(ctx context.Context, groupID, userID int64) error {
+	if isSuperOwnerID(userID, h.cfg.SuperOwnerID) {
+		return nil
+	}
+	owner, err := h.owners.FindByGroupChatID(ctx, groupID)
+	if err == nil && owner.Active && owner.TelegramID == userID {
+		return nil
+	}
+	return errors.New("advanced settings are restricted to the group owner and bot creator")
+}
+
+func advancedSetting(ctx context.Context, repo *ModerationRepository, key, fallback string) string {
+	value, err := repo.groupSetting(ctx, key)
+	if err != nil || strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return strings.TrimSpace(value)
+}
+
+func advancedSettingOn(ctx context.Context, repo *ModerationRepository, key string) bool {
+	return strings.EqualFold(advancedSetting(ctx, repo, key, "off"), "on")
+}
+
+func (h *Handler) showAdvancedSettings(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "تنظیمات پیشرفته فقط برای مالک گروه و سازنده ربات است."})
+	}
+	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
+		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "آماده‌سازی تنظیمات گروه ناموفق بود."}) }
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	var lines []string
+	if enabled, e := groupGreetingEnabled(ctx, repo, "welcome_enabled"); e == nil && enabled {
+		lines = append(lines, "├ خوش‌آمدگویی : فعال")
+	}
+	if advancedSettingOn(ctx, repo, "anti_tabchi_enabled") {
+		lines = append(lines, "├ ضد تبچی : فعال")
+	}
+	if advancedSettingOn(ctx, repo, temporaryMediaEnabledKey) {
+		lines = append(lines, "├ رسانه موقت : فعال")
+	}
+	body := "〽️ <b>تنظیمات پیشرفته :</b>"
+	if len(lines) > 0 {
+		body += "\n" + strings.Join(lines, "\n")
+	}
+	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup()})
+}
+
+func advancedSettingsMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	media := m.Data("رسانه موقت", "ga:info", "")
+	media.Style = tele.ButtonStylePrimary
+	back := m.Data("◀ بازگشت", "ga:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(media), m.Row(back))
+	return m
+}
+
+func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	active := advancedSettingOn(ctx, NewModerationRepository(db), temporaryMediaEnabledKey)
+	label := "رسانه موقت"
+	if active {
+		label += " - فعال"
+	}
+	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label)})
+}
+
+func temporaryMediaInfoMarkup(label string) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	toggle := m.Data(label, "ga:toggle", "")
+	toggle.Style = tele.ButtonStyleSuccess
+	back := m.Data("◀ بازگشت", "ga:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(toggle), m.Row(back))
+	return m
+}
+
+func (h *Handler) toggleTemporaryMedia(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."})
+	}
+	repo := NewModerationRepository(db)
+	active := advancedSettingOn(ctx, repo, temporaryMediaEnabledKey)
+	value := "on"
+	if active {
+		value = "off"
+	}
+	if err := repo.setGroupSetting(ctx, temporaryMediaEnabledKey, value); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."})
+	}
+	if value == "on" {
+		if err := c.Respond(&tele.CallbackResponse{Text: "رسانه موقت فعال شد."}); err != nil {
+			return err
+		}
+		return h.showTemporaryMediaPanel(c)
+	}
+	if err := c.Respond(&tele.CallbackResponse{Text: "رسانه موقت غیرفعال شد."}); err != nil {
+		return err
+	}
+	return h.showTemporaryMediaInfo(c)
+}
+
+func (h *Handler) showTemporaryMediaPanel(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaPanelMarkup(ctx, repo)})
+}
+
+func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	rows := make([]tele.Row, 0, 7)
+	active := advancedSettingOn(ctx, repo, temporaryMediaEnabledKey)
+	toggleLabel := "رسانه موقت"
+	if active {
+		toggleLabel = "✓ رسانه موقت - فعال"
+	}
+	toggle := m.Data(toggleLabel, "ga:toggle", "")
+	toggle.Style = tele.ButtonStyleSuccess
+	rows = append(rows, m.Row(toggle))
+
+	all := advancedSettingOn(ctx, repo, temporaryMediaAllKey)
+	allLabel := "هر نوع پیام غیر متنی"
+	if all {
+		allLabel = "✓ هر نوع پیام غیر متنی - فعال"
+	}
+	allButton := m.Data(allLabel, "ga:all", "")
+	if all { allButton.Style = tele.ButtonStyleSuccess } else { allButton.Style = tele.ButtonStylePrimary }
+	rows = append(rows, m.Row(allButton))
+
+	for _, item := range temporaryMediaTypes {
+		on := all || advancedSettingOn(ctx, repo, "temporary_media_"+item.Key)
+		label := item.Label
+		if on { label = "✓ " + label + " - فعال" }
+		button := m.Data(label, "ga:type:"+item.Key, "")
+		if on { button.Style = tele.ButtonStyleSuccess } else { button.Style = tele.ButtonStylePrimary }
+		rows = append(rows, m.Row(button))
+	}
+
+	minutes, _ := strconv.Atoi(advancedSetting(ctx, repo, temporaryMediaMinutesKey, "20"))
+	if minutes < 1 { minutes = 1 }
+	timeButton := m.Data(fmt.Sprintf("زمان حذف رسانه: %d دقیقه", minutes), "ga:noop", "")
+	timeButton.Style = tele.ButtonStylePrimary
+	rows = append(rows, m.Row(timeButton))
+	minusFive := m.Data("<<", "ga:time:-5", "")
+	minusOne := m.Data("<", "ga:time:-1", "")
+	plusOne := m.Data(">", "ga:time:1", "")
+	plusFive := m.Data(">>", "ga:time:5", "")
+	for _, b := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { b.Style = tele.ButtonStylePrimary }
+	rows = append(rows, m.Row(minusFive, minusOne, plusOne, plusFive))
+
+	mode := advancedSetting(ctx, repo, temporaryMediaUserModeKey, "ordinary")
+	ordinaryLabel, allMembersLabel := "کاربران بدون مقام", "تمام اعضا"
+	ordinary, everyone := m.Data(ordinaryLabel, "ga:user:ordinary", ""), m.Data(allMembersLabel, "ga:user:all", "")
+	ordinary.Style, everyone.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary
+	if mode == "ordinary" { ordinary.Text = "✓ " + ordinaryLabel; ordinary.Style = tele.ButtonStyleSuccess } else { everyone.Text = "✓ " + allMembersLabel; everyone.Style = tele.ButtonStyleSuccess }
+	rows = append(rows, m.Row(ordinary, everyone))
+	back := m.Data("◀ بازگشت", "ga:info", "")
+	back.Style = tele.ButtonStyleDanger
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
+	return m
+}
+
+func (h *Handler) updateTemporaryMediaSetting(c tele.Context, key, value string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."}) }
+	if err := NewModerationRepository(db).setGroupSetting(ctx, key, value); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."})
+	}
+	return h.showTemporaryMediaPanel(c)
+}
+
+func (h *Handler) adjustTemporaryMediaTime(c tele.Context, delta int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات."}) }
+	repo := NewModerationRepository(db)
+	minutes, _ := strconv.Atoi(advancedSetting(ctx, repo, temporaryMediaMinutesKey, "20"))
+	minutes += delta
+	if minutes < 1 { minutes = 1 }
+	if minutes > 1440 { minutes = 1440 }
+	if err := repo.setGroupSetting(ctx, temporaryMediaMinutesKey, strconv.Itoa(minutes)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره زمان ناموفق بود."})
+	}
+	return h.showTemporaryMediaPanel(c)
+}
+
+func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	switch {
+	case data == "ga:back":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
+		return c.Edit("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+	case data == "ga:info":
+		return h.showTemporaryMediaInfo(c)
+	case data == "ga:toggle":
+		return h.toggleTemporaryMedia(c)
+	case data == "ga:all":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
+		db, err := h.groups.Open(ctx, c.Chat().ID); if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."}) }
+		repo := NewModerationRepository(db)
+		on := !advancedSettingOn(ctx, repo, temporaryMediaAllKey)
+		value := "off"; if on { value = "on" }
+		if err := repo.setGroupSetting(ctx, temporaryMediaAllKey, value); err != nil { return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."}) }
+		for _, item := range temporaryMediaTypes {
+			v := "off"; if on { v = "on" }
+			if err := repo.setGroupSetting(ctx, "temporary_media_"+item.Key, v); err != nil { return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."}) }
+		}
+		return h.showTemporaryMediaPanel(c)
+	case strings.HasPrefix(data, "ga:type:"):
+		key := strings.TrimPrefix(data, "ga:type:")
+		valid := false; for _, item := range temporaryMediaTypes { if item.Key == key { valid = true; break } }
+		if !valid { return c.Respond(&tele.CallbackResponse{Text: "گزینه نامعتبر است."}) }
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
+		db, err := h.groups.Open(ctx, c.Chat().ID); if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."}) }
+		repo := NewModerationRepository(db)
+		if advancedSettingOn(ctx, repo, temporaryMediaAllKey) {
+			if err := repo.setGroupSetting(ctx, temporaryMediaAllKey, "off"); err != nil { return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."}) }
+		}
+		settingKey := "temporary_media_" + key
+		value := "on"; if advancedSettingOn(ctx, repo, settingKey) { value = "off" }
+		if err := repo.setGroupSetting(ctx, settingKey, value); err != nil { return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."}) }
+		all := true; for _, item := range temporaryMediaTypes { if !advancedSettingOn(ctx, repo, "temporary_media_"+item.Key) { all = false; break } }
+		if all { _ = repo.setGroupSetting(ctx, temporaryMediaAllKey, "on") }
+		return h.showTemporaryMediaPanel(c)
+	case strings.HasPrefix(data, "ga:time:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:time:")); if err != nil || (delta != -5 && delta != -1 && delta != 1 && delta != 5) { return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."}) }
+		return h.adjustTemporaryMediaTime(c, delta)
+	case strings.HasPrefix(data, "ga:user:"):
+		mode := strings.TrimPrefix(data, "ga:user:")
+		if mode != "ordinary" && mode != "all" { return c.Respond(&tele.CallbackResponse{Text: "حالت نامعتبر است."}) }
+		notice := "حالت بر روی کاربران بدون مقام تنظیم شد!"
+		if mode == "all" { notice = "حالت بر روی تمام اعضا تنظیم شد!" }
+		if err := c.Respond(&tele.CallbackResponse{Text: notice}); err != nil { return err }
+		return h.updateTemporaryMediaSetting(c, temporaryMediaUserModeKey, mode)
+	case data == "ga:noop":
+		return c.Respond(&tele.CallbackResponse{})
+	}
+	return nil
+}
+
+func (h *Handler) handleTemporaryMedia(c tele.Context) error {
+	msg := c.Message()
+	if msg == nil || !isGroupChat(c.Chat()) || c.Sender() == nil || c.Sender().IsBot { return nil }
+	kind := ""
+	switch {
+	case msg.Animation != nil: kind = "gif"
+	case msg.Sticker != nil: kind = "sticker"
+	case msg.Video != nil: kind = "video"
+	case msg.Photo != nil: kind = "photo"
+	case msg.Document != nil: kind = "file"
+	case msg.Audio != nil: kind = "audio"
+	}
+	if kind == "" { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
+	db, err := h.groups.Open(ctx, c.Chat().ID); if err != nil { return nil }
+	repo := NewModerationRepository(db)
+	if !advancedSettingOn(ctx, repo, temporaryMediaEnabledKey) { return nil }
+	if !advancedSettingOn(ctx, repo, "temporary_media_"+kind) && !advancedSettingOn(ctx, repo, temporaryMediaAllKey) { return nil }
+	mode := advancedSetting(ctx, repo, temporaryMediaUserModeKey, "ordinary")
+	if mode != "all" {
+		member, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender())
+		if memberErr == nil && (member.Role == tele.Creator || member.Role == tele.Administrator) { return nil }
+		var count int
+		if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM admins WHERE telegram_id = ?) + (SELECT COUNT(*) FROM special_members WHERE telegram_id = ?)`, c.Sender().ID, c.Sender().ID).Scan(&count); err == nil && count > 0 { return nil }
+		owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
+		if ownerErr == nil && owner.TelegramID == c.Sender().ID { return nil }
+		if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) { return nil }
+	}
+	minutes, _ := strconv.Atoi(advancedSetting(ctx, repo, temporaryMediaMinutesKey, "20"))
+	if minutes < 1 { minutes = 20 }
+	if err := repo.Schedule(ctx, "delete_message", int64(msg.ID), c.Sender().ID, time.Now().Add(time.Duration(minutes)*time.Minute).Unix()); err != nil {
+		h.log.Warn("schedule temporary media deletion", "group_id", c.Chat().ID, "message_id", msg.ID, "error", err)
+	}
+	return nil
+}
+
+var _ = sql.ErrNoRows
