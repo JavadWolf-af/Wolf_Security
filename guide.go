@@ -118,12 +118,15 @@ func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMark
 		}
 		pending := make([]groupGuideEntry, 0, 3)
 		flush := func() {
-			if len(pending) > 0 {
-				btns := make([]tele.Btn, 0, len(pending))
-				for _, entry := range pending { btns = append(btns, *button(entry)) }
-				rows = append(rows, m.Row(btns...))
-				pending = pending[:0]
+			switch len(pending) {
+			case 1:
+				rows = append(rows, m.Row(button(pending[0])))
+			case 2:
+				rows = append(rows, m.Row(button(pending[0]), button(pending[1])))
+			case 3:
+				rows = append(rows, m.Row(button(pending[0]), button(pending[1]), button(pending[2])))
 			}
+			pending = pending[:0]
 		}
 		for _, entry := range children {
 			if full[entry.Path[len(entry.Path)-1]] {
