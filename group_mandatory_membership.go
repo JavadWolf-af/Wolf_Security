@@ -40,11 +40,7 @@ func (h *Handler) showGroupMandatoryMembership(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
 	}
 	repo := NewModerationRepository(db)
-	body := groupMandatoryInfo
-	if title := advancedSetting(ctx, repo, groupMandatoryTitleKey, ""); title != "" {
-		body += "\n\n📌 مقصد فعلی: " + html.EscapeString(title)
-	}
-	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
+	return c.Edit(panelWidthText(groupMandatoryInfo), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
 }
 
 func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
@@ -60,7 +56,7 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	toggle.Style = toggleStyle
 
 	destination := advancedSetting(ctx, repo, groupMandatoryTitleKey, "تنظیم نشده")
-	destinationButton := m.Data("• مقصد : "+destination, "ga:membership:destination", "")
+	destinationButton := m.Data("📮 مقصد : "+destination, "ga:membership:destination", "")
 	destinationButton.Style = tele.ButtonStylePrimary
 
 	deleteSeconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
@@ -74,15 +70,9 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	plusFive := m.Data(">>", "ga:membership:time:5", "")
 	for _, button := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { button.Style = tele.ButtonStylePrimary }
 
-	textLabel := "• متن پیام عضویت اجباری : پیش فرض"
-	if advancedSetting(ctx, repo, groupMandatoryTextKey, "") != "" {
-		textLabel = "• متن پیام عضویت اجباری : تنظیم شده"
-	}
-	textButton := m.Data(textLabel, "ga:membership:text", "")
-	textButton.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:membership:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(deleteButton), m.Row(minusFive, minusOne, plusOne, plusFive), m.Row(textButton), m.Row(back))
+	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(deleteButton), m.Row(minusFive, minusOne, plusOne, plusFive), m.Row(back))
 	return m
 }
 
@@ -254,17 +244,21 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 		return false, nil
 	}
 	_ = h.bot.Delete(c.Message())
-	message := advancedSetting(ctx, repo, groupMandatoryTextKey, groupMandatoryDefaultText)
+	title := advancedSetting(ctx, repo, groupMandatoryTitleKey, "کانال یا گروه")
 	deleteSeconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
 	if deleteSeconds < 5 { deleteSeconds = 45 }
 	url := advancedSetting(ctx, repo, groupMandatoryURLKey, "")
 	if url == "" {
 		return true, nil
 	}
+	message := "🛡️ <b>احراز عضویت</b>\n\n<b>دسترسی شما موقتاً محدود شده است.</b>\n\nبرای فعال‌سازی امکان ارسال پیام، عضویت در کانال یا گروه تعیین‌شده توسط مدیر الزامی است.\n\nپس از عضویت، دکمهٔ «بررسی و تأیید عضویت» را انتخاب کنید."
 	markup := &tele.ReplyMarkup{}
-	join := markup.URL("📮 عضویت در مقصد", url)
-	markup.Inline(markup.Row(join))
-	if sent, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyMarkup: markup}); sendErr != nil {
+	join := markup.URL("📮 عضویت در "+title, url)
+	join.Style = tele.ButtonStylePrimary
+	verify := markup.Data("🔄 بررسی و تأیید عضویت", "ga:membership:verify", "")
+	verify.Style = tele.ButtonStyleSuccess
+	markup.Inline(markup.Row(join), markup.Row(verify))
+	if sent, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: markup}); sendErr != nil {
 		h.log.Warn("send mandatory membership prompt", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", sendErr)
 	} else if sent != nil {
 		time.AfterFunc(time.Duration(deleteSeconds)*time.Second, func() {
@@ -276,6 +270,32 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 	return true, nil
 }
 
+
+func (h *Handler) verifyGroupMandatoryMembership(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "بررسی عضویت ناموفق بود. دوباره تلاش کنید.", ShowAlert: true})
+	}
+	repo := NewModerationRepository(db)
+	rawID := advancedSetting(ctx, repo, groupMandatoryChatIDKey, "")
+	targetID, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || targetID == 0 {
+		return c.Respond(&tele.CallbackResponse{Text: "مقصد عضویت تنظیم نشده است.", ShowAlert: true})
+	}
+	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: targetID}, c.Sender())
+	if err != nil || member == nil {
+		return c.Respond(&tele.CallbackResponse{Text: "در حال حاضر امکان بررسی عضویت وجود ندارد. کمی بعد دوباره تلاش کنید.", ShowAlert: true})
+	}
+	if member.Role == tele.Left || member.Role == tele.Kicked {
+		return c.Respond(&tele.CallbackResponse{Text: "هنوز عضو مقصد نشده‌اید. ابتدا عضو شوید و دوباره بررسی کنید.", ShowAlert: true})
+	}
+	return c.Respond(&tele.CallbackResponse{Text: "✅ عضویت شما تأیید شد. اکنون می‌توانید در گروه پیام بفرستید.", ShowAlert: true})
+}
 
 func (h *Handler) adjustGroupMandatoryDeleteTime(c tele.Context, delta int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
