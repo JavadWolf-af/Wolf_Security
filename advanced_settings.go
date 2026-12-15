@@ -109,9 +109,9 @@ func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
 	}
 	active := advancedSettingOn(ctx, NewModerationRepository(db), temporaryMediaEnabledKey)
-	label := "✖ رسانه موقت - غیرفعال"
+	label := "✖ رسانه موقت"
 	if active {
-		label = "✓ رسانه موقت - فعال"
+		label = "✓ رسانه موقت"
 	}
 	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label, active)})
 }
@@ -179,10 +179,10 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	m := &tele.ReplyMarkup{}
 	rows := make([]tele.Row, 0, 7)
 	active := advancedSettingOn(ctx, repo, temporaryMediaEnabledKey)
-	toggleLabel := "✖ رسانه موقت - غیرفعال"
+	toggleLabel := "✖ رسانه موقت"
 	toggleStyle := tele.ButtonStylePrimary
 	if active {
-		toggleLabel = "✓ رسانه موقت - فعال"
+		toggleLabel = "✓ رسانه موقت"
 		toggleStyle = tele.ButtonStyleSuccess
 	}
 	toggle := m.Data(toggleLabel, "ga:toggle", "")
@@ -192,7 +192,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	all := advancedSettingOn(ctx, repo, temporaryMediaAllKey)
 	allLabel := "هر نوع پیام غیر متنی"
 	if all {
-		allLabel = "✓ هر نوع پیام غیر متنی - فعال"
+		allLabel = "✓ هر نوع پیام غیر متنی"
 	}
 	allButton := m.Data(allLabel, "ga:all", "")
 	if all { allButton.Style = tele.ButtonStyleSuccess } else { allButton.Style = tele.ButtonStylePrimary }
@@ -202,7 +202,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	for _, item := range temporaryMediaTypes {
 		on := all || advancedSettingOn(ctx, repo, "temporary_media_"+item.Key)
 		label := item.Label
-		if on { label = "✓ " + label + " - فعال" }
+		if on { label = "✓ " + label }
 		button := m.Data(label, "ga:type:"+item.Key, "")
 		if on { button.Style = tele.ButtonStyleSuccess } else { button.Style = tele.ButtonStylePrimary }
 		typeRow = append(typeRow, button)
@@ -229,10 +229,11 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 
 	mode := advancedSetting(ctx, repo, temporaryMediaUserModeKey, "ordinary")
 	ordinaryLabel, allMembersLabel := "کاربران بدون مقام", "تمام اعضا"
-	ordinary, everyone := m.Data(ordinaryLabel, "ga:user:ordinary", ""), m.Data(allMembersLabel, "ga:user:all", "")
-	ordinary.Style, everyone.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary
-	if mode == "ordinary" { ordinary.Text = "✓ " + ordinaryLabel; ordinary.Style = tele.ButtonStyleSuccess } else { everyone.Text = "✓ " + allMembersLabel; everyone.Style = tele.ButtonStyleSuccess }
-	rows = append(rows, m.Row(ordinary, everyone))
+	userLabel := "نوع کاربر : بدون مقام"
+	if mode == "all" { userLabel = "نوع کاربر : تمام اعضا" }
+	userButton := m.Data(userLabel, "ga:user:toggle", "")
+	userButton.Style = tele.ButtonStyleSuccess
+	rows = append(rows, m.Row(userButton))
 	back := m.Data("◀ بازگشت", "ga:info", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
@@ -315,15 +316,20 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case strings.HasPrefix(data, "ga:time:"):
 		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:time:")); if err != nil || (delta != -5 && delta != -1 && delta != 1 && delta != 5) { return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."}) }
 		return h.adjustTemporaryMediaTime(c, delta)
-	case strings.HasPrefix(data, "ga:user:"):
-		mode := strings.TrimPrefix(data, "ga:user:")
-		if mode != "ordinary" && mode != "all" { return c.Respond(&tele.CallbackResponse{Text: "حالت نامعتبر است."}) }
-		notice := "حالت بر روی کاربران بدون مقام تنظیم شد!\nدر این حالت فقط رسانه‌های ارسالی کاربران بدون مقام به‌صورت خودکار حذف می‌شوند."
-		if mode == "all" {
-			notice = "حالت بر روی تمام اعضا تنظیم شد!\nدر این حالت رسانه‌های ارسالی تمام اعضای گروه، حتی مدیران ربات، به‌صورت خودکار حذف می‌شوند."
-		}
+	case data == "ga:user:toggle":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
+		db, err := h.groups.Open(ctx, c.Chat().ID)
+		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات."}) }
+		repo := NewModerationRepository(db)
+		mode := "ordinary"
+		if advancedSetting(ctx, repo, temporaryMediaUserModeKey, "ordinary") == "ordinary" { mode = "all" }
+		if err := repo.setGroupSetting(ctx, temporaryMediaUserModeKey, mode); err != nil { return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."}) }
+		notice := "نوع کاربر تغییر کرد: کاربران بدون مقام\nفقط رسانه‌های ارسالی کاربران بدون مقام به‌صورت خودکار حذف می‌شوند."
+		if mode == "all" { notice = "نوع کاربر تغییر کرد: تمام اعضا\nرسانه‌های ارسالی تمام اعضای گروه، حتی مدیران ربات، به‌صورت خودکار حذف می‌شوند." }
 		if err := c.Respond(&tele.CallbackResponse{Text: notice}); err != nil { return err }
-		return h.updateTemporaryMediaSetting(c, temporaryMediaUserModeKey, mode)
+		return h.showTemporaryMediaPanel(c)
 	case data == "ga:noop":
 		return c.Respond(&tele.CallbackResponse{})
 	}
