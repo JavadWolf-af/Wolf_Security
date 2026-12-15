@@ -208,34 +208,6 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 	return true, nil
 }
 
-func (h *Handler) disableGroupIdentityVerification(ctx context.Context, db *sql.DB) error {
-	if err := ensureIdentityGroupTables(ctx, db); err != nil { return err }
-	rows, err := db.QueryContext(ctx, `SELECT user_id, permissions_json FROM identity_verification_sessions`)
-	if err != nil { return err }
-	type pending struct { userID int64; data string }
-	var all []pending
-	for rows.Next() {
-		var item pending
-		if err := rows.Scan(&item.userID, &item.data); err != nil { rows.Close(); return err }
-		all = append(all, item)
-	}
-	if err := rows.Err(); err != nil { rows.Close(); return err }
-	rows.Close()
-	repo := NewModerationRepository(db)
-	for _, item := range all {
-		var snapshot MutePermissionSnapshot
-		if err := json.Unmarshal([]byte(item.data), &snapshot); err != nil { continue }
-		muted, err := repo.FindMutePermissionSnapshot(ctx, item.userID)
-		if err != nil || muted != nil { continue }
-		if err := h.bot.Restrict(&tele.Chat{ID:0}, &tele.ChatMember{User:&tele.User{ID:item.userID}, Rights:rightsFromMuteSnapshot(snapshot)}); err != nil {
-			// The caller retries per active group with the real group ID.
-			return err
-		}
-	}
-	_, err = db.ExecContext(ctx, `DELETE FROM identity_verification_sessions`)
-	return err
-}
-
 func (h *Handler) disableGroupIdentityVerificationForChat(ctx context.Context, groupID int64, db *sql.DB) error {
 	if err := ensureIdentityGroupTables(ctx, db); err != nil { return err }
 	rows, err := db.QueryContext(ctx, `SELECT user_id, permissions_json, prompt_message_id FROM identity_verification_sessions`)
@@ -337,10 +309,33 @@ func (h *Handler) handleIdentityGateJoinRequest(c tele.Context) error {
 		h.log.Error("approve identity gate join request", "group_id", groupID, "user_id", userID, "error", err)
 		return nil
 	}
+	if groupDB, openErr := h.groups.Open(context.Background(), groupID); openErr == nil {
+		if ensureErr := ensureIdentityGroupTables(context.Background(), groupDB); ensureErr == nil {
+			_, _ = groupDB.Exec(`INSERT INTO identity_verified_members (user_id) VALUES (?) ON DUPLICATE KEY UPDATE verified_at=CURRENT_TIMESTAMP`, userID)
+		}
+	}
 	_, _ = h.owners.db.Exec(`DELETE FROM identity_gate_invites WHERE invite_link=?`, req.InviteLink.InviteLink)
 	_, _ = h.owners.db.Exec(`DELETE FROM identity_gate_challenges WHERE user_id=?`, userID)
 	_, _ = h.bot.RevokeInviteLink(req.Chat, req.InviteLink.InviteLink)
 	return nil
+}
+
+func (h *Handler) disableIdentityIncomingGate(ctx context.Context, groupID int64) error {
+	if err := ensureIdentityGateTables(h.owners.db); err != nil { return err }
+	rows, err := h.owners.db.QueryContext(ctx, `SELECT invite_link FROM identity_gate_invites WHERE group_id=?`, groupID)
+	if err != nil { return err }
+	var links []string
+	for rows.Next() {
+		var link string
+		if err := rows.Scan(&link); err != nil { rows.Close(); return err }
+		links = append(links, link)
+	}
+	if err := rows.Err(); err != nil { rows.Close(); return err }
+	rows.Close()
+	for _, link := range links { _, _ = h.bot.RevokeInviteLink(&tele.Chat{ID:groupID}, link) }
+	if _, err := h.owners.db.ExecContext(ctx, `DELETE FROM identity_gate_invites WHERE group_id=?`, groupID); err != nil { return err }
+	_, err = h.owners.db.ExecContext(ctx, `DELETE FROM identity_gate_challenges WHERE group_id=?`, groupID)
+	return err
 }
 
 func (h *Handler) identityIncomingInfoText(groupID int64) string {
