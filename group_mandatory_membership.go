@@ -198,18 +198,6 @@ func (h *Handler) handleGroupMandatoryInput(c tele.Context, flow ownerActionFlow
 		}
 		return c.Send(panelWidthText(groupMandatoryInfo+"\n\n📌 مقصد فعلی: "+html.EscapeString(chat.Title)), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
 
-	case "group_mandatory_text":
-		if len([]rune(input)) > 1000 {
-			return c.Send("⚠️ متن پیام حداکثر می‌تواند ۱۰۰۰ نویسه باشد.")
-		}
-		if err := repo.setGroupSetting(ctx, groupMandatoryTextKey, input); err != nil {
-			return c.Send("⚠️ ذخیره متن پیام ناموفق بود.")
-		}
-		h.clearOwnerAction(c.Sender().ID)
-		if _, err := h.bot.Send(c.Chat(), "✅ متن پیام عضویت اجباری با موفقیت ذخیره شد."); err != nil {
-			return err
-		}
-		return c.Send(panelWidthText(groupMandatoryInfo), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
 	}
 	return nil
 }
