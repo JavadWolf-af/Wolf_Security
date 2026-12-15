@@ -215,6 +215,9 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 	if strings.HasPrefix(data, "ga:") {
 		return h.handleAdvancedCallback(c, data)
 	}
+	if strings.HasPrefix(data, "guide:") {
+		return h.handleGroupGuideCallback(c, data)
+	}
 	if strings.HasPrefix(data, "gp:") {
 		switch data {
 		case "gp:close":
@@ -224,7 +227,7 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		case "gp:advanced":
 			return h.showAdvancedSettings(c)
 		case "gp:help":
-			return h.showGroupPanelPlaceholder(c, "📖 راهنما\n⏳ این قابلیت به‌زودی اضافه می‌شود.")
+			return h.showGroupGuide(c, 2)
 		case "gp:locks", "gp:locks:1":
 			return h.showLockPage(c, 1)
 		case "gp:panel":
