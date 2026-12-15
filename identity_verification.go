@@ -54,9 +54,16 @@ func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository)
 	incoming := m.Data(incomingLabel, "ga:id:incoming", "")
 	incoming.Style = incomingStyle
 
-	back := m.Data("◀ بازگشت", "ga:id:back", "")
+	rows := []tele.Row{m.Row(group), m.Row(incoming)}
+	if incomingOn {
+		gate := m.Data("🔗 نمایش لینک درگاه ورودی", "ga:id:gate", "")
+		gate.Style = tele.ButtonStylePrimary
+		rows = append(rows, m.Row(gate))
+	}
+	back := m.Data("◀ بازگشت", "ga:id:advanced", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(group), m.Row(incoming), m.Row(back))
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
 	return m
 }
 
@@ -81,14 +88,32 @@ func (h *Handler) toggleIdentityVerification(c tele.Context, key string, showInc
 	if advancedSettingOn(ctx, repo, key) {
 		value = "off"
 	}
+	if key == identityIncomingEnabledKey && value == "off" {
+		if err := h.disableIdentityIncomingGate(ctx, c.Chat().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "پاک‌سازی لینک‌های درگاه ناموفق بود؛ تنظیم همچنان فعال باقی ماند."})
+		}
+	}
+	if key == identityGroupEnabledKey {
+		if err := ensureIdentityGroupTables(ctx, db); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "آماده‌سازی تأیید هویت ناموفق بود."})
+		}
+		if value == "off" {
+			if err := h.disableGroupIdentityVerificationForChat(ctx, c.Chat().ID, db); err != nil {
+				return c.Respond(&tele.CallbackResponse{Text: "بازگردانی دسترسی کاربران ناموفق بود؛ تنظیم همچنان فعال باقی ماند."})
+			}
+		}
+	}
 	if err := repo.setGroupSetting(ctx, key, value); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود."})
+	}
+	if key == identityGroupEnabledKey && value == "on" {
+		_, _ = db.ExecContext(ctx, "DELETE FROM identity_verified_members")
 	}
 	if value == "on" && showIncomingDetails {
 		if err := c.Respond(&tele.CallbackResponse{Text: "تأیید هویت کاربران ورودی فعال شد."}); err != nil {
 			return err
 		}
-		return c.Edit(identityIncomingInfo, &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
+		return c.Edit(h.identityIncomingInfoText(c.Chat().ID), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
 	}
 	if value == "off" && showIncomingDetails {
 		if err := c.Respond(&tele.CallbackResponse{Text: "تأیید هویت کاربران ورودی غیرفعال شد."}); err != nil {
@@ -106,6 +131,16 @@ func (h *Handler) toggleIdentityVerification(c tele.Context, key string, showInc
 		}
 	}
 	return c.Edit(identityVerificationInfo, &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
+}
+
+func (h *Handler) showIdentityIncomingInfo(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	return c.Edit(h.identityIncomingInfoText(c.Chat().ID), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
 }
 
 func identityIncomingInfoMarkup() *tele.ReplyMarkup {
