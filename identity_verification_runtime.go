@@ -261,14 +261,17 @@ func (h *Handler) disableGroupIdentityVerificationForChat(ctx context.Context, g
 	rows.Close()
 	repo := NewModerationRepository(db)
 	for _, item := range all {
+		if item.prompt > 0 { _ = h.bot.Delete(&tele.Message{ID:int(item.prompt), Chat:&tele.Chat{ID:groupID}}) }
 		var snapshot MutePermissionSnapshot
-		if err := json.Unmarshal([]byte(item.data), &snapshot); err != nil { continue }
+		if err := json.Unmarshal([]byte(item.data), &snapshot); err != nil {
+			return fmt.Errorf("decode identity permission snapshot for user %d: %w", item.userID, err)
+		}
 		muted, err := repo.FindMutePermissionSnapshot(ctx, item.userID)
-		if err != nil || muted != nil { continue }
+		if err != nil { return fmt.Errorf("check mute snapshot for user %d: %w", item.userID, err) }
+		if muted != nil { continue }
 		if err := h.bot.Restrict(&tele.Chat{ID:groupID}, &tele.ChatMember{User:&tele.User{ID:item.userID}, Rights:rightsFromMuteSnapshot(snapshot)}); err != nil {
 			return fmt.Errorf("restore user %d after disabling identity verification: %w", item.userID, err)
 		}
-		if item.prompt > 0 { _ = h.bot.Delete(&tele.Message{ID:int(item.prompt), Chat:&tele.Chat{ID:groupID}}) }
 	}
 	_, err = db.ExecContext(ctx, `DELETE FROM identity_verification_sessions`)
 	return err
