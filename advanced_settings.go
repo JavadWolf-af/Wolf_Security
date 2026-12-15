@@ -228,7 +228,6 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	rows = append(rows, m.Row(minusFive, minusOne, plusOne, plusFive))
 
 	mode := advancedSetting(ctx, repo, temporaryMediaUserModeKey, "ordinary")
-	ordinaryLabel, allMembersLabel := "کاربران بدون مقام", "تمام اعضا"
 	userLabel := "نوع کاربر : بدون مقام"
 	if mode == "all" { userLabel = "نوع کاربر : تمام اعضا" }
 	userButton := m.Data(userLabel, "ga:user:toggle", "")
