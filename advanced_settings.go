@@ -81,6 +81,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, identityIncomingEnabledKey) {
 		lines = append(lines, "├ تأیید هویت کاربران ورودی : فعال")
 	}
+	if advancedSettingOn(ctx, repo, antiTreasonEnabledKey) {
+		lines = append(lines, "├ ضد خیانت : فعال")
+	}
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
@@ -94,9 +97,11 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	media.Style = tele.ButtonStylePrimary
 	identity := m.Data("🔎 تأیید هویت", "ga:id:open", "")
 	identity.Style = tele.ButtonStylePrimary
+	treason := m.Data("🛡️ ضد خیانت", "ga:treason:open", "")
+	treason.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(back))
 	return m
 }
 
@@ -280,6 +285,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return c.Edit("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 	case data == "ga:id:open":
 		return h.showIdentityVerification(c)
+	case data == "ga:treason:open":
+		return h.showAntiTreason(c)
+	case strings.HasPrefix(data, "ga:treason:"):
+		return h.handleAntiTreasonCallback(c, data)
 	case data == "ga:id:advanced":
 		return h.showAdvancedSettings(c)
 	case data == "ga:id:gate":

@@ -1630,16 +1630,17 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *ModerationR
 		}
 		return "", fmt.Errorf(msgApplyBan04, err)
 	}
-
 	if minutes > 0 {
 		if err := repo.Schedule(ctx, "unban", target.TelegramID, actorID, until); err != nil {
 			_ = h.bot.Unban(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID}, true)
 			return "", fmt.Errorf(msgApplyBan05, err)
 		}
+		h.recordAntiTreasonAction(ctx, groupID, actorID, target.TelegramID, "ban")
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "temporary_ban", TargetID: target.TelegramID, Username: target.Username, Details: fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))})
 		return messageTemporaryBan(memberDisplay(target), minutes, formatJalaliDateTime(until)), nil
 	}
 
+	h.recordAntiTreasonAction(ctx, groupID, actorID, target.TelegramID, "ban")
 	_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "permanent_ban", TargetID: target.TelegramID, Username: target.Username, Details: "permanent"})
 	return messageUserBanned(memberDisplay(target)), nil
 }
@@ -1715,7 +1716,6 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 		}
 		return "", fmt.Errorf(msgApplyMute08, err)
 	}
-
 	if minutes > 0 {
 		if err := repo.Schedule(ctx, "unmute", target.TelegramID, actorID, until); err != nil {
 			// If the timer cannot be persisted, immediately restore the exact
@@ -1730,10 +1730,12 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 			}
 			return "", fmt.Errorf(msgApplyMute10, err, restoreErr)
 		}
+		h.recordAntiTreasonAction(ctx, groupID, actorID, target.TelegramID, "mute")
 		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "temporary_mute", TargetID: target.TelegramID, Username: target.Username, Details: fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))})
 		return messageTemporaryMute(memberDisplay(target), minutes, formatJalaliDateTime(until)), nil
 	}
 
+	h.recordAntiTreasonAction(ctx, groupID, actorID, target.TelegramID, "mute")
 	_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "permanent_mute", TargetID: target.TelegramID, Username: target.Username, Details: "permanent"})
 	return messageUserMuted(memberDisplay(target)), nil
 }
