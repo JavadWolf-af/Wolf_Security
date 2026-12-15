@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"html"
 	"strings"
+	"strconv"
 	"time"
 
 	tele "gopkg.in/telebot.v4"
@@ -182,7 +182,7 @@ func (h *Handler) handleGroupMandatoryInput(c tele.Context, flow ownerActionFlow
 			}
 		}
 		h.clearOwnerAction(c.Sender().ID)
-		if _, err := c.Bot().Send(c.Chat(), "✅ مقصد عضویت اجباری با موفقیت ثبت شد."); err != nil {
+		if _, err := h.bot.Send(c.Chat(), "✅ مقصد عضویت اجباری با موفقیت ثبت شد."); err != nil {
 			return err
 		}
 		return c.Send(panelWidthText(groupMandatoryInfo+"\n\n📌 مقصد فعلی: "+html.EscapeString(chat.Title)), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
@@ -247,4 +247,3 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 	return true, nil
 }
 
-var _ = errors.Is
