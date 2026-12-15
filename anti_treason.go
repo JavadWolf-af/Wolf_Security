@@ -63,8 +63,8 @@ func antiTreasonSettingsMarkup(ctx context.Context, repo *ModerationRepository) 
 	modeBtn := m.Data(modeLabel, "ga:treason:mode", "")
 	modeBtn.Style = tele.ButtonStylePrimary
 	action := antiTreasonValue(ctx, repo, antiTreasonActionKey, "ban")
-	actionLabel := "نوع خیانت : بن"
-	if action == "mute" { actionLabel = "نوع خیانت : سکوت" }
+	actionLabel := "⏪  نوع خیانت : بن  ⏩"
+	if action == "mute" { actionLabel = "⏪  نوع خیانت : سکوت  ⏩" }
 	actionBtn := m.Data(actionLabel, "ga:treason:action", "")
 	actionBtn.Style = tele.ButtonStylePrimary
 	rows = append(rows, m.Row(modeBtn, actionBtn))
@@ -144,9 +144,21 @@ func (h *Handler) handleAntiTreasonCallback(c tele.Context, data string) error {
 			delta, parseErr := strconv.Atoi(data[len("ga:treason:limit:"):])
 			if parseErr != nil || (delta != -5 && delta != -1 && delta != 1 && delta != 5) { return c.Respond(&tele.CallbackResponse{Text:"مقدار تعداد نامعتبر است."}) }
 			value, _ := strconv.Atoi(antiTreasonValue(ctx, repo, antiTreasonLimitKey, "3"))
-			value += delta
-			if value < 3 { value = 3 }; if value > 1000 { value = 1000 }
-			if err := repo.setGroupSetting(ctx, antiTreasonLimitKey, strconv.Itoa(value)); err != nil { return c.Respond(&tele.CallbackResponse{Text:"ذخیره تعداد ناموفق بود."}) }
+			if value < 3 { value = 3 }
+			newValue := value + delta
+			if newValue < 3 {
+				return c.Respond(&tele.CallbackResponse{Text:"حداقل ۳ نفر می‌باشد", ShowAlert:true})
+			}
+			if newValue > 1000 { newValue = 1000 }
+			if err := repo.setGroupSetting(ctx, antiTreasonLimitKey, strconv.Itoa(newValue)); err != nil { return c.Respond(&tele.CallbackResponse{Text:"ذخیره تعداد ناموفق بود."}) }
+			change := delta
+			if newValue-value != delta { change = newValue-value }
+			changeText := fmt.Sprintf("%d نفر افزایش یافت", change)
+			if change < 0 { changeText = fmt.Sprintf("%d نفر کاهش یافت", -change) }
+			minutes, _ := strconv.Atoi(antiTreasonValue(ctx, repo, antiTreasonMinutesKey, "15"))
+			if minutes < 5 { minutes = 15 }
+			actionName := "بن یا سکوت"
+			return c.Respond(&tele.CallbackResponse{Text:fmt.Sprintf("تعداد مجاز مسدودی %s!\nادمین گروه مجاز می‌باشد حداکثر %s نفر را در بازه‌ی زمانی %s دقیقه %s نماید.", persianDigits(changeText), persianDigits(strconv.Itoa(newValue)), persianDigits(strconv.Itoa(minutes)), actionName), ShowAlert:true})
 		} else {
 			return c.Respond(&tele.CallbackResponse{Text:"دستور نامعتبر است."})
 		}
