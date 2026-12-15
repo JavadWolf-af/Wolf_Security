@@ -1630,6 +1630,7 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *ModerationR
 		}
 		return "", fmt.Errorf(msgApplyBan04, err)
 	}
+	h.recordAntiTreasonAction(ctx, groupID, actorID, target.TelegramID, "ban")
 
 	if minutes > 0 {
 		if err := repo.Schedule(ctx, "unban", target.TelegramID, actorID, until); err != nil {
@@ -1715,6 +1716,7 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 		}
 		return "", fmt.Errorf(msgApplyMute08, err)
 	}
+	h.recordAntiTreasonAction(ctx, groupID, actorID, target.TelegramID, "mute")
 
 	if minutes > 0 {
 		if err := repo.Schedule(ctx, "unmute", target.TelegramID, actorID, until); err != nil {
