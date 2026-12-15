@@ -270,3 +270,27 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 	return true, nil
 }
 
+
+func (h *Handler) adjustGroupMandatoryDeleteTime(c tele.Context, delta int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات."})
+	}
+	repo := NewModerationRepository(db)
+	seconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
+	seconds += delta
+	if seconds < 5 { seconds = 5 }
+	if seconds > 3600 { seconds = 3600 }
+	if err := repo.setGroupSetting(ctx, groupMandatoryDeleteSecondsKey, strconv.Itoa(seconds)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره زمان ناموفق بود."})
+	}
+	return h.showGroupMandatoryMembership(c)
+}
