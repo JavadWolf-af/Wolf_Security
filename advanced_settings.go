@@ -79,13 +79,19 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
 	}
-	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup()})
+	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup(ctx, repo)})
 }
 
-func advancedSettingsMarkup() *tele.ReplyMarkup {
+func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	media := m.Data("رسانه موقت", "ga:info", "")
-	media.Style = tele.ButtonStylePrimary
+	mediaLabel := "✖ رسانه موقت"
+	mediaStyle := tele.ButtonStylePrimary
+	if advancedSettingOn(ctx, repo, temporaryMediaEnabledKey) {
+		mediaLabel = "✓ رسانه موقت"
+		mediaStyle = tele.ButtonStyleSuccess
+	}
+	media := m.Data(mediaLabel, "ga:toggle", "")
+	media.Style = mediaStyle
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(media), m.Row(back))
@@ -103,17 +109,21 @@ func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
 	}
 	active := advancedSettingOn(ctx, NewModerationRepository(db), temporaryMediaEnabledKey)
-	label := "رسانه موقت"
+	label := "✖ رسانه موقت - غیرفعال"
 	if active {
-		label += " - فعال"
+		label = "✓ رسانه موقت - فعال"
 	}
-	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label)})
+	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label, active)})
 }
 
-func temporaryMediaInfoMarkup(label string) *tele.ReplyMarkup {
+func temporaryMediaInfoMarkup(label string, active bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	toggle := m.Data(label, "ga:toggle", "")
-	toggle.Style = tele.ButtonStyleSuccess
+	if active {
+		toggle.Style = tele.ButtonStyleSuccess
+	} else {
+		toggle.Style = tele.ButtonStylePrimary
+	}
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(toggle), m.Row(back))
@@ -169,12 +179,14 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	m := &tele.ReplyMarkup{}
 	rows := make([]tele.Row, 0, 7)
 	active := advancedSettingOn(ctx, repo, temporaryMediaEnabledKey)
-	toggleLabel := "رسانه موقت"
+	toggleLabel := "✖ رسانه موقت - غیرفعال"
+	toggleStyle := tele.ButtonStylePrimary
 	if active {
 		toggleLabel = "✓ رسانه موقت - فعال"
+		toggleStyle = tele.ButtonStyleSuccess
 	}
 	toggle := m.Data(toggleLabel, "ga:toggle", "")
-	toggle.Style = tele.ButtonStyleSuccess
+	toggle.Style = toggleStyle
 	rows = append(rows, m.Row(toggle))
 
 	all := advancedSettingOn(ctx, repo, temporaryMediaAllKey)
@@ -186,13 +198,21 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	if all { allButton.Style = tele.ButtonStyleSuccess } else { allButton.Style = tele.ButtonStylePrimary }
 	rows = append(rows, m.Row(allButton))
 
+	typeRow := make([]tele.Btn, 0, 2)
 	for _, item := range temporaryMediaTypes {
 		on := all || advancedSettingOn(ctx, repo, "temporary_media_"+item.Key)
 		label := item.Label
 		if on { label = "✓ " + label + " - فعال" }
 		button := m.Data(label, "ga:type:"+item.Key, "")
 		if on { button.Style = tele.ButtonStyleSuccess } else { button.Style = tele.ButtonStylePrimary }
-		rows = append(rows, m.Row(button))
+		typeRow = append(typeRow, button)
+		if len(typeRow) == 2 {
+			rows = append(rows, m.Row(typeRow...))
+			typeRow = make([]tele.Btn, 0, 2)
+		}
+	}
+	if len(typeRow) > 0 {
+		rows = append(rows, m.Row(typeRow...))
 	}
 
 	minutes, _ := strconv.Atoi(advancedSetting(ctx, repo, temporaryMediaMinutesKey, "20"))
@@ -298,8 +318,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case strings.HasPrefix(data, "ga:user:"):
 		mode := strings.TrimPrefix(data, "ga:user:")
 		if mode != "ordinary" && mode != "all" { return c.Respond(&tele.CallbackResponse{Text: "حالت نامعتبر است."}) }
-		notice := "حالت بر روی کاربران بدون مقام تنظیم شد!"
-		if mode == "all" { notice = "حالت بر روی تمام اعضا تنظیم شد!" }
+		notice := "حالت بر روی کاربران بدون مقام تنظیم شد!\nدر این حالت فقط رسانه‌های ارسالی کاربران بدون مقام به‌صورت خودکار حذف می‌شوند."
+		if mode == "all" {
+			notice = "حالت بر روی تمام اعضا تنظیم شد!\nدر این حالت رسانه‌های ارسالی تمام اعضای گروه، حتی مدیران ربات، به‌صورت خودکار حذف می‌شوند."
+		}
 		if err := c.Respond(&tele.CallbackResponse{Text: notice}); err != nil { return err }
 		return h.updateTemporaryMediaSetting(c, temporaryMediaUserModeKey, mode)
 	case data == "ga:noop":
