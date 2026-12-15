@@ -20,6 +20,7 @@ const (
 	groupMandatoryURLKey = "group_mandatory_membership_url"
 	groupMandatoryTypeKey = "group_mandatory_membership_type"
 	groupMandatoryTextKey = "group_mandatory_membership_text"
+	groupMandatoryDeleteSecondsKey = "group_mandatory_membership_delete_seconds"
 	groupMandatoryDefaultText = "• برای ارسال پیام در این گروه، ابتدا در مقصد زیر عضو شوید."
 )
 
@@ -59,13 +60,29 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	toggle.Style = toggleStyle
 
 	destination := advancedSetting(ctx, repo, groupMandatoryTitleKey, "تنظیم نشده")
-	destinationButton := m.Data("🎯 مقصد : "+destination, "ga:membership:destination", "")
+	destinationButton := m.Data("• مقصد : "+destination, "ga:membership:destination", "")
 	destinationButton.Style = tele.ButtonStylePrimary
-	textButton := m.Data("📝 متن پیام عضویت اجباری", "ga:membership:text", "")
+
+	deleteSeconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
+	if deleteSeconds < 5 { deleteSeconds = 5 }
+	if deleteSeconds > 3600 { deleteSeconds = 3600 }
+	deleteButton := m.Data(fmt.Sprintf("• زمان حذف شدن پیام ربات : %d ثانیه", deleteSeconds), "ga:membership:noop", "")
+	deleteButton.Style = tele.ButtonStylePrimary
+	minusFive := m.Data("<<", "ga:membership:time:-5", "")
+	minusOne := m.Data("<", "ga:membership:time:-1", "")
+	plusOne := m.Data(">", "ga:membership:time:1", "")
+	plusFive := m.Data(">>", "ga:membership:time:5", "")
+	for _, button := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { button.Style = tele.ButtonStylePrimary }
+
+	textLabel := "• متن پیام عضویت اجباری : پیش فرض"
+	if advancedSetting(ctx, repo, groupMandatoryTextKey, "") != "" {
+		textLabel = "• متن پیام عضویت اجباری : تنظیم شده"
+	}
+	textButton := m.Data(textLabel, "ga:membership:text", "")
 	textButton.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:membership:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(textButton), m.Row(back))
+	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(deleteButton), m.Row(minusFive, minusOne, plusOne, plusFive), m.Row(textButton), m.Row(back))
 	return m
 }
 
@@ -238,6 +255,8 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 	}
 	_ = h.bot.Delete(c.Message())
 	message := advancedSetting(ctx, repo, groupMandatoryTextKey, groupMandatoryDefaultText)
+	deleteSeconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
+	if deleteSeconds < 5 { deleteSeconds = 45 }
 	url := advancedSetting(ctx, repo, groupMandatoryURLKey, "")
 	if url == "" {
 		return true, nil
@@ -245,9 +264,39 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 	markup := &tele.ReplyMarkup{}
 	join := markup.URL("📮 عضویت در مقصد", url)
 	markup.Inline(markup.Row(join))
-	if _, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyMarkup: markup}); sendErr != nil {
+	if sent, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyMarkup: markup}); sendErr != nil {
 		h.log.Warn("send mandatory membership prompt", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", sendErr)
+	} else if sent != nil {
+		time.AfterFunc(time.Duration(deleteSeconds)*time.Second, func() {
+			if deleteErr := h.bot.Delete(sent); deleteErr != nil {
+				h.log.Warn("delete mandatory membership prompt", "group_id", c.Chat().ID, "message_id", sent.ID, "error", deleteErr)
+			}
+		})
 	}
 	return true, nil
 }
 
+
+func (h *Handler) adjustGroupMandatoryDeleteTime(c tele.Context, delta int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات."})
+	}
+	repo := NewModerationRepository(db)
+	seconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
+	seconds += delta
+	if seconds < 5 { seconds = 5 }
+	if seconds > 3600 { seconds = 3600 }
+	if err := repo.setGroupSetting(ctx, groupMandatoryDeleteSecondsKey, strconv.Itoa(seconds)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره زمان ناموفق بود."})
+	}
+	return h.showGroupMandatoryMembership(c)
+}
