@@ -246,6 +246,14 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		}
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showFilterWordsManagement(c)
+	case "gfw:back":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showFilterWordsManagement(c)
 	case "gfw:choose":
 		return h.showFilterModePage(c)
 	case "gfw:add":
@@ -254,19 +262,8 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 		}
-		db, err := h.groups.Open(ctx, c.Chat().ID)
-		if err != nil {
-			return c.Respond(&tele.CallbackResponse{Text: "خطا در پایگاه داده."})
-		}
-		var mode string
-		var minutes int64 = 30
-		_ = db.QueryRowContext(ctx, `SELECT action_mode, mute_minutes FROM group_filter_config WHERE id=1`).Scan(&mode, &minutes)
-		if mode == "" {
-			return h.showFilterModePage(c)
-		}
 		h.clearOwnerAction(c.Sender().ID)
-		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_words", Step: "collect", Section: mode})
-		return c.Edit("• لطفاً کلمات یا عبارت‌های فیلتر را یکی‌یکی ارسال کنید.\nبرای پایان این مرحله، دکمه «بستن» را بزنید.\n\n"+filterModeDescription(mode, minutes), &tele.SendOptions{ReplyMarkup: filterWordsCollectMarkup()})
+		return h.showFilterModePage(c)
 	case "gfw:remove":
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
@@ -556,7 +553,7 @@ func (h *Handler) handleGroupListAction(c tele.Context, action string) error {
 		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
 	}
 	if action == "filter_words" {
-		return h.showFilterModePage(c)
+		return h.showFilterWordsManagement(c)
 	}
 	if action == "exempt" {
 		h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "exempt_members", Step: "collect"})

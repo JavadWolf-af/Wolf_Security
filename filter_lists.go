@@ -56,7 +56,7 @@ func filterModeMarkup() *tele.ReplyMarkup {
 		b.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(b))
 	}
-	back := m.Data("◀ بازگشت", "gl:filter_words", "")
+	back := m.Data("◀ بازگشت", "gfw:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -83,11 +83,9 @@ func filterWordsManagementMarkup(hasWords ...bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	add := m.Data("➕ افزودن کلمه به لیست فیلتر", "gfw:add", "")
 	add.Style = tele.ButtonStyleSuccess
-	mode := m.Data("⚙️ تغییر حالت برخورد", "gfw:choose", "")
-	mode.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
-	rows := make([]tele.Row, 0, 5)
+	rows := make([]tele.Row, 0, 4)
 	if len(hasWords) > 0 && hasWords[0] {
 		clear := m.Data("🧹 پاکسازی لیست فیلتر", "gfw:clear", "")
 		clear.Style = tele.ButtonStyleDanger
@@ -95,7 +93,7 @@ func filterWordsManagementMarkup(hasWords ...bool) *tele.ReplyMarkup {
 		remove.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(clear), m.Row(remove))
 	}
-	rows = append(rows, m.Row(add), m.Row(mode), m.Row(back))
+	rows = append(rows, m.Row(add), m.Row(back))
 	m.Inline(rows...)
 	return m
 }
@@ -289,7 +287,7 @@ func (h *Handler) showFilterModePage(c tele.Context) error {
 	if labels[mode] != "" {
 		current = labels[mode]
 	}
-	return c.Edit("• لطفاً حالت فیلتر کلمات را انتخاب کنید.\n\n• ربات پس از تشخیص عبارت فیلترشده، مطابق این تنظیم با پیام و کاربر برخورد می‌کند.\n\n⚙️ حالت فعلی: "+current, &tele.SendOptions{ReplyMarkup: filterModeMarkup()})
+	return c.Edit("➕ <b>افزودن کلمه به لیست فیلتر</b>\n\nابتدا نوع برخورد ربات با کاربری را که از کلمات فیلترشده استفاده می‌کند انتخاب کنید. بعد از انتخاب، می‌توانید کلمات یا عبارت‌ها را یکی‌یکی ثبت کنید.\n\n⚙️ حالت فعلی گروه: "+html.EscapeString(current), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: filterModeMarkup()})
 }
 
 func (h *Handler) setFilterMode(c tele.Context, mode string) error {
