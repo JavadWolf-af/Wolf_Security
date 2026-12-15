@@ -80,8 +80,12 @@ func (h *Handler) beginGroupMandatoryInput(c tele.Context, action string) error 
 	}
 	h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: action, Step: "collect"})
 	if action == "group_mandatory_destination" {
+		botIdentity := ""
+		if h.bot.Me != nil && strings.TrimSpace(h.bot.Me.Username) != "" {
+			botIdentity = "\nربات: @" + strings.TrimPrefix(h.bot.Me.Username, "@")
+		}
 		return c.Respond(&tele.CallbackResponse{
-			Text: "لطفاً آیدی عددی یا آیدی عمومی گروه/کانال را ارسال کنید.\n\nمثال:\n@link4you\nhttps://t.me/link4you\n-1001234567890\n\n⚠️ کانال یا گروه خصوصی پشتیبانی نمی‌شود.",
+			Text: "لطفاً آیدی عددی یا آیدی عمومی گروه/کانال را ارسال کنید.\nمثال: @link4you یا -1001234567890\n⚠️ مقصد خصوصی پشتیبانی نمی‌شود." + botIdentity,
 			ShowAlert: true,
 		})
 	}
