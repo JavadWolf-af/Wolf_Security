@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"html"
-	"strings"
 	"strconv"
+	"strings"
 	"time"
 
 	tele "gopkg.in/telebot.v4"
@@ -195,7 +195,7 @@ func (h *Handler) handleGroupMandatoryInput(c tele.Context, flow ownerActionFlow
 			return c.Send("⚠️ ذخیره متن پیام ناموفق بود.")
 		}
 		h.clearOwnerAction(c.Sender().ID)
-		if _, err := c.Bot().Send(c.Chat(), "✅ متن پیام عضویت اجباری با موفقیت ذخیره شد."); err != nil {
+		if _, err := h.bot.Send(c.Chat(), "✅ متن پیام عضویت اجباری با موفقیت ذخیره شد."); err != nil {
 			return err
 		}
 		return c.Send(panelWidthText(groupMandatoryInfo), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
