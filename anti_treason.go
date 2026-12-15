@@ -62,12 +62,15 @@ func antiTreasonSettingsMarkup(ctx context.Context, repo *ModerationRepository) 
 	if mode == "smart" { modeLabel = "حالت تشخیص خیانت : هوشمند" }
 	modeBtn := m.Data(modeLabel, "ga:treason:mode", "")
 	modeBtn.Style = tele.ButtonStylePrimary
+	rows = append(rows, m.Row(modeBtn))
+
+	// One stateful switch button, styled like the temporary-mute action.
 	action := antiTreasonValue(ctx, repo, antiTreasonActionKey, "ban")
-	actionLabel := "⏪  نوع خیانت : بن  ⏩"
-	if action == "mute" { actionLabel = "⏪  نوع خیانت : سکوت  ⏩" }
+	actionLabel := "🚫 نوع خیانت : بن"
+	if action == "mute" { actionLabel = "⏱ نوع خیانت : سکوت" }
 	actionBtn := m.Data(actionLabel, "ga:treason:action", "")
 	actionBtn.Style = tele.ButtonStylePrimary
-	rows = append(rows, m.Row(modeBtn, actionBtn))
+	rows = append(rows, m.Row(actionBtn))
 
 	minutes, _ := strconv.Atoi(antiTreasonValue(ctx, repo, antiTreasonMinutesKey, "15"))
 	if minutes < 5 { minutes = 15 }
