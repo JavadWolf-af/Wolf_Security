@@ -264,8 +264,14 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 	markup := &tele.ReplyMarkup{}
 	join := markup.URL("📮 عضویت در مقصد", url)
 	markup.Inline(markup.Row(join))
-	if _, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyMarkup: markup}); sendErr != nil {
+	if sent, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ReplyMarkup: markup}); sendErr != nil {
 		h.log.Warn("send mandatory membership prompt", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", sendErr)
+	} else if sent != nil {
+		time.AfterFunc(time.Duration(deleteSeconds)*time.Second, func() {
+			if deleteErr := h.bot.Delete(sent); deleteErr != nil {
+				h.log.Warn("delete mandatory membership prompt", "group_id", c.Chat().ID, "message_id", sent.ID, "error", deleteErr)
+			}
+		})
 	}
 	return true, nil
 }
