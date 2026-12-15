@@ -57,6 +57,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "تنظیمات پیشرفته فقط برای مالک گروه و سازنده ربات است."})
 	}
+	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
+		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "آماده‌سازی تنظیمات گروه ناموفق بود."}) }
+	}
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
@@ -168,7 +171,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	active := advancedSettingOn(ctx, repo, temporaryMediaEnabledKey)
 	toggleLabel := "رسانه موقت"
 	if active {
-		toggleLabel += " - فعال"
+		toggleLabel = "✓ رسانه موقت - فعال"
 	}
 	toggle := m.Data(toggleLabel, "ga:toggle", "")
 	toggle.Style = tele.ButtonStyleSuccess
@@ -177,7 +180,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	all := advancedSettingOn(ctx, repo, temporaryMediaAllKey)
 	allLabel := "هر نوع پیام غیر متنی"
 	if all {
-		allLabel += " - فعال"
+		allLabel = "✓ هر نوع پیام غیر متنی - فعال"
 	}
 	allButton := m.Data(allLabel, "ga:all", "")
 	if all { allButton.Style = tele.ButtonStyleSuccess } else { allButton.Style = tele.ButtonStylePrimary }
@@ -186,7 +189,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	for _, item := range temporaryMediaTypes {
 		on := all || advancedSettingOn(ctx, repo, "temporary_media_"+item.Key)
 		label := item.Label
-		if on { label += " - فعال" }
+		if on { label = "✓ " + label + " - فعال" }
 		button := m.Data(label, "ga:type:"+item.Key, "")
 		if on { button.Style = tele.ButtonStyleSuccess } else { button.Style = tele.ButtonStylePrimary }
 		rows = append(rows, m.Row(button))
@@ -197,10 +200,10 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	timeButton := m.Data(fmt.Sprintf("زمان حذف رسانه: %d دقیقه", minutes), "ga:noop", "")
 	timeButton.Style = tele.ButtonStylePrimary
 	rows = append(rows, m.Row(timeButton))
-	minusFive := m.Data("−۵ دقیقه", "ga:time:-5", "")
-	minusOne := m.Data("−۱ دقیقه", "ga:time:-1", "")
-	plusOne := m.Data("+۱ دقیقه", "ga:time:1", "")
-	plusFive := m.Data("+۵ دقیقه", "ga:time:5", "")
+	minusFive := m.Data("<<", "ga:time:-5", "")
+	minusOne := m.Data("<", "ga:time:-1", "")
+	plusOne := m.Data(">", "ga:time:1", "")
+	plusFive := m.Data(">>", "ga:time:5", "")
 	for _, b := range []*tele.Btn{minusFive, minusOne, plusOne, plusFive} { b.Style = tele.ButtonStylePrimary }
 	rows = append(rows, m.Row(minusFive, minusOne, plusOne, plusFive))
 
