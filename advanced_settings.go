@@ -201,9 +201,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	typeRow := make([]tele.Btn, 0, 2)
 	for _, item := range temporaryMediaTypes {
 		on := all || advancedSettingOn(ctx, repo, "temporary_media_"+item.Key)
-		label := item.Label
-		if on { label = label }
-		button := m.Data(label, "ga:type:"+item.Key, "")
+		button := m.Data(item.Label, "ga:type:"+item.Key, "")
 		if on { button.Style = tele.ButtonStyleSuccess } else { button.Style = tele.ButtonStylePrimary }
 		typeRow = append(typeRow, button)
 		if len(typeRow) == 2 {
