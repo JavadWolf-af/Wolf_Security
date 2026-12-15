@@ -280,6 +280,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return c.Edit("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 	case data == "ga:id:open":
 		return h.showIdentityVerification(c)
+	case data == "ga:id:advanced":
+		return h.showAdvancedSettings(c)
+	case data == "ga:id:gate":
+		return h.showIdentityIncomingInfo(c)
 	case data == "ga:id:group":
 		return h.toggleIdentityVerification(c, identityGroupEnabledKey, false)
 	case data == "ga:id:incoming":
