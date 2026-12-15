@@ -69,10 +69,10 @@ func groupGuideChildren(path []string) []groupGuideEntry {
 func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	rows := make([]tele.Row, 0, len(children)+1)
-	button := func(entry groupGuideEntry) *tele.Btn {
+	button := func(entry groupGuideEntry) tele.Btn {
 		b := m.Data(entry.Path[len(entry.Path)-1], fmt.Sprintf("guide:open:%d", entry.ID), "")
 		b.Style = tele.ButtonStylePrimary
-		return &b
+		return b
 	}
 	appendFullWidth := func(entry groupGuideEntry) {
 		rows = append(rows, m.Row(button(entry)))
@@ -91,7 +91,7 @@ func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMark
 			for i := 0; i < len(pending); i += 3 {
 				end := i + 3
 				if end > len(pending) { end = len(pending) }
-				buttons := make([]*tele.Btn, 0, end-i)
+				buttons := make([]tele.Btn, 0, end-i)
 				for j := i; j < end; j++ { buttons = append(buttons, button(pending[j])) }
 				rows = append(rows, m.Row(buttons...))
 			}
@@ -168,7 +168,7 @@ func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMark
 		for i := 0; i < len(children); i += 3 {
 			end := i + 3
 			if end > len(children) { end = len(children) }
-			buttons := make([]*tele.Btn, 0, end-i)
+			buttons := make([]tele.Btn, 0, end-i)
 			for j := i; j < end; j++ { buttons = append(buttons, button(children[j])) }
 			rows = append(rows, m.Row(buttons...))
 		}
