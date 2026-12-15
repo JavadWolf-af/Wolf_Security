@@ -88,7 +88,7 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
 	}
-	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup(ctx, repo)})
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup(ctx, repo)})
 }
 
 func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
