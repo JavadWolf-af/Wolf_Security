@@ -465,7 +465,9 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 		}
 		response, err = h.applyMute(ctx, c.Chat().ID, repo, actorID, "filter", member, minutes)
 	case filterModeDelete:
-		response = "🗑 پیام " + memberDisplay(member) + " به دلیل استفاده از عبارت فیلترشده حذف شد."
+		// حذف پیام در حالت فیلترِ صرفاً حذف باید بی‌صدا باشد؛
+		// هیچ اعلان عمومی دربارهٔ عبارت فیلترشده ارسال نمی‌کنیم.
+		response = ""
 	default:
 		return true, nil
 	}
