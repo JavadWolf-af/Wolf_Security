@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"html"
 	"math/big"
 	"strconv"
 	"strings"
@@ -50,6 +51,16 @@ func identityChallengeRights() tele.Rights {
 
 func identityChallengeText(ch identityChallenge) string {
 	return fmt.Sprintf("🔐 <b>تأیید هویت</b>\n\nبرای اثبات اینکه ربات نیستید، حاصل عبارت زیر را ارسال کنید:\n\n<b>%s %s %s = ؟</b>\n\nپاسخ را فقط به‌صورت عدد در همین گفتگو بفرستید.", persianDigits(strconv.Itoa(ch.Left)), ch.Operator, persianDigits(strconv.Itoa(ch.Right)))
+}
+
+func identityGroupChallengeText(ch identityChallenge, user *tele.User) string {
+	who := "این کاربر"
+	if user != nil && user.Username != "" {
+		who = "@" + html.EscapeString(user.Username)
+	} else if user != nil {
+		who = fmt.Sprintf(`<a href="tg://user?id=%d">این کاربر</a>`, user.ID)
+	}
+	return strings.Replace(identityChallengeText(ch), "<b>تأیید هویت</b>", "<b>تأیید هویت "+who+"</b>", 1)
 }
 
 func ensureIdentityGroupTables(ctx context.Context, db *sql.DB) error {
@@ -137,6 +148,13 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 			value, parseErr := strconv.Atoi(strings.TrimSpace(normalizeTelegramDigits(msg.Text)))
 			if parseErr != nil {
 				_ = h.bot.Delete(msg)
+				if promptID == 0 {
+					if ch, genErr := newIdentityChallenge(); genErr == nil {
+						if sent, sendErr := h.bot.Send(c.Chat(), identityGroupChallengeText(ch, c.Sender()), &tele.SendOptions{ParseMode:tele.ModeHTML}); sendErr == nil {
+							_, _ = db.ExecContext(ctx, `UPDATE identity_verification_sessions SET answer=?, prompt_message_id=? WHERE user_id=?`, ch.Answer, sent.ID, c.Sender().ID)
+						}
+					}
+				}
 				return true, nil
 			}
 			if int64(value) == answer {
@@ -168,15 +186,22 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 				return true, nil
 			}
 			_ = h.bot.Delete(msg)
-			if promptID > 0 { _ = h.bot.Delete(&tele.Message{ID:int(promptID), Chat:c.Chat()}) }
 			ch, genErr := newIdentityChallenge()
 			if genErr != nil { return true, nil }
-			sent, sendErr := h.bot.Send(c.Chat(), identityChallengeText(ch), &tele.SendOptions{ParseMode:tele.ModeHTML})
+			sent, sendErr := h.bot.Send(c.Chat(), identityGroupChallengeText(ch, c.Sender()), &tele.SendOptions{ParseMode:tele.ModeHTML})
 			if sendErr != nil { return true, nil }
 			_, _ = db.ExecContext(ctx, `UPDATE identity_verification_sessions SET answer=?, prompt_message_id=? WHERE user_id=?`, ch.Answer, sent.ID, c.Sender().ID)
+			if promptID > 0 { _ = h.bot.Delete(&tele.Message{ID:int(promptID), Chat:c.Chat()}) }
 			return true, nil
 		}
 		_ = h.bot.Delete(msg)
+		if promptID == 0 {
+			if ch, genErr := newIdentityChallenge(); genErr == nil {
+				if sent, sendErr := h.bot.Send(c.Chat(), identityGroupChallengeText(ch, c.Sender()), &tele.SendOptions{ParseMode:tele.ModeHTML}); sendErr == nil {
+					_, _ = db.ExecContext(ctx, `UPDATE identity_verification_sessions SET answer=?, prompt_message_id=? WHERE user_id=?`, ch.Answer, sent.ID, c.Sender().ID)
+				}
+			}
+		}
 		return true, nil
 	}
 	if sessionErr != sql.ErrNoRows {
@@ -209,8 +234,11 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 		return true, nil
 	}
 	_ = h.bot.Delete(msg)
-	sent, err := h.bot.Send(c.Chat(), identityChallengeText(ch), &tele.SendOptions{ParseMode:tele.ModeHTML})
+	sent, err := h.bot.Send(c.Chat(), identityGroupChallengeText(ch, c.Sender()), &tele.SendOptions{ParseMode:tele.ModeHTML})
 	if err != nil {
+		muteSnapshot, muteErr := repo.FindMutePermissionSnapshot(ctx, c.Sender().ID)
+		if muteErr == nil && muteSnapshot == nil { _ = h.bot.Restrict(c.Chat(), &tele.ChatMember{User:c.Sender(), Rights:rightsFromMuteSnapshot(snapshot)}) }
+		_, _ = db.ExecContext(ctx, `DELETE FROM identity_verification_sessions WHERE user_id=?`, c.Sender().ID)
 		h.log.Error("send identity challenge", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", err)
 		return true, nil
 	}
