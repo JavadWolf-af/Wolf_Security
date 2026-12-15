@@ -20,6 +20,7 @@ const (
 	groupMandatoryURLKey = "group_mandatory_membership_url"
 	groupMandatoryTypeKey = "group_mandatory_membership_type"
 	groupMandatoryTextKey = "group_mandatory_membership_text"
+	groupMandatoryDeleteSecondsKey = "group_mandatory_membership_delete_seconds"
 	groupMandatoryDefaultText = "• برای ارسال پیام در این گروه، ابتدا در مقصد زیر عضو شوید."
 )
 
@@ -61,11 +62,27 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	destination := advancedSetting(ctx, repo, groupMandatoryTitleKey, "تنظیم نشده")
 	destinationButton := m.Data("🎯 مقصد : "+destination, "ga:membership:destination", "")
 	destinationButton.Style = tele.ButtonStylePrimary
-	textButton := m.Data("📝 متن پیام عضویت اجباری", "ga:membership:text", "")
+
+	deleteSeconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
+	if deleteSeconds < 5 { deleteSeconds = 5 }
+	if deleteSeconds > 3600 { deleteSeconds = 3600 }
+	deleteButton := m.Data(fmt.Sprintf("• زمان حذف شدن پیام ربات : %d ثانیه", deleteSeconds), "ga:membership:noop", "")
+	deleteButton.Style = tele.ButtonStylePrimary
+	minusFive := m.Data("<<", "ga:membership:time:-5", "")
+	minusOne := m.Data("<", "ga:membership:time:-1", "")
+	plusOne := m.Data(">", "ga:membership:time:1", "")
+	plusFive := m.Data(">>", "ga:membership:time:5", "")
+	for _, button := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { button.Style = tele.ButtonStylePrimary }
+
+	textLabel := "• متن پیام عضویت اجباری : پیش فرض"
+	if advancedSetting(ctx, repo, groupMandatoryTextKey, "") != "" {
+		textLabel = "• متن پیام عضویت اجباری : تنظیم شده"
+	}
+	textButton := m.Data(textLabel, "ga:membership:text", "")
 	textButton.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:membership:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(textButton), m.Row(back))
+	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(deleteButton), m.Row(minusFive, minusOne, plusOne, plusFive), m.Row(textButton), m.Row(back))
 	return m
 }
 
@@ -238,6 +255,8 @@ func (h *Handler) enforceGroupMandatoryMembership(c tele.Context, ctx context.Co
 	}
 	_ = h.bot.Delete(c.Message())
 	message := advancedSetting(ctx, repo, groupMandatoryTextKey, groupMandatoryDefaultText)
+	deleteSeconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
+	if deleteSeconds < 5 { deleteSeconds = 45 }
 	url := advancedSetting(ctx, repo, groupMandatoryURLKey, "")
 	if url == "" {
 		return true, nil
