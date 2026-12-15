@@ -183,14 +183,14 @@ func (h *Handler) recordAntiTreasonAction(ctx context.Context, groupID, adminID,
 	mode := antiTreasonValue(ctx, repo, antiTreasonModeKey, "simple")
 	if mode == "smart" {
 		var exists int
-		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM anti_treason_actions WHERE admin_id=? AND target_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)`, adminID, targetID, minutes).Scan(&exists)
+		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM anti_treason_actions WHERE admin_id=? AND target_id=? AND action_type=? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)`, adminID, targetID, action, minutes).Scan(&exists)
 		if exists > 0 { return }
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO anti_treason_actions (admin_id,target_id,action_type) VALUES (?,?,?)`, adminID, targetID, action); err != nil {
 		h.log.Error("record anti-treason action", "group_id", groupID, "admin_id", adminID, "error", err); return
 	}
 	var count int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM anti_treason_actions WHERE admin_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)`, adminID, minutes).Scan(&count); err != nil { return }
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM anti_treason_actions WHERE admin_id=? AND action_type=? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)`, adminID, action, minutes).Scan(&count); err != nil { return }
 	if count <= limit { return }
 	if err := h.bot.Promote(&tele.Chat{ID:groupID}, &tele.ChatMember{User:&tele.User{ID:adminID}, Rights:tele.NoRights()}); err != nil {
 		h.log.Error("anti-treason demotion failed", "group_id", groupID, "admin_id", adminID, "error", err)
@@ -201,24 +201,3 @@ func (h *Handler) recordAntiTreasonAction(ctx context.Context, groupID, adminID,
 	if sendErr == nil { h.scheduleGroupMessageDeletion(note, 30*time.Second) }
 }
 
-// handleAntiTreasonUpdate observes moderation performed directly in Telegram,
-// not only actions issued through Wolf Security commands.
-func (h *Handler) handleAntiTreasonUpdate(c tele.Context) error {
-	update := c.ChatMember()
-	if update == nil || update.Chat == nil || !isGroupChat(update.Chat) || update.Sender == nil ||
-		update.NewChatMember == nil || update.NewChatMember.User == nil { return nil }
-	if h.bot.Me != nil && update.Sender.ID == h.bot.Me.ID { return nil }
-	oldRole := tele.Left
-	if update.OldChatMember != nil { oldRole = update.OldChatMember.Role }
-	newRole := update.NewChatMember.Role
-	action := ""
-	if oldRole != tele.Kicked && newRole == tele.Kicked {
-		action = "ban"
-	} else if newRole == tele.Restricted && (oldRole != tele.Restricted || (update.OldChatMember != nil && update.OldChatMember.Rights.CanSendMessages && !update.NewChatMember.Rights.CanSendMessages)) {
-		action = "mute"
-	}
-	if action == "" { return nil }
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
-	h.recordAntiTreasonAction(ctx, update.Chat.ID, update.Sender.ID, update.NewChatMember.User.ID, action)
-	return nil
-}
