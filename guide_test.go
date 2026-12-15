@@ -31,10 +31,10 @@ func TestGroupGuideExcludesDigiAntiBrandPage(t *testing.T) {
 
 func TestGroupGuideCommandsAreCopyable(t *testing.T) {
 	got := groupGuideHTML("❯ Lock Link\n❯❯ دستورات فارسی:\n‎❯ قفل لینک")
-	if !strings.Contains(got, "<pre>\u200eLock Link</pre>") || !strings.Contains(got, "<pre>\u200eقفل لینک</pre>") {
+	if !strings.Contains(got, "<code>\u200eLock Link</code>") || !strings.Contains(got, "<code>\u200eقفل لینک</code>") {
 		t.Fatalf("commands must be wrapped in copyable code formatting: %s", got)
 	}
-	if strings.Contains(got, "<pre>دستورات فارسی") {
+	if strings.Contains(got, "<code>دستورات فارسی") {
 		t.Fatalf("command section heading must not be formatted as a command")
 	}
 }
