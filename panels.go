@@ -173,9 +173,9 @@ func (h *Handler) creatorDashboard(user *tele.User) string {
 	if user.Username != "" {
 		creatorUsername = "@" + user.Username
 	}
-	return fmt.Sprintf(msgCreatorDashboard03,
+	return panelWidthText(fmt.Sprintf(msgCreatorDashboard03,
 
-		html.EscapeString(creatorName), html.EscapeString(creatorUsername), h.cfg.SuperOwnerID, html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), owners, groups)
+		html.EscapeString(creatorName), html.EscapeString(creatorUsername), h.cfg.SuperOwnerID, html.EscapeString(s.Hostname), html.EscapeString(s.OSArch), html.EscapeString(s.CPU), html.EscapeString(s.Memory), html.EscapeString(s.Disk), owners, groups))
 }
 
 func (h *Handler) verifyMandatoryMembership(userID int64) ([]MandatoryChat, error) {
@@ -1734,6 +1734,38 @@ const (
 
 	MandatoryJoinConfirm = msgGlobal64
 )
+
+
+// panelWidthText keeps short panel messages visually aligned with the temporary-media
+// reference page. Telegram controls bubble width from message text, not keyboard size.
+func panelWidthText(body string) string {
+	const referenceRunes = 40
+	if body == "" {
+		return body
+	}
+	lines := strings.Split(body, "\n")
+	last := len(lines) - 1
+	visible := strings.Builder{}
+	inTag := false
+	for _, r := range lines[last] {
+		if r == '<' {
+			inTag = true
+			continue
+		}
+		if r == '>' && inTag {
+			inTag = false
+			continue
+		}
+		if !inTag {
+			visible.WriteRune(r)
+		}
+	}
+	count := len([]rune(visible.String()))
+	if count < referenceRunes {
+		lines[last] += strings.Repeat("\u2800", referenceRunes-count)
+	}
+	return strings.Join(lines, "\n")
+}
 
 func styled(m *tele.ReplyMarkup, text string, style tele.ButtonStyle) tele.Btn {
 	button := m.Text(text)
