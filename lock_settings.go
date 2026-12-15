@@ -393,7 +393,116 @@ func (h *Handler) showGroupLists(c tele.Context) error {
 	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
 	}
-	return c.Edit("📋 بخش لیست‌ها :\n\nبا انتخاب هر گزینه، فهرست مربوط به همان گروه نمایش داده می‌شود.", &tele.SendOptions{ReplyMarkup: groupListsMarkup()})
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دریافت آمار فهرست‌ها ناموفق بود."})
+	}
+	summary, err := h.groupListsSummary(ctx, c.Chat().ID, db)
+	if err != nil {
+		h.log.Error("count group lists", "group_id", c.Chat().ID, "error", err)
+		return c.Respond(&tele.CallbackResponse{Text: "محاسبه آمار فهرست‌ها ناموفق بود. دوباره تلاش کنید."})
+	}
+	text := summary + "\n\nبا انتخاب هر گزینه، فهرست مربوط به همان گروه نمایش داده می‌شود."
+	return c.Edit(text, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupListsMarkup()})
+}
+
+// groupListsSummary builds the count panel from the selected group's own
+// database. Counts represent distinct/current entries rather than historical
+// action totals. The response list and special-channel list are still
+// placeholders in this version and do not have storage tables yet.
+func (h *Handler) groupListsSummary(ctx context.Context, groupID int64, db *sql.DB) (string, error) {
+	var owners int64
+	owner, err := h.owners.FindByGroupChatID(ctx, groupID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if err == nil && owner.Active {
+		owners = 1
+	}
+
+	var admins, special, warnings, exempt, filterWords int64
+	queries := []struct {
+		query string
+		dest  *int64
+	}{
+		{`SELECT COUNT(*) FROM admins`, &admins},
+		{`SELECT COUNT(*) FROM special_members WHERE expires_at_unix IS NULL OR expires_at_unix > UNIX_TIMESTAMP()`, &special},
+		{`SELECT COUNT(DISTINCT user_id) FROM warnings`, &warnings},
+		{`SELECT COUNT(*) FROM exempt_members`, &exempt},
+		{`SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`, &filterWords},
+	}
+	for _, item := range queries {
+		if err := db.QueryRowContext(ctx, item.query).Scan(item.dest); err != nil {
+			return "", err
+		}
+	}
+	banned, err := countActiveModerationMembers(ctx, db, "ban")
+	if err != nil {
+		return "", err
+	}
+	muted, err := countActiveModerationMembers(ctx, db, "mute")
+	if err != nil {
+		return "", err
+	}
+
+	lines := []struct {
+		label string
+		count int64
+	}{
+		{"مالکین", owners},
+		{"مدیران", admins},
+		{"ویژه‌ها", special},
+		{"سکوت‌شده‌ها", muted},
+		{"بن‌شده‌ها", banned},
+		{"اخطارگرفتگان", warnings},
+		{"معاف‌شده‌ها", exempt},
+		{"کلمات فیلتر", filterWords},
+		{"کانال ویژه", 0},
+		{"لیست پاسخ", 0},
+	}
+	var body strings.Builder
+	body.WriteString("〽️ <b>بخش لیست‌ها :</b>\n\n")
+	for _, item := range lines {
+		fmt.Fprintf(&body, "├ %s : %s\n", item.label, persianDigits(fmt.Sprintf("%d", item.count)))
+	}
+	return strings.TrimRight(body.String(), "\n"), nil
+}
+
+// countActiveModerationMembers follows the exact state rules used by the
+// banned/muted lists: the latest ban/mute/unban action wins, and a temporary
+// restriction is active only while its future auto-clear job exists.
+func countActiveModerationMembers(ctx context.Context, db *sql.DB, kind string) (int64, error) {
+	var permanentAction, temporaryAction, clearAction string
+	switch kind {
+	case "ban":
+		permanentAction, temporaryAction, clearAction = "permanent_ban", "temporary_ban", "unban"
+	case "mute":
+		permanentAction, temporaryAction, clearAction = "permanent_mute", "temporary_mute", "unmute"
+	default:
+		return 0, fmt.Errorf("unsupported moderation list %q", kind)
+	}
+	query := `SELECT COUNT(*)
+		FROM moderation_logs AS current_action
+		JOIN (
+			SELECT target_id, MAX(id) AS latest_id
+			FROM moderation_logs
+			WHERE action IN (?, ?, ?)
+			GROUP BY target_id
+		) AS latest ON latest.latest_id=current_action.id
+		WHERE current_action.action=? OR (
+			current_action.action=? AND EXISTS (
+				SELECT 1 FROM scheduled_actions AS scheduled
+				WHERE scheduled.action_type=?
+				AND scheduled.user_id=current_action.target_id
+				AND scheduled.execute_at_unix>UNIX_TIMESTAMP()
+			)
+		)`
+	var count int64
+	err := db.QueryRowContext(ctx, query,
+		permanentAction, temporaryAction, clearAction,
+		permanentAction, temporaryAction, clearAction,
+	).Scan(&count)
+	return count, err
 }
 
 func (h *Handler) showGroupList(c tele.Context, key string) error {
