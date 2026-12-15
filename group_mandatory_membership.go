@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"html"
 	"strconv"
 	"strings"
 	"time"
@@ -19,9 +18,7 @@ const (
 	groupMandatoryUsernameKey = "group_mandatory_membership_username"
 	groupMandatoryURLKey = "group_mandatory_membership_url"
 	groupMandatoryTypeKey = "group_mandatory_membership_type"
-	groupMandatoryTextKey = "group_mandatory_membership_text"
 	groupMandatoryDeleteSecondsKey = "group_mandatory_membership_delete_seconds"
-	groupMandatoryDefaultText = "• برای ارسال پیام در این گروه، ابتدا در مقصد زیر عضو شوید."
 )
 
 const groupMandatoryInfo = "• با فعال کردن این قابلیت\n\n⋆ می‌توان گروه یا کانالی در ربات ثبت کرد.\n⋆ ربات کاربران را به عضویت در آن مقصد ملزم می‌کند.\n⋆ کاربران پس از عضویت اجازه چت کردن در گروه را خواهند داشت."
@@ -196,7 +193,7 @@ func (h *Handler) handleGroupMandatoryInput(c tele.Context, flow ownerActionFlow
 		if _, err := h.bot.Send(c.Chat(), "✅ مقصد عضویت اجباری با موفقیت ثبت شد."); err != nil {
 			return err
 		}
-		return c.Send(panelWidthText(groupMandatoryInfo+"\n\n📌 مقصد فعلی: "+html.EscapeString(chat.Title)), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
+		return c.Send(panelWidthText(groupMandatoryInfo), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
 
 	}
 	return nil
