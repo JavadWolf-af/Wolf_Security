@@ -314,6 +314,12 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.beginGroupMandatoryInput(c, "group_mandatory_destination")
 	case data == "ga:membership:text":
 		return h.beginGroupMandatoryInput(c, "group_mandatory_text")
+	case strings.HasPrefix(data, "ga:membership:time:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:membership:time:"))
+		if err != nil || (delta != -5 && delta != -1 && delta != 1 && delta != 5) {
+			return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."})
+		}
+		return h.adjustGroupMandatoryDeleteTime(c, delta)
 	case data == "ga:membership:back":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showAdvancedSettings(c)
