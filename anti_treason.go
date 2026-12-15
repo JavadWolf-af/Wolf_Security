@@ -78,10 +78,10 @@ func antiTreasonSettingsMarkup(ctx context.Context, repo *ModerationRepository) 
 	timeLabel.Style = tele.ButtonStylePrimary
 	rows = append(rows, m.Row(timeLabel))
 	rows = append(rows, m.Row(
-		m.Data("⏪ -۵", "ga:treason:time:-5", ""),
-		m.Data("◀ -۱", "ga:treason:time:-1", ""),
-		m.Data("۱+ ▶", "ga:treason:time:1", ""),
-		m.Data("۵+ ⏩", "ga:treason:time:5", ""),
+		m.Data("<<", "ga:treason:time:-5", ""),
+		m.Data("<", "ga:treason:time:-1", ""),
+		m.Data(">", "ga:treason:time:1", ""),
+		m.Data(">>", "ga:treason:time:5", ""),
 	))
 
 	limit, _ := strconv.Atoi(antiTreasonValue(ctx, repo, antiTreasonLimitKey, "3"))
@@ -90,10 +90,10 @@ func antiTreasonSettingsMarkup(ctx context.Context, repo *ModerationRepository) 
 	countLabel.Style = tele.ButtonStylePrimary
 	rows = append(rows, m.Row(countLabel))
 	rows = append(rows, m.Row(
-		m.Data("⏪ -۵", "ga:treason:limit:-5", ""),
-		m.Data("◀ -۱", "ga:treason:limit:-1", ""),
-		m.Data("۱+ ▶", "ga:treason:limit:1", ""),
-		m.Data("۵+ ⏩", "ga:treason:limit:5", ""),
+		m.Data("<<", "ga:treason:limit:-5", ""),
+		m.Data("<", "ga:treason:limit:-1", ""),
+		m.Data(">", "ga:treason:limit:1", ""),
+		m.Data(">>", "ga:treason:limit:5", ""),
 	))
 	back := m.Data("◀ بازگشت", "ga:treason:back", "")
 	back.Style = tele.ButtonStyleDanger
