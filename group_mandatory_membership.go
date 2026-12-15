@@ -60,7 +60,7 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	toggle.Style = toggleStyle
 
 	destination := advancedSetting(ctx, repo, groupMandatoryTitleKey, "تنظیم نشده")
-	destinationButton := m.Data("🎯 مقصد : "+destination, "ga:membership:destination", "")
+	destinationButton := m.Data("• مقصد : "+destination, "ga:membership:destination", "")
 	destinationButton.Style = tele.ButtonStylePrimary
 
 	deleteSeconds, _ := strconv.Atoi(advancedSetting(ctx, repo, groupMandatoryDeleteSecondsKey, "45"))
