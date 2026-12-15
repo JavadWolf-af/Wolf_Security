@@ -136,6 +136,9 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil { return false, nil }
 	repo := NewModerationRepository(db)
+	if blocked, gateErr := h.enforceGroupMandatoryMembership(c, ctx, db); blocked || gateErr != nil {
+		return blocked, gateErr
+	}
 	if !advancedSettingOn(ctx, repo, identityGroupEnabledKey) { return false, nil }
 	if err := ensureIdentityGroupTables(ctx, db); err != nil {
 		h.log.Error("prepare identity verification", "group_id", c.Chat().ID, "error", err)
