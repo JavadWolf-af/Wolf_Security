@@ -324,7 +324,7 @@ func (h *Handler) handleIdentityGateAnswer(c tele.Context) (bool, error) {
 	}
 	_, err = h.owners.db.Exec(`INSERT INTO identity_gate_invites (invite_link, group_id, user_id, expires_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE group_id=VALUES(group_id), user_id=VALUES(user_id), expires_at=VALUES(expires_at)`, link.InviteLink, groupID, c.Sender().ID, time.Now().Add(identityGateLifetime).Unix())
 	if err != nil {
-		_ = h.bot.RevokeInviteLink(&tele.Chat{ID:groupID}, link.InviteLink)
+		_, _ = h.bot.RevokeInviteLink(&tele.Chat{ID:groupID}, link.InviteLink)
 		return true, c.Send("⚠️ ثبت لینک ورود ناموفق بود.")
 	}
 	_, _ = h.owners.db.Exec(`DELETE FROM identity_gate_challenges WHERE user_id=?`, c.Sender().ID)
