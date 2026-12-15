@@ -196,7 +196,7 @@ func groupGuideHTML(source string) string {
 		if strings.HasPrefix(commandLine, "❯") && !strings.HasPrefix(commandLine, "❯❯") {
 			command := strings.TrimSpace(strings.TrimPrefix(commandLine, "❯"))
 			if command != "" {
-				lines[i] = "<code>\u200e" + html.EscapeString(command) + "</code>"
+				lines[i] = "❯ <code>\u200e" + html.EscapeString(command) + "</code>"
 				continue
 			}
 		}
