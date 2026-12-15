@@ -260,26 +260,61 @@ func (h *Handler) verifyGroupMandatoryMembership(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
 	}
+
+	chat := c.Chat()
+	// Stop Telegram's callback spinner, then replace the old membership prompt
+	// with a normal bot message in the group chat.
+	_ = c.Respond()
+	if prompt := c.Message(); prompt != nil {
+		if err := h.bot.Delete(prompt); err != nil {
+			h.log.Warn("delete mandatory membership prompt after verification", "group_id", chat.ID, "message_id", prompt.ID, "error", err)
+		}
+	}
+
+	sendResult := func(message string, markup *tele.ReplyMarkup) error {
+		if _, err := h.bot.Send(chat, message, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: markup}); err != nil {
+			h.log.Warn("send mandatory membership verification result", "group_id", chat.ID, "user_id", c.Sender().ID, "error", err)
+			return err
+		}
+		return nil
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	db, err := h.groups.Open(ctx, c.Chat().ID)
+	db, err := h.groups.Open(ctx, chat.ID)
 	if err != nil {
-		return c.Respond(&tele.CallbackResponse{Text: "بررسی عضویت ناموفق بود. دوباره تلاش کنید.", ShowAlert: true})
+		return sendResult("⚠️ در حال حاضر امکان بررسی عضویت وجود ندارد. لطفاً کمی بعد دوباره تلاش کنید.", nil)
 	}
+
 	repo := NewModerationRepository(db)
 	rawID := advancedSetting(ctx, repo, groupMandatoryChatIDKey, "")
 	targetID, err := strconv.ParseInt(rawID, 10, 64)
 	if err != nil || targetID == 0 {
-		return c.Respond(&tele.CallbackResponse{Text: "مقصد عضویت تنظیم نشده است.", ShowAlert: true})
+		return sendResult("⚠️ مقصد عضویت اجباری هنوز به‌درستی تنظیم نشده است. لطفاً با مدیر گروه تماس بگیرید.", nil)
 	}
+
 	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: targetID}, c.Sender())
 	if err != nil || member == nil {
-		return c.Respond(&tele.CallbackResponse{Text: "در حال حاضر امکان بررسی عضویت وجود ندارد. کمی بعد دوباره تلاش کنید.", ShowAlert: true})
+		return sendResult("⚠️ بررسی عضویت با خطا روبه‌رو شد. لطفاً کمی بعد دوباره تلاش کنید.", nil)
 	}
+
 	if member.Role == tele.Left || member.Role == tele.Kicked {
-		return c.Respond(&tele.CallbackResponse{Text: "هنوز عضو مقصد نشده‌اید. ابتدا عضو شوید و دوباره بررسی کنید.", ShowAlert: true})
+		title := advancedSetting(ctx, repo, groupMandatoryTitleKey, "کانال یا گروه")
+		url := advancedSetting(ctx, repo, groupMandatoryURLKey, "")
+		message := "⚠️ <b>عضویت شما هنوز تأیید نشده است.</b>\n\nابتدا در مقصد عضویت شوید و سپس دوباره دکمهٔ بررسی را انتخاب کنید."
+		markup := &tele.ReplyMarkup{}
+		if url != "" {
+			join := markup.URL("📮 عضویت در "+title, url)
+			join.Style = tele.ButtonStylePrimary
+			verify := markup.Data("🔄 بررسی و تأیید عضویت", "ga:membership:verify", "")
+			verify.Style = tele.ButtonStyleSuccess
+			markup.Inline(markup.Row(join), markup.Row(verify))
+			return sendResult(message, markup)
+		}
+		return sendResult(message, nil)
 	}
-	return c.Respond(&tele.CallbackResponse{Text: "✅ عضویت شما تأیید شد. اکنون می‌توانید در گروه پیام بفرستید.", ShowAlert: true})
+
+	return sendResult("✅ <b>عضویت شما با موفقیت تأیید شد.</b>\n\nاکنون می‌توانید در این گروه پیام ارسال کنید.", nil)
 }
 
 func (h *Handler) adjustGroupMandatoryDeleteTime(c tele.Context, delta int) error {
