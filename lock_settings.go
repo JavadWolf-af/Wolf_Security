@@ -384,7 +384,7 @@ func (h *Handler) showGroupPanelPlaceholder(c tele.Context, text string) error {
 	if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید."})
 	}
-	return c.Edit(text, &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+	return c.Edit(panelWidthText(text), &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 }
 
 func (h *Handler) showGroupLists(c tele.Context) error {
@@ -406,7 +406,7 @@ func (h *Handler) showGroupLists(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "محاسبه آمار فهرست‌ها ناموفق بود. دوباره تلاش کنید."})
 	}
 	text := summary + "\n\nبا انتخاب هر گزینه، فهرست مربوط به همان گروه نمایش داده می‌شود."
-	return c.Edit(text, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupListsMarkup()})
+	return c.Edit(panelWidthText(text), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupListsMarkup()})
 }
 
 // groupListsSummary builds the count panel from the selected group's own
@@ -804,7 +804,7 @@ func (h *Handler) showLockPage(c tele.Context, page int) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دسترسی به تنظیمات گروه."})
 	}
 	title := fmt.Sprintf("🔒 قفل‌های گروه\nصفحه %d از %d\n\nبا انتخاب هر گزینه، وضعیت قفل آن تغییر می‌کند.", page, len(lockPages))
-	return c.Edit(title, &tele.SendOptions{ReplyMarkup: lockPageMarkup(ctx, NewModerationRepository(db), page)})
+	return c.Edit(panelWidthText(title), &tele.SendOptions{ReplyMarkup: lockPageMarkup(ctx, NewModerationRepository(db), page)})
 }
 
 func (h *Handler) authorizeGroupPanel(ctx context.Context, groupID, userID int64) error {
