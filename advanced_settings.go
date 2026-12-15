@@ -305,14 +305,17 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:id:back":
 		return h.showIdentityVerification(c)
 	case data == "ga:membership:open":
+		h.clearOwnerAction(c.Sender().ID)
 		return h.showGroupMandatoryMembership(c)
 	case data == "ga:membership:toggle":
+		h.clearOwnerAction(c.Sender().ID)
 		return h.toggleGroupMandatoryMembership(c)
 	case data == "ga:membership:destination":
 		return h.beginGroupMandatoryInput(c, "group_mandatory_destination")
 	case data == "ga:membership:text":
 		return h.beginGroupMandatoryInput(c, "group_mandatory_text")
 	case data == "ga:membership:back":
+		h.clearOwnerAction(c.Sender().ID)
 		return h.showAdvancedSettings(c)
 	case data == "ga:info":
 		return h.showTemporaryMediaInfo(c)
