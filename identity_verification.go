@@ -130,7 +130,7 @@ func (h *Handler) toggleIdentityVerification(c tele.Context, key string, showInc
 			return err
 		}
 	}
-	return c.Edit(identityVerificationInfo, &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
+	return c.Edit(panelWidthText(identityVerificationInfo), &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
 }
 
 func (h *Handler) showIdentityIncomingInfo(c tele.Context) error {
@@ -140,7 +140,7 @@ func (h *Handler) showIdentityIncomingInfo(c tele.Context) error {
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 	}
-	return c.Edit(h.identityIncomingInfoText(c.Chat().ID), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
+	return c.Edit(panelWidthText(h.identityIncomingInfoText(c.Chat().ID)), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
 }
 
 func identityIncomingInfoMarkup() *tele.ReplyMarkup {
