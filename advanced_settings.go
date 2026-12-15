@@ -75,6 +75,12 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, temporaryMediaEnabledKey) {
 		lines = append(lines, "├ رسانه موقت : فعال")
 	}
+	if advancedSettingOn(ctx, repo, identityGroupEnabledKey) {
+		lines = append(lines, "├ تأیید هویت کاربران گروه : فعال")
+	}
+	if advancedSettingOn(ctx, repo, identityIncomingEnabledKey) {
+		lines = append(lines, "├ تأیید هویت کاربران ورودی : فعال")
+	}
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
@@ -86,9 +92,11 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	m := &tele.ReplyMarkup{}
 	media := m.Data("🕒 رسانه موقت", "ga:info", "")
 	media.Style = tele.ButtonStylePrimary
+	identity := m.Data("🔎 تأیید هویت", "ga:id:open", "")
+	identity.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity), m.Row(back))
 	return m
 }
 
@@ -270,6 +278,14 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
 		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
 		return c.Edit("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+	case data == "ga:id:open":
+		return h.showIdentityVerification(c)
+	case data == "ga:id:group":
+		return h.toggleIdentityVerification(c, identityGroupEnabledKey, false)
+	case data == "ga:id:incoming":
+		return h.toggleIdentityVerification(c, identityIncomingEnabledKey, true)
+	case data == "ga:id:back":
+		return h.showIdentityVerification(c)
 	case data == "ga:info":
 		return h.showTemporaryMediaInfo(c)
 	case data == "ga:toggle":
