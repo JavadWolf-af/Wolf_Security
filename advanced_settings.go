@@ -113,10 +113,10 @@ func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
 	if active {
 		label = "✓ رسانه موقت - فعال"
 	}
-	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label)})
+	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label, active)})
 }
 
-func temporaryMediaInfoMarkup(label string) *tele.ReplyMarkup {
+func temporaryMediaInfoMarkup(label string, active bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	toggle := m.Data(label, "ga:toggle", "")
 	if active {
