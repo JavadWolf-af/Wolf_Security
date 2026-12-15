@@ -84,14 +84,8 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 
 func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	mediaLabel := "✖ رسانه موقت"
-	mediaStyle := tele.ButtonStylePrimary
-	if advancedSettingOn(ctx, repo, temporaryMediaEnabledKey) {
-		mediaLabel = "✓ رسانه موقت"
-		mediaStyle = tele.ButtonStyleSuccess
-	}
-	media := m.Data(mediaLabel, "ga:toggle", "")
-	media.Style = mediaStyle
+	media := m.Data("🕒 رسانه موقت", "ga:info", "")
+	media.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(media), m.Row(back))
