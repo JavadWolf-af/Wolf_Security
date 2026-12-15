@@ -28,7 +28,7 @@ func (h *Handler) showIdentityVerification(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
 	}
 	repo := NewModerationRepository(db)
-	return c.Edit(identityVerificationInfo, &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
+	return c.Edit(panelWidthText(identityVerificationInfo), &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
 }
 
 func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
@@ -113,13 +113,13 @@ func (h *Handler) toggleIdentityVerification(c tele.Context, key string, showInc
 		if err := c.Respond(&tele.CallbackResponse{Text: "تأیید هویت کاربران ورودی فعال شد."}); err != nil {
 			return err
 		}
-		return c.Edit(h.identityIncomingInfoText(c.Chat().ID), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
+		return c.Edit(panelWidthText(h.identityIncomingInfoText(c.Chat().ID)), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
 	}
 	if value == "off" && showIncomingDetails {
 		if err := c.Respond(&tele.CallbackResponse{Text: "تأیید هویت کاربران ورودی غیرفعال شد."}); err != nil {
 			return err
 		}
-		return c.Edit(identityVerificationInfo, &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
+		return c.Edit(panelWidthText(identityVerificationInfo), &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
 	}
 	if value == "on" {
 		if err := c.Respond(&tele.CallbackResponse{Text: "تأیید هویت کاربران گروه فعال شد."}); err != nil {
@@ -130,7 +130,7 @@ func (h *Handler) toggleIdentityVerification(c tele.Context, key string, showInc
 			return err
 		}
 	}
-	return c.Edit(identityVerificationInfo, &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
+	return c.Edit(panelWidthText(identityVerificationInfo), &tele.SendOptions{ReplyMarkup: identityVerificationMarkup(ctx, repo)})
 }
 
 func (h *Handler) showIdentityIncomingInfo(c tele.Context) error {
@@ -140,7 +140,7 @@ func (h *Handler) showIdentityIncomingInfo(c tele.Context) error {
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 	}
-	return c.Edit(h.identityIncomingInfoText(c.Chat().ID), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
+	return c.Edit(panelWidthText(h.identityIncomingInfoText(c.Chat().ID)), &tele.SendOptions{ReplyMarkup: identityIncomingInfoMarkup()})
 }
 
 func identityIncomingInfoMarkup() *tele.ReplyMarkup {

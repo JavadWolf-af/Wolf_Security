@@ -39,9 +39,9 @@ func (h *Handler) groupDashboard(ctx context.Context, o Owner) string {
 	if n, err := h.bot.Len(&tele.Chat{ID: o.GroupChatID}); err == nil {
 		members = int64(n)
 	}
-	return fmt.Sprintf(msgGroupDashboard01,
+	return panelWidthText(fmt.Sprintf(msgGroupDashboard01,
 
-		o.TelegramID, html.EscapeString(name), html.EscapeString(username), html.EscapeString(o.GroupTitle), o.GroupChatID, admins, special, members)
+		o.TelegramID, html.EscapeString(name), html.EscapeString(username), html.EscapeString(o.GroupTitle), o.GroupChatID, admins, special, members))
 }
 
 type ownerActionFlow struct {
@@ -1119,7 +1119,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 			return h.replyGroup(c, "⚠️ این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید.")
 		}
-		return c.Send("• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+		return c.Send(panelWidthText("• لطفاً بخش مورد نظر را انتخاب کنید:"), &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 	}
 
 	// Parse first so ordinary chat messages never create group databases.
@@ -2111,7 +2111,7 @@ func GreetingFlowKeyboard() *tele.ReplyMarkup {
 
 func (h *Handler) sendGroupManagementMenu(c tele.Context, ctx context.Context, owner Owner) error {
 	body := msgGroupManagementIntro + "\n\n" + h.groupDashboard(ctx, owner)
-	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupManagementMenu()})
+	return c.Send(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupManagementMenu()})
 }
 
 func (h *Handler) sendGreetingSettings(c tele.Context, groupID int64, kind string) error {
@@ -2162,7 +2162,7 @@ func (h *Handler) sendGreetingSettings(c tele.Context, groupID int64, kind strin
 		title = msgGoodbyeMenuTitle
 	}
 	message := title + fmt.Sprintf(msgGreetingMenuStatus, status, imageStatus, html.EscapeString(body))
-	return c.Send(message, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GreetingSettingsMenu(kind)})
+	return c.Send(panelWidthText(message), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GreetingSettingsMenu(kind)})
 }
 
 func (h *Handler) resetGreetingSetting(c tele.Context, groupID int64, kind, valueType string) error {

@@ -35,9 +35,9 @@ func (h *Handler) showAntiTreason(c tele.Context) error {
 	if err != nil { return c.Respond(&tele.CallbackResponse{Text:"خطا در دریافت تنظیمات."}) }
 	repo := NewModerationRepository(db)
 	if advancedSettingOn(ctx, repo, antiTreasonEnabledKey) {
-		return c.Edit(antiTreasonDescription, &tele.SendOptions{ParseMode:tele.ModeHTML, ReplyMarkup:antiTreasonSettingsMarkup(ctx, repo)})
+		return c.Edit(panelWidthText(antiTreasonDescription), &tele.SendOptions{ParseMode:tele.ModeHTML, ReplyMarkup:antiTreasonSettingsMarkup(ctx, repo)})
 	}
-	return c.Edit(antiTreasonDescription, &tele.SendOptions{ParseMode:tele.ModeHTML, ReplyMarkup:antiTreasonOffMarkup()})
+	return c.Edit(panelWidthText(antiTreasonDescription), &tele.SendOptions{ParseMode:tele.ModeHTML, ReplyMarkup:antiTreasonOffMarkup()})
 }
 
 func antiTreasonOffMarkup() *tele.ReplyMarkup {
