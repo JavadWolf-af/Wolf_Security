@@ -158,7 +158,6 @@ func (h *Handler) handleAntiTreasonCallback(c tele.Context, data string) error {
 			minutes, _ := strconv.Atoi(antiTreasonValue(ctx, repo, antiTreasonMinutesKey, "15"))
 			if minutes < 5 { minutes = 15 }
 			actionName := "بن یا سکوت"
-			if antiTreasonValue(ctx, repo, antiTreasonActionKey, "ban") == "ban" { actionName = "بن یا سکوت" }
 			return c.Respond(&tele.CallbackResponse{Text:fmt.Sprintf("تعداد مجاز مسدودی %s!\\nادمین گروه مجاز می‌باشد حداکثر %s نفر را در بازه‌ی زمانی %s دقیقه %s نماید.", persianDigits(changeText), persianDigits(strconv.Itoa(newValue)), persianDigits(strconv.Itoa(minutes)), actionName), ShowAlert:true})
 		} else {
 			return c.Respond(&tele.CallbackResponse{Text:"دستور نامعتبر است."})
