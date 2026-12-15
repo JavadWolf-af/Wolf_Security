@@ -158,6 +158,8 @@ func boolOrDefault(value *bool, fallback bool) bool {
 // captureMuteSnapshotForMember preserves the pre-captcha permissions when a
 // moderator mutes a user who is currently waiting for an identity challenge.
 func (h *Handler) captureMuteSnapshotForMember(ctx context.Context, groupID int64, repo *ModerationRepository, member *tele.ChatMember) (MutePermissionSnapshot, error) {
+	if member == nil || member.User == nil { return MutePermissionSnapshot{}, fmt.Errorf("دریافت وضعیت عضویت کاربر از تلگرام ناموفق بود") }
+	if err := ensureIdentityGroupTables(ctx, repo.db); err != nil { return MutePermissionSnapshot{}, err }
 	var encoded string
 	err := repo.db.QueryRowContext(ctx, `SELECT permissions_json FROM identity_verification_sessions WHERE user_id=?`, member.User.ID).Scan(&encoded)
 	if err == nil {
