@@ -240,10 +240,6 @@ func (h *Handler) forceAddExempt(ctx context.Context, repo *ModerationRepository
 	if owner, err := h.owners.FindByGroupChatID(ctx, groupID); err == nil && owner.Active && owner.TelegramID == user.ID {
 		return true
 	}
-	if member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, user); err == nil && member != nil &&
-		(member.Role == tele.Administrator || member.Role == tele.Creator) {
-		return true
-	}
 	return false
 }
 
@@ -346,7 +342,13 @@ func (h *Handler) handleGroupForceAddChatMemberUpdate(c tele.Context) error {
 		return nil
 	}
 	mode := forceAddMode(ctx, repo)
-	text := forceAddCompletionText(mode, &tele.User{ID: inviterID})
+	inviter := &tele.User{ID: inviterID}
+	var displayName, username string
+	if err := db.QueryRowContext(ctx, `SELECT display_name, username FROM members WHERE telegram_id=?`, inviterID).Scan(&displayName, &username); err == nil {
+		inviter.FirstName = displayName
+		inviter.Username = username
+	}
+	text := forceAddCompletionText(mode, inviter)
 	sent, sendErr := h.bot.Send(update.Chat, text, &tele.SendOptions{ParseMode: tele.ModeHTML})
 	if sendErr != nil {
 		h.log.Warn("send forced-add completion message", "group_id", update.Chat.ID, "inviter_id", inviterID, "error", sendErr)
