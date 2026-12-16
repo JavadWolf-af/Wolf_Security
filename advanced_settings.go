@@ -120,35 +120,66 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	return m
 }
 
-const defaultWarningCount = 3
+const (
+	defaultWarningCount = 3
+	warningModeSettingKey = "warning_mode"
+	warningTemporaryMuteMinutesSettingKey = "warning_temporary_mute_minutes"
+	defaultWarningTemporaryMuteMinutes = 180
+	maxWarningTemporaryMuteMinutes = 43200
+)
 
-func warningSettingsMarkup(count int) *tele.ReplyMarkup {
+func formatWarningMuteDuration(minutes int) string {
+	if minutes < 1 {
+		minutes = defaultWarningTemporaryMuteMinutes
+	}
+	hours, remainder := minutes/60, minutes%60
+	if hours > 0 && remainder > 0 {
+		return fmt.Sprintf("%s ساعت و %s دقیقه", persianDigits(strconv.Itoa(hours)), persianDigits(strconv.Itoa(remainder)))
+	}
+	if hours > 0 {
+		return fmt.Sprintf("%s ساعت", persianDigits(strconv.Itoa(hours)))
+	}
+	return fmt.Sprintf("%s دقیقه", persianDigits(strconv.Itoa(minutes)))
+}
+
+func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	countButton := m.Data(fmt.Sprintf("تعداد اخطار: %s", persianDigits(strconv.Itoa(count))), "ga:warnings:count:noop", "")
 	countButton.Style = tele.ButtonStylePrimary
 	increase := m.Data("➕", "ga:warnings:count:1", "")
 	decrease := m.Data("➖", "ga:warnings:count:-1", "")
-	increase.Style = tele.ButtonStylePrimary
-	decrease.Style = tele.ButtonStylePrimary
 
-	kick := m.Data("🚪 حالت اخراج", "ga:warnings:mode:kick", "")
-	permanentMute := m.Data("🔇 حالت سکوت دائم", "ga:warnings:mode:permanent_mute", "")
-	temporaryMute := m.Data("⏳ حالت سکوت موقت", "ga:warnings:mode:temporary_mute", "")
-	muteAfterEach := m.Data("سکوت بعد از هر اخطار: غیرفعال", "ga:warnings:mode:mute_after_warning", "")
-	for _, button := range []tele.Btn{kick, permanentMute, temporaryMute, muteAfterEach} {
-		button.Style = tele.ButtonStylePrimary
+	kickLabel, permanentMuteLabel, temporaryMuteLabel := "🚪 حالت اخراج", "🔇 حالت سکوت دائم", "⏳ حالت سکوت موقت"
+	kickStyle, permanentMuteStyle, temporaryMuteStyle := tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
+	switch mode {
+	case "kick":
+		kickLabel, kickStyle = "✓ "+kickLabel, tele.ButtonStyleSuccess
+	case "permanent_mute":
+		permanentMuteLabel, permanentMuteStyle = "✓ "+permanentMuteLabel, tele.ButtonStyleSuccess
+	case "temporary_mute":
+		temporaryMuteLabel, temporaryMuteStyle = "✓ "+temporaryMuteLabel, tele.ButtonStyleSuccess
 	}
+	kick := m.Data(kickLabel, "ga:warnings:mode:kick", "")
+	kick.Style = kickStyle
+	permanentMute := m.Data(permanentMuteLabel, "ga:warnings:mode:permanent_mute", "")
+	permanentMute.Style = permanentMuteStyle
+	temporaryMute := m.Data(temporaryMuteLabel, "ga:warnings:mode:temporary_mute", "")
+	temporaryMute.Style = temporaryMuteStyle
 	back := m.Data("◀ بازگشت", "ga:warnings:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(
-		m.Row(countButton),
-		m.Row(increase, decrease),
-		m.Row(kick),
-		m.Row(permanentMute),
-		m.Row(temporaryMute),
-		m.Row(muteAfterEach),
-		m.Row(back),
-	)
+
+	rows := []tele.Row{m.Row(countButton), m.Row(increase, decrease), m.Row(kick), m.Row(permanentMute), m.Row(temporaryMute)}
+	if mode == "temporary_mute" {
+		duration := m.Data("⏱ مدت سکوت: "+formatWarningMuteDuration(temporaryMuteMinutes), "ga:warnings:mute-time:noop", "")
+		duration.Style = tele.ButtonStylePrimary
+		minusHour := m.Data("<<", "ga:warnings:mute-time:-60", "")
+		minusTen := m.Data("<", "ga:warnings:mute-time:-10", "")
+		plusTen := m.Data(">", "ga:warnings:mute-time:10", "")
+		plusHour := m.Data(">>", "ga:warnings:mute-time:60", "")
+		rows = append(rows, m.Row(duration), m.Row(minusHour, minusTen, plusTen, plusHour))
+	}
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
 	return m
 }
 
@@ -170,8 +201,47 @@ func (h *Handler) showWarningSettings(c tele.Context) error {
 	if err != nil || count < 1 {
 		count = defaultWarningCount
 	}
+	mode := advancedSetting(ctx, repo, warningModeSettingKey, "")
+	muteMinutes, err := strconv.Atoi(advancedSetting(ctx, repo, warningTemporaryMuteMinutesSettingKey, strconv.Itoa(defaultWarningTemporaryMuteMinutes)))
+	if err != nil || muteMinutes < 1 || muteMinutes > maxWarningTemporaryMuteMinutes {
+		muteMinutes = defaultWarningTemporaryMuteMinutes
+	}
 	body := "⚠️ <b>تنظیم اخطار</b>\n\nدر این بخش شما قادر هستید تعداد اخطار و حالت اخطار را تنظیم کنید."
-	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: warningSettingsMarkup(count)})
+	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: warningSettingsMarkup(count, mode, muteMinutes)})
+}
+
+func (h *Handler) adjustWarningTemporaryMuteTime(c tele.Context, delta int) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	minutes, err := strconv.Atoi(advancedSetting(ctx, repo, warningTemporaryMuteMinutesSettingKey, strconv.Itoa(defaultWarningTemporaryMuteMinutes)))
+	if err != nil || minutes < 1 {
+		minutes = defaultWarningTemporaryMuteMinutes
+	}
+	minutes += delta
+	if minutes < 1 {
+		return c.Respond(&tele.CallbackResponse{Text: "مدت سکوت نمی‌تواند کمتر از یک دقیقه باشد.", ShowAlert: true})
+	}
+	if minutes > maxWarningTemporaryMuteMinutes {
+		minutes = maxWarningTemporaryMuteMinutes
+	}
+	if err := repo.setGroupSetting(ctx, warningTemporaryMuteMinutesSettingKey, strconv.Itoa(minutes)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.showWarningSettings(c)
 }
 
 func (h *Handler) adjustWarningCount(c tele.Context, delta int) error {
@@ -476,10 +546,36 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:warnings:count:-1":
 		return h.adjustWarningCount(c, -1)
 	case strings.HasPrefix(data, "ga:warnings:mode:"):
-		return c.Respond(&tele.CallbackResponse{
-			Text: "عملکرد حالت‌های اخطار را در مرحله بعد تنظیم می‌کنیم.",
-			ShowAlert: true,
-		})
+		mode := strings.TrimPrefix(data, "ga:warnings:mode:")
+		if mode != "kick" && mode != "permanent_mute" && mode != "temporary_mute" {
+			return c.Respond(&tele.CallbackResponse{Text: "حالت انتخاب‌شده معتبر نیست."})
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		db, err := h.groups.Open(ctx, c.Chat().ID)
+		if err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."})
+		}
+		if err := NewModerationRepository(db).setGroupSetting(ctx, warningModeSettingKey, mode); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+		}
+		if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+			return err
+		}
+		return h.showWarningSettings(c)
+	case strings.HasPrefix(data, "ga:warnings:mute-time:"):
+		raw := strings.TrimPrefix(data, "ga:warnings:mute-time:")
+		if raw == "noop" {
+			return c.Respond()
+		}
+		delta, err := strconv.Atoi(raw)
+		if err != nil || (delta != -60 && delta != -10 && delta != 10 && delta != 60) {
+			return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."})
+		}
+		return h.adjustWarningTemporaryMuteTime(c, delta)
 	case data == "ga:welcome:normal":
 		return h.enableNormalWelcome(c)
 	case data == "ga:welcome:toggle", data == "ga:advanced:welcome:toggle":
