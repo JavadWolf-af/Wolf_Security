@@ -318,7 +318,8 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:welcome:toggle", data == "ga:advanced:welcome:toggle":
 		return h.disableNormalWelcome(c)
 	case data == "ga:welcome:intro:back":
-		return h.showAdvancedWelcomeIntro(c)
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showAdvancedSettings(c)
 	case strings.HasPrefix(data, "ga:welcome:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این گزینه در مرحله بعد تنظیم می‌شود."})
 	case data == "ga:advanced:welcome:back":
