@@ -588,6 +588,7 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
+		if blocked, err := h.enforceGroupForceAdd(c); blocked || err != nil { return err }
 	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
@@ -628,6 +629,7 @@ func (h *Handler) handleCreatorDocument(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
+		if blocked, err := h.enforceGroupForceAdd(c); blocked || err != nil { return err }
 	}
 	if handled, err := h.handleGroupGreetingPhotoInput(c); handled {
 		return err
