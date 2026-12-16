@@ -288,6 +288,63 @@ func (h *Handler) adjustTemporaryMediaTime(c tele.Context, delta int) error {
 	return h.showTemporaryMediaPanel(c)
 }
 
+func (h *Handler) toggleWelcomeAutoDelete(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	value := "on"
+	if advancedSettingOn(ctx, repo, welcomeAutoDeleteEnabledKey) {
+		value = "off"
+	}
+	if err := repo.setGroupSetting(ctx, welcomeAutoDeleteEnabledKey, value); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.showNormalWelcomePanel(c)
+}
+
+func (h *Handler) adjustWelcomeAutoDeleteTime(c tele.Context, delta int) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	seconds := welcomeAutoDeleteSeconds(ctx, repo) + delta
+	if seconds < 1 {
+		seconds = 1
+	}
+	if seconds > 5999 {
+		seconds = 5999
+	}
+	if err := repo.setGroupSetting(ctx, welcomeAutoDeleteSecondsKey, strconv.Itoa(seconds)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.showNormalWelcomePanel(c)
+}
+
 func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
 	switch {
@@ -334,6 +391,16 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.cancelWelcomeMediaInput(c, true)
 	case data == "ga:welcome:preview":
 		return h.previewWelcomeMessage(c)
+	case data == "ga:welcome:auto-delete:toggle":
+		return h.toggleWelcomeAutoDelete(c)
+	case strings.HasPrefix(data, "ga:welcome:auto-delete:time:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:welcome:auto-delete:time:"))
+		if err != nil || (delta != -60 && delta != -1 && delta != 1 && delta != 60) {
+			return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."})
+		}
+		return h.adjustWelcomeAutoDeleteTime(c, delta)
+	case data == "ga:welcome:auto-delete:noop":
+		return c.Respond()
 	case strings.HasPrefix(data, "ga:welcome:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این گزینه در مرحله بعد تنظیم می‌شود."})
 	case data == "ga:advanced:welcome:back":
@@ -524,7 +591,7 @@ func (h *Handler) showWelcomeSettingsEntry(c tele.Context) error {
 	return h.showAdvancedWelcomeIntro(c)
 }
 
-func normalWelcomeMarkup(enabled, hasMedia bool) *tele.ReplyMarkup {
+func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	welcome := m.Data("✓ خوش‌آمدگویی", "ga:welcome:toggle", "")
 	welcome.Style = tele.ButtonStyleSuccess
@@ -539,8 +606,14 @@ func normalWelcomeMarkup(enabled, hasMedia bool) *tele.ReplyMarkup {
 	editMessage.Style = editStyle
 	preview := m.Data("👁 مشاهده پیام خوش‌آمد", "ga:welcome:preview", "")
 	preview.Style = tele.ButtonStylePrimary
-	autoDelete := m.Data("🗑 حذف خودکار خوش‌آمد: غیرفعال", "ga:welcome:placeholder:auto-delete", "")
-	autoDelete.Style = tele.ButtonStylePrimary
+	autoDeleteLabel := "✖ حذف خودکار خوش‌آمدگویی: غیرفعال"
+	autoDeleteStyle := tele.ButtonStylePrimary
+	if autoDeleteEnabled {
+		autoDeleteLabel = "✓ حذف خودکار خوش‌آمدگویی: فعال"
+		autoDeleteStyle = tele.ButtonStyleSuccess
+	}
+	autoDelete := m.Data(autoDeleteLabel, "ga:welcome:auto-delete:toggle", "")
+	autoDelete.Style = autoDeleteStyle
 
 	back := m.Data("◀ بازگشت", "ga:welcome:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
@@ -549,7 +622,26 @@ func normalWelcomeMarkup(enabled, hasMedia bool) *tele.ReplyMarkup {
 		m.Row(editMessage),
 		m.Row(preview),
 		m.Row(autoDelete),
-		m.Row(back),
+	)
+	if autoDeleteEnabled {
+		timeButton := m.Data("⏱ زمان حذف: "+formatWelcomeAutoDeleteDuration(autoDeleteSeconds), "ga:welcome:auto-delete:noop", "")
+		timeButton.Style = tele.ButtonStylePrimary
+		minusMinute := m.Data("<<", "ga:welcome:auto-delete:time:-60", "")
+		minusSecond := m.Data("<", "ga:welcome:auto-delete:time:-1", "")
+		plusSecond := m.Data(">", "ga:welcome:auto-delete:time:1", "")
+		plusMinute := m.Data(">>", "ga:welcome:auto-delete:time:60", "")
+		for _, button := range []tele.Btn{minusMinute, minusSecond, plusSecond, plusMinute} {
+			button.Style = tele.ButtonStylePrimary
+		}
+		m.Inline(m.Row(welcome), m.Row(editMessage), m.Row(preview), m.Row(autoDelete), m.Row(timeButton), m.Row(minusMinute, minusSecond, plusSecond, plusMinute), m.Row(back))
+	} else {
+		m.Inline(m.Row(welcome), m.Row(editMessage), m.Row(preview), m.Row(autoDelete), m.Row(back))
+	}
+	return m
+}
+
+/*REMOVE_OLD_RETURN*/
+//
 	)
 	return m
 }
@@ -569,7 +661,7 @@ func (h *Handler) sendNormalWelcomePanel(c tele.Context) error {
 	if fileID != "" {
 		body += "\n\n<i>رسانه خوش‌آمدگویی ثبت شده است.</i>"
 	}
-	return c.Send(panelWidthTextWithWidth(body, 52), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "")})
+	return c.Send(panelWidthTextWithWidth(body, 52), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "", advancedSettingOn(ctx, repo, welcomeAutoDeleteEnabledKey), welcomeAutoDeleteSeconds(ctx, repo))})
 }
 
 func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
@@ -596,7 +688,7 @@ func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
 	}
 	return c.Edit(panelWidthTextWithWidth(body, 52), &tele.SendOptions{
 		ParseMode: tele.ModeHTML,
-		ReplyMarkup: normalWelcomeMarkup(enabled, fileID != ""),
+		ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "", advancedSettingOn(ctx, NewModerationRepository(db), welcomeAutoDeleteEnabledKey), welcomeAutoDeleteSeconds(ctx, NewModerationRepository(db))),
 	})
 }
 
