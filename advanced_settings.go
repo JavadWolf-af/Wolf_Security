@@ -87,6 +87,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, groupMandatoryEnabledKey) {
 		lines = append(lines, "├ عضویت اجباری : فعال")
 	}
+	if advancedSettingOn(ctx, repo, forceAddEnabledKey) {
+		lines = append(lines, "├ اد اجباری : فعال")
+	}
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
@@ -104,9 +107,11 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	treason.Style = tele.ButtonStylePrimary
 	mandatory := m.Data("📮 عضویت اجباری", "ga:membership:open", "")
 	mandatory.Style = tele.ButtonStylePrimary
+	forceAdd := m.Data("👥 اد اجباری", "ga:forceadd:open", "")
+	forceAdd.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(back))
 	return m
 }
 
@@ -304,6 +309,24 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.toggleIdentityVerification(c, identityIncomingEnabledKey, true)
 	case data == "ga:id:back":
 		return h.showIdentityVerification(c)
+	case data == "ga:forceadd:open":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showGroupForceAdd(c)
+	case data == "ga:forceadd:toggle":
+		return h.toggleGroupForceAdd(c)
+	case data == "ga:forceadd:noop":
+		return c.Respond()
+	case data == "ga:forceadd:mode":
+		return h.toggleGroupForceAddMode(c)
+	case strings.HasPrefix(data, "ga:forceadd:count:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:forceadd:count:"))
+		if err != nil || (delta != -1 && delta != 1) {
+			return c.Respond(&tele.CallbackResponse{Text: "مقدار تعداد نامعتبر است."})
+		}
+		return h.adjustGroupForceAddCount(c, delta)
+	case data == "ga:forceadd:back":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showAdvancedSettings(c)
 	case data == "ga:membership:open":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showGroupMandatoryMembership(c)
