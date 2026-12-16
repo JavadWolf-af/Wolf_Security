@@ -113,7 +113,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	welcome.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd, welcome), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome), m.Row(back))
 	return m
 }
 

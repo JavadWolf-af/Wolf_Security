@@ -159,7 +159,7 @@ func (h *Handler) sendStartDestination(c tele.Context, user *tele.User) error {
 		h.log.Error("provision group storage", "group_id", o.GroupChatID, "error", err)
 		return c.Send(msgSendStartDestination04)
 	}
-	return c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerPanel()})
+	return c.Send("پنل قدیمی مدیریت گروه از دسترس خارج شده و بخش‌های جدید بعداً طراحی و اضافه خواهند شد.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 }
 
 func (h *Handler) creatorDashboard(user *tele.User) string {
@@ -283,12 +283,6 @@ func (h *Handler) panelButton(c tele.Context) error {
 		}
 	}
 
-	if handled, err := h.handleGroupOwnerButton(c, text); handled {
-		return err
-	}
-	if flow, ok := h.ownerActionFor(userID); ok {
-		return h.handleOwnerActionInput(c, flow, text)
-	}
 	return nil
 }
 

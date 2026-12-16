@@ -871,20 +871,8 @@ func (h *Handler) handleGroupMembershipEvent(c tele.Context) error {
 	for i := range msg.UsersJoined {
 		addJoined(&msg.UsersJoined[i])
 	}
-	for _, u := range joined {
-		cache(u)
-		if err := h.sendGroupGreeting(c.Chat(), repo, "welcome", u); err != nil {
-			h.log.Warn("send group welcome message", "group_id", c.Chat().ID, "user_id", u.ID, "error", err)
-		}
-	}
-	if msg.UserLeft != nil {
-		cache(msg.UserLeft)
-		if !msg.UserLeft.IsBot {
-			if err := h.sendGroupGreeting(c.Chat(), repo, "goodbye", msg.UserLeft); err != nil {
-				h.log.Warn("send group goodbye message", "group_id", c.Chat().ID, "user_id", msg.UserLeft.ID, "error", err)
-			}
-		}
-	}
+	for _, u := range joined { cache(u) }
+	if msg.UserLeft != nil { cache(msg.UserLeft) }
 	return nil
 }
 
@@ -1126,7 +1114,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		return c.Send(panelWidthText("• لطفاً بخش مورد نظر را انتخاب کنید:"), &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 	}
 
-	// Parse first so ordinary chat messages never create group databases.
+	// Legacy owner-panel moderation commands have been retired.
 	command, args, isCommand := parseGroupModerationCommand(msg.Text)
 	if !isCommand {
 		blocked, lockErr := h.enforceGroupContentLock(c)
@@ -1135,6 +1123,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		}
 		return nil
 	}
+	_ = command
+	_ = args
+	return nil
 	// Remove the moderator's command together with the bot response after 30s.
 	// Telegram requires the bot to have can_delete_messages in this group.
 	h.scheduleGroupMessageDeletion(msg, 30*time.Second)
