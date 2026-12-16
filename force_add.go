@@ -389,7 +389,7 @@ func (h *Handler) recordForceAddJoin(c tele.Context) error {
 	mention := fmt.Sprintf("<a href=\"tg://user?id=%d\">کاربر</a>", inviterID)
 	if inviter, err := h.owners.FindBotUserByTelegramID(ctx, inviterID); err == nil {
 		name := strings.TrimSpace(inviter.FirstName + " " + inviter.LastName)
-		if name != "" { mention = "<a href=\"tg://user?id=" + strconv.FormatInt(inviterID, 10) + "\">" + htmlEscape(name) + "</a>" }
+		if name != "" { mention = "<a href=\"tg://user?id=" + strconv.FormatInt(inviterID, 10) + "\">" + html.EscapeString(name) + "</a>" }
 	}
 	message := fmt.Sprintf("🎉 <b>تبریک! دعوت با موفقیت تکمیل شد</b>\n\n🌟 %s تعداد اعضای موردنیاز را با موفقیت به گروه دعوت کردی.\n\n💚 از اینکه برای بزرگ‌تر شدن جمع ما تلاش کردی، صمیمانه ممنونیم.\n\n🔓 <b>محدودیت ارسال پیام برداشته شد.</b>\n\n🐺 حالا چت برات باز شده و می‌تونی آزادانه در گروه صحبت کنی.\n\n<b>از حضورت ممنونیم ❤️</b>", mention)
 	sent, sendErr := h.bot.Send(update.Chat, message, &tele.SendOptions{ParseMode: tele.ModeHTML})
