@@ -569,7 +569,7 @@ func (h *Handler) sendNormalWelcomePanel(c tele.Context) error {
 	if fileID != "" {
 		body += "\n\n<i>رسانه خوش‌آمدگویی ثبت شده است.</i>"
 	}
-	return c.Send(panelWidthTextWithWidth(body, 46), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "")})
+	return c.Send(panelWidthTextWithWidth(body, 52), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "")})
 }
 
 func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
@@ -594,7 +594,7 @@ func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
 	if fileID != "" {
 		body += "\n\n<i>رسانه خوش‌آمدگویی ثبت شده است.</i>"
 	}
-	return c.Edit(panelWidthTextWithWidth(body, 46), &tele.SendOptions{
+	return c.Edit(panelWidthTextWithWidth(body, 52), &tele.SendOptions{
 		ParseMode: tele.ModeHTML,
 		ReplyMarkup: normalWelcomeMarkup(enabled, fileID != ""),
 	})
