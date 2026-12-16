@@ -18,6 +18,7 @@ const (
 	temporaryMediaAllKey = "temporary_media_all_nontext"
 	temporaryMediaMinutesKey = "temporary_media_minutes"
 	temporaryMediaUserModeKey = "temporary_media_user_mode"
+	warningCountSettingKey = "warning_count"
 )
 
 var temporaryMediaTypes = []struct{ Key, Label string }{
@@ -111,10 +112,101 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	forceAdd.Style = tele.ButtonStylePrimary
 	welcome := m.Data("👋 خوش‌آمدگویی", "ga:welcome:open", "")
 	welcome.Style = tele.ButtonStylePrimary
+	warnings := m.Data("⚠️ تنظیم اخطار", "ga:warnings:open", "")
+	warnings.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings), m.Row(back))
 	return m
+}
+
+const defaultWarningCount = 3
+
+func warningSettingsMarkup(count int) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	countButton := m.Data(fmt.Sprintf("تعداد اخطار: %s", persianDigits(strconv.Itoa(count))), "ga:warnings:count:noop", "")
+	countButton.Style = tele.ButtonStylePrimary
+	increase := m.Data("➕", "ga:warnings:count:1", "")
+	decrease := m.Data("➖", "ga:warnings:count:-1", "")
+	increase.Style = tele.ButtonStylePrimary
+	decrease.Style = tele.ButtonStylePrimary
+
+	kick := m.Data("🚪 حالت اخراج", "ga:warnings:mode:kick", "")
+	permanentMute := m.Data("🔇 حالت سکوت دائم", "ga:warnings:mode:permanent_mute", "")
+	temporaryMute := m.Data("⏳ حالت سکوت موقت", "ga:warnings:mode:temporary_mute", "")
+	muteAfterEach := m.Data("سکوت بعد از هر اخطار: غیرفعال", "ga:warnings:mode:mute_after_warning", "")
+	for _, button := range []tele.Btn{kick, permanentMute, temporaryMute, muteAfterEach} {
+		button.Style = tele.ButtonStylePrimary
+	}
+	back := m.Data("◀ بازگشت", "ga:warnings:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(
+		m.Row(countButton),
+		m.Row(increase, decrease),
+		m.Row(kick),
+		m.Row(permanentMute),
+		m.Row(temporaryMute),
+		m.Row(muteAfterEach),
+		m.Row(back),
+	)
+	return m
+}
+
+func (h *Handler) showWarningSettings(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	count, err := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultWarningCount)))
+	if err != nil || count < 1 {
+		count = defaultWarningCount
+	}
+	body := "⚠️ <b>تنظیم اخطار</b>\n\nدر این بخش شما قادر هستید تعداد اخطار و حالت اخطار را تنظیم کنید."
+	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: warningSettingsMarkup(count)})
+}
+
+func (h *Handler) adjustWarningCount(c tele.Context, delta int) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	count, err := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultWarningCount)))
+	if err != nil || count < 1 {
+		count = defaultWarningCount
+	}
+	if delta < 0 && count == 1 {
+		return c.Respond(&tele.CallbackResponse{Text: "تعداد اخطار نمی‌تواند کمتر از ۱ باشد.", ShowAlert: true})
+	}
+	if delta > 0 && count < int(^uint(0)>>1) {
+		count++
+	} else if delta < 0 {
+		count--
+	}
+	if err := repo.setGroupSetting(ctx, warningCountSettingKey, strconv.Itoa(count)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.showWarningSettings(c)
 }
 
 func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
@@ -373,6 +465,21 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.showIdentityVerification(c)
 	case data == "ga:welcome:open":
 		return h.showWelcomeSettingsEntry(c)
+	case data == "ga:warnings:open":
+		return h.showWarningSettings(c)
+	case data == "ga:warnings:back":
+		return h.showAdvancedSettings(c)
+	case data == "ga:warnings:count:noop":
+		return c.Respond()
+	case data == "ga:warnings:count:1":
+		return h.adjustWarningCount(c, 1)
+	case data == "ga:warnings:count:-1":
+		return h.adjustWarningCount(c, -1)
+	case strings.HasPrefix(data, "ga:warnings:mode:"):
+		return c.Respond(&tele.CallbackResponse{
+			Text: "عملکرد حالت‌های اخطار را در مرحله بعد تنظیم می‌کنیم.",
+			ShowAlert: true,
+		})
 	case data == "ga:welcome:normal":
 		return h.enableNormalWelcome(c)
 	case data == "ga:welcome:toggle", data == "ga:advanced:welcome:toggle":
