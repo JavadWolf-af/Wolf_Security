@@ -330,8 +330,11 @@ func (h *Handler) adjustWelcomeAutoDeleteTime(c tele.Context, delta int) error {
 	}
 	repo := NewModerationRepository(db)
 	seconds := welcomeAutoDeleteSeconds(ctx, repo) + delta
-	if seconds < 1 {
-		seconds = 1
+	if seconds < minimumWelcomeAutoDeleteSeconds {
+		return c.Respond(&tele.CallbackResponse{
+			Text:      "حداقل زمان حذف خودکار خوش‌آمدگویی ۱۰ ثانیه است.",
+			ShowAlert: true,
+		})
 	}
 	if seconds > 5999 {
 		seconds = 5999

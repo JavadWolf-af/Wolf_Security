@@ -16,6 +16,7 @@ const (
 	welcomeAutoDeleteEnabledKey = "welcome_auto_delete_enabled"
 	welcomeAutoDeleteSecondsKey = "welcome_auto_delete_seconds"
 	defaultWelcomeAutoDeleteSeconds = 30
+	minimumWelcomeAutoDeleteSeconds = 10
 	defaultWelcomeCaption = "❄️🧊 سلام {نام کاربر} عزیز!\n\n☃️ به گروه {نام گروه} خوش اومدی! 💙\n\n❄️🤍 زمستونت برفی و دلت گرم! 🤍\n\n🗓️ {تاریخ}\n⏰ {ساعت}"
 )
 
@@ -233,8 +234,11 @@ func jalaliDate(t time.Time) string {
 
 func welcomeAutoDeleteSeconds(ctx context.Context, repo *ModerationRepository) int {
 	seconds, err := strconv.Atoi(advancedSetting(ctx, repo, welcomeAutoDeleteSecondsKey, strconv.Itoa(defaultWelcomeAutoDeleteSeconds)))
-	if err != nil || seconds < 1 {
+	if err != nil {
 		return defaultWelcomeAutoDeleteSeconds
+	}
+	if seconds < minimumWelcomeAutoDeleteSeconds {
+		return minimumWelcomeAutoDeleteSeconds
 	}
 	if seconds > 5999 {
 		return 5999
