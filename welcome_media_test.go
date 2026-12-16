@@ -55,7 +55,7 @@ func TestRejectedWelcomeMediaKinds(t *testing.T) {
 
 func TestPanelWidthTextWithWidth(t *testing.T) {
 	body := "<b>عنوان</b>\nمتن"
-	got := panelWidthTextWithWidth(body, 46)
+	got := panelWidthTextWithWidth(body, 52)
 	if strings.Contains(got, "\\n") {
 		t.Fatalf("panel contains a literal escaped newline: %q", got)
 	}
@@ -66,8 +66,8 @@ func TestPanelWidthTextWithWidth(t *testing.T) {
 	if len([]rune(strings.TrimRight(lines[1], "\u2800"))) != len([]rune("متن")) {
 		t.Fatalf("visible text changed while widening panel: %q", got)
 	}
-	if len([]rune(lines[1])) != 46 {
-		t.Fatalf("last line width = %d, want 46", len([]rune(lines[1])))
+	if len([]rune(lines[1])) != 52 {
+		t.Fatalf("last line width = %d, want 52", len([]rune(lines[1])))
 	}
 }
 
