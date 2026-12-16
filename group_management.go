@@ -793,6 +793,7 @@ func (h *Handler) handleEditedGroupMessage(c tele.Context) error {
 
 func (h *Handler) cacheGroupSender(c tele.Context) error {
 	if blocked, err := h.handleGroupIdentityVerification(c); blocked || err != nil { return err }
+	if blocked, err := h.enforceGroupForceAdd(c); blocked || err != nil { return err }
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
@@ -1114,6 +1115,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		case "group_mandatory_destination", "group_mandatory_text":
 			return h.handleGroupMandatoryInput(c, flow, msg.Text)
 		}
+	}
+	if blocked, err := h.enforceGroupForceAdd(c); blocked || err != nil {
+		return err
 	}
 	if strings.TrimSpace(msg.Text) == "پنل" || strings.TrimSpace(msg.Text) == "/panel" {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
