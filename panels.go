@@ -1740,8 +1740,13 @@ const (
 // panelWidthText keeps short panel messages visually aligned with the temporary-media
 // reference page. Telegram controls bubble width from message text, not keyboard size.
 func panelWidthText(body string) string {
-	const referenceRunes = 40
-	if body == "" {
+	return panelWidthTextWithWidth(body, 40)
+}
+
+// panelWidthTextWithWidth pads the final visible line to the requested width.
+// It lets individual panels grow without changing unrelated panel layouts.
+func panelWidthTextWithWidth(body string, referenceRunes int) string {
+	if body == "" || referenceRunes <= 0 {
 		return body
 	}
 	lines := strings.Split(body, "\n")
