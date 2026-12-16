@@ -410,55 +410,6 @@ func mergeUniqueGroupIDs(groups ...[]int64) []int64 {
 	return result
 }
 
-func parseGroupModerationCommand(raw string) (string, []string, bool) {
-	fields := strings.Fields(strings.TrimSpace(raw))
-	if len(fields) == 0 {
-		return "", nil, false
-	}
-	joined := strings.Join(fields, " ")
-	aliases := []struct {
-		text      string
-		canonical string
-	}{
-		{msgOwnerActionGuide10, msgOwnerActionGuide10},
-		{msgOwnerActionGuide24, msgOwnerActionGuide24},
-		{msgParseGroupModerationCommand01, msgOwnerActionGuide62},
-		{msgParseGroupModerationCommand02, msgOwnerActionGuide62},
-		{msgParseGroupModerationCommand03, msgOwnerActionGuide62},
-		{msgParseGroupModerationCommand04, msgOwnerActionGuide62},
-		{msgParseGroupModerationCommand05, msgOwnerActionGuide62},
-		{msgParseGroupModerationCommand06, msgOwnerActionGuide62},
-		{msgOwnerActionGuide62, msgOwnerActionGuide62},
-		{msgParseGroupModerationCommand07, msgOwnerActionGuide62},
-		{msgOwnerActionGuide76, msgOwnerActionGuide76},
-		{msgParseGroupModerationCommand08, msgOwnerActionGuide76},
-		{msgParseGroupModerationCommand09, msgOwnerActionGuide86},
-		{msgOwnerActionGuide86, msgOwnerActionGuide86},
-		{msgOwnerActionGuide04, msgOwnerActionGuide04},
-		{msgOwnerActionGuide08, msgOwnerActionGuide08},
-		{msgOwnerActionGuide14, msgOwnerActionGuide14},
-		{msgOwnerActionGuide22, msgOwnerActionGuide22},
-		{msgHandleGroupText05, msgHandleGroupText05},
-		{msgHandleGroupText02, msgHandleGroupText02},
-		{msgHandleGroupText01, msgHandleGroupText01},
-		{msgOwnerActionGuide54, msgOwnerActionGuide54},
-		{msgOwnerActionGuide56, msgOwnerActionGuide56},
-		{msgHandleGroupText04, msgHandleGroupText04},
-		{msgOwnerActionGuide58, msgOwnerActionGuide58},
-		{msgOwnerActionGuide72, msgOwnerActionGuide72},
-	}
-	for _, item := range aliases {
-		if joined == item.text {
-			return item.canonical, nil, true
-		}
-		if strings.HasPrefix(joined, item.text+" ") {
-			args := strings.Fields(strings.TrimSpace(strings.TrimPrefix(joined, item.text)))
-			return item.canonical, args, true
-		}
-	}
-	return "", nil, false
-}
-
 func (h *Handler) groupActorRole(ctx context.Context, repo *ModerationRepository, registered Owner, actorID int64) (string, bool, error) {
 	// Super-owner authorization is based only on the configured numeric ID.
 	// It does not depend on group-owner registration or Telegram administrator role.
