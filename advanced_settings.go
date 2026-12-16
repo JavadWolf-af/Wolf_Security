@@ -114,9 +114,44 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	welcome.Style = tele.ButtonStylePrimary
 	warnings := m.Data("⚠️ تنظیم اخطار", "ga:warnings:open", "")
 	warnings.Style = tele.ButtonStylePrimary
+
+	antiTabchi := m.Data("📚 ضد تبچی", "ga:placeholder:anti-tabchi", "")
+	strict := m.Data("✂️ سختگیرانه", "ga:placeholder:strict", "")
+	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
+	autoLock := m.Data("✅ قفل خودکار", "ga:placeholder:auto-lock", "")
+	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
+	limitLock := m.Data("♻️ قفل لیمیت", "ga:placeholder:limit-lock", "")
+	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
+	groupCleanup := m.Data("🎚️ پاکسازی گروه", "ga:placeholder:group-cleanup", "")
+	timeZone := m.Data("🧭 Time Zone", "ga:placeholder:timezone", "")
+	reports := m.Data("📬 گزارشات", "ga:placeholder:reports", "")
+	for _, button := range []tele.Btn{antiTabchi, strict, burst, autoLock, groupPermissions, limitLock, featureLock, groupCleanup, timeZone, reports} {
+		button.Style = tele.ButtonStylePrimary
+	}
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings), m.Row(back))
+	next := m.Data("صفحه بعد ▶", "ga:advanced:page:2", "")
+	next.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings),
+		m.Row(antiTabchi, strict), m.Row(burst, autoLock), m.Row(groupPermissions, limitLock),
+		m.Row(featureLock, groupCleanup), m.Row(timeZone, reports), m.Row(back, next))
+	return m
+}
+
+func advancedSettingsSecondPageMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	goodbye := m.Data("👋 خداحافظی", "ga:placeholder:goodbye", "")
+	textLimit := m.Data("🔠 قفل طول متن (کاراکتر)", "ga:placeholder:text-limit", "")
+	duplicate := m.Data("🔁 پیام تکراری", "ga:placeholder:duplicate", "")
+	violationReport := m.Data("🚨 گزارش تخلف", "ga:placeholder:violation-report", "")
+	eventChannel := m.Data("🔎 کانال رویداد", "ga:placeholder:event-channel", "")
+	channelMessage := m.Data("📣 پیام کانال", "ga:placeholder:channel-message", "")
+	for _, button := range []tele.Btn{goodbye, textLimit, duplicate, violationReport, eventChannel, channelMessage} {
+		button.Style = tele.ButtonStylePrimary
+	}
+	back := m.Data("◀ بازگشت", "ga:advanced:page:1", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(goodbye), m.Row(textLimit), m.Row(duplicate, violationReport), m.Row(eventChannel), m.Row(channelMessage), m.Row(back))
 	return m
 }
 
@@ -604,6 +639,13 @@ func (h *Handler) adjustWelcomeAutoDeleteTime(c tele.Context, delta int) error {
 func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
 	switch {
+	case data == "ga:advanced:page:2":
+		if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
+		return c.Edit("〽️ <b>تنظیمات پیشرفته بخش دوم:</b>", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsSecondPageMarkup()})
+	case data == "ga:advanced:page:1":
+		return h.showAdvancedSettings(c)
+	case strings.HasPrefix(data, "ga:placeholder:"):
+		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
 	case data == "ga:back":
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
 		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
