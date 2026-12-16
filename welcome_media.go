@@ -170,9 +170,17 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 		return true, c.Send(msgGreetingSettingsFailed)
 	}
 	h.clearOwnerAction(c.Sender().ID)
-	if err := c.Send("✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد."); err != nil {
+
+	// Remove the owner's uploaded media from the group after it has been saved.
+	h.scheduleGroupMessageDeletion(c.Message(), time.Millisecond)
+
+	// Keep the confirmation only momentarily; the welcome preview follows it.
+	confirmation, err := h.bot.Send(c.Chat(), "✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد.")
+	if err != nil {
 		return true, err
 	}
+	h.scheduleGroupMessageDeletion(confirmation, time.Millisecond)
+
 	if err := h.sendWelcomeMessage(ctx, c.Chat(), c.Sender(), false); err != nil {
 		return true, err
 	}
