@@ -87,6 +87,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, groupMandatoryEnabledKey) {
 		lines = append(lines, "├ عضویت اجباری : فعال")
 	}
+	if advancedSettingOn(ctx, repo, forceAddEnabledKey) {
+		lines = append(lines, "├ ادد اجباری : فعال")
+	}
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
@@ -319,6 +322,12 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.adjustForceAddRequired(c, delta)
 	case data == "ga:forceadd:noop":
 		return c.Respond()
+	case strings.HasPrefix(data, "ga:forceadd:delete-time:"):
+		raw := strings.TrimPrefix(data, "ga:forceadd:delete-time:")
+		if raw == "noop" { return c.Respond() }
+		delta, err := strconv.Atoi(raw)
+		if err != nil || (delta != -1 && delta != 1) { return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."}) }
+		return h.adjustForceAddDeleteTime(c, delta)
 	case data == "ga:forceadd:back":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showAdvancedSettings(c)
