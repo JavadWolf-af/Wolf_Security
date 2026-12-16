@@ -208,7 +208,7 @@ func forceAddIsMedia(msg *tele.Message) bool {
 	if msg == nil { return false }
 	return msg.Photo != nil || msg.Video != nil || msg.Animation != nil ||
 		msg.Sticker != nil || msg.Audio != nil || msg.Voice != nil ||
-		msg.VideoNote != nil || msg.Document != nil || msg.LivePhoto != nil || len(msg.PaidMedia) > 0
+		msg.VideoNote != nil || msg.Document != nil || msg.LivePhoto != nil || len(msg.PaidMedia.PaidMedia) > 0
 }
 
 func (h *Handler) forceAddExempt(ctx context.Context, db *sql.DB, groupID int64, user *tele.User) bool {
