@@ -79,9 +79,7 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 		OwnerAdminAdd, OwnerAdminList, OwnerAdminRemove,
 		OwnerSpecialAdd, OwnerSpecialTimed, OwnerSpecialList, OwnerSpecialRemove,
 		OwnerBan, OwnerBanTimed, OwnerMute, OwnerMuteTimed, OwnerWarn,
-		OwnerWelcomeSettings, OwnerGoodbyeSettings, OwnerGroupSettingsBack,
-		OwnerWelcomeText, OwnerWelcomePhoto, OwnerWelcomeToggle, OwnerWelcomePreview,
-		OwnerWelcomeDefaultText, OwnerWelcomeDefaultPhoto, OwnerWelcomePhotoToggle,
+		OwnerGoodbyeSettings, OwnerGroupSettingsBack,
 		OwnerGoodbyeText, OwnerGoodbyePhoto, OwnerGoodbyeToggle, OwnerGoodbyePreview,
 		OwnerGoodbyeDefaultText, OwnerGoodbyeDefaultPhoto:
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -107,27 +105,14 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 		case OwnerGroupSettingsBack:
 			h.clearOwnerAction(userID)
 			return true, h.sendGroupManagementMenu(c, ctx, o)
-		case OwnerWelcomeSettings:
-			h.clearOwnerAction(userID)
-			return true, h.sendWelcomeIntro(c, o.GroupChatID)
 		case OwnerGoodbyeSettings:
 			h.clearOwnerAction(userID)
 			return true, h.sendGreetingSettings(c, o.GroupChatID, "goodbye")
-		case OwnerWelcomeToggle, "خوش آمدگویی ❌", "خوش آمدگویی ✅":
-			return true, h.toggleGreeting(c, o.GroupChatID, "welcome")
-		case OwnerWelcomePhotoToggle:
-			return true, h.toggleGreetingPhoto(c, o.GroupChatID, "welcome")
 		case OwnerGoodbyeToggle:
 			return true, h.toggleGreeting(c, o.GroupChatID, "goodbye")
-		case OwnerWelcomeText:
-			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "group_welcome_text", Step: "text", Section: "welcome"})
-			return true, c.Send(msgGreetingTextPrompt, &tele.SendOptions{ReplyMarkup: GreetingFlowKeyboard()})
 		case OwnerGoodbyeText:
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "group_goodbye_text", Step: "text", Section: "goodbye"})
 			return true, c.Send(msgGreetingTextPrompt, &tele.SendOptions{ReplyMarkup: GreetingFlowKeyboard()})
-		case OwnerWelcomePhoto:
-			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "group_welcome_photo", Step: "photo", Section: "welcome"})
-			return true, c.Send(msgGreetingPhotoPrompt, &tele.SendOptions{ReplyMarkup: GreetingFlowKeyboard()})
 		case OwnerGoodbyePhoto:
 			h.setOwnerAction(userID, ownerActionFlow{GroupID: o.GroupChatID, Action: "group_goodbye_photo", Step: "photo", Section: "goodbye"})
 			return true, c.Send(msgGreetingPhotoPrompt, &tele.SendOptions{ReplyMarkup: GreetingFlowKeyboard()})
@@ -2081,7 +2066,7 @@ func groupGreetingPhotoEnabled(ctx context.Context, repo *ModerationRepository, 
 func GroupManagementMenu() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(
-		m.Row(styled(m, OwnerWelcomeSettings, tele.ButtonStyleSuccess), styled(m, OwnerGoodbyeSettings, tele.ButtonStylePrimary)),
+		m.Row(styled(m, OwnerGoodbyeSettings, tele.ButtonStylePrimary)),
 		m.Row(styled(m, OwnerBackToPanel, tele.ButtonStylePrimary)),
 	)
 	return m
