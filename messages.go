@@ -357,4 +357,5 @@ const (
 )
 
 const (
+	msgGreetingSettingsFailed = "❌ خواندن یا ذخیره تنظیمات پیام گروه ناموفق بود."
 )
