@@ -617,12 +617,6 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 
 	back := m.Data("◀ بازگشت", "ga:welcome:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(
-		m.Row(welcome),
-		m.Row(editMessage),
-		m.Row(preview),
-		m.Row(autoDelete),
-	)
 	if autoDeleteEnabled {
 		timeButton := m.Data("⏱ زمان حذف: "+formatWelcomeAutoDeleteDuration(autoDeleteSeconds), "ga:welcome:auto-delete:noop", "")
 		timeButton.Style = tele.ButtonStylePrimary
