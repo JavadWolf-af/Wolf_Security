@@ -173,6 +173,15 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	back.Style = tele.ButtonStyleDanger
 
 	rows := []tele.Row{m.Row(countButton), m.Row(increase, decrease), m.Row(kick), m.Row(permanentMute), m.Row(temporaryMute)}
+	if mode == "temporary_mute" {
+		duration := m.Data("⏱ مدت سکوت: "+formatWarningMuteDuration(temporaryMuteMinutes), "ga:warnings:mute-time:noop", "")
+		duration.Style = tele.ButtonStylePrimary
+		minusHour := m.Data("<<", "ga:warnings:mute-time:-60", "")
+		minusTen := m.Data("<", "ga:warnings:mute-time:-10", "")
+		plusTen := m.Data(">", "ga:warnings:mute-time:10", "")
+		plusHour := m.Data(">>", "ga:warnings:mute-time:60", "")
+		rows = append(rows, m.Row(duration), m.Row(minusHour, minusTen, plusTen, plusHour))
+	}
 	muteAfterEachLabel := "سکوت بعد از هر اخطار"
 	muteAfterEachStyle := tele.ButtonStylePrimary
 	if muteAfterEach {
@@ -190,15 +199,6 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 		plusFive := m.Data(">", "ga:warnings:mute-after-each:time:5", "")
 		plusThirty := m.Data(">>", "ga:warnings:mute-after-each:time:30", "")
 		rows = append(rows, m.Row(duration), m.Row(minusThirty, minusFive, plusFive, plusThirty))
-	}
-	if mode == "temporary_mute" {
-		duration := m.Data("⏱ مدت سکوت: "+formatWarningMuteDuration(temporaryMuteMinutes), "ga:warnings:mute-time:noop", "")
-		duration.Style = tele.ButtonStylePrimary
-		minusHour := m.Data("<<", "ga:warnings:mute-time:-60", "")
-		minusTen := m.Data("<", "ga:warnings:mute-time:-10", "")
-		plusTen := m.Data(">", "ga:warnings:mute-time:10", "")
-		plusHour := m.Data(">>", "ga:warnings:mute-time:60", "")
-		rows = append(rows, m.Row(duration), m.Row(minusHour, minusTen, plusTen, plusHour))
 	}
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
