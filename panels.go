@@ -159,7 +159,7 @@ func (h *Handler) sendStartDestination(c tele.Context, user *tele.User) error {
 		h.log.Error("provision group storage", "group_id", o.GroupChatID, "error", err)
 		return c.Send(msgSendStartDestination04)
 	}
-	return c.Send(h.groupDashboard(ctx, o), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupOwnerPanel()})
+	return c.Send("پنل قدیمی مدیریت گروه از دسترس خارج شده و بخش‌های جدید بعداً طراحی و اضافه خواهند شد.", &tele.SendOptions{ReplyMarkup: &tele.ReplyMarkup{RemoveKeyboard: true}})
 }
 
 func (h *Handler) creatorDashboard(user *tele.User) string {
@@ -283,12 +283,6 @@ func (h *Handler) panelButton(c tele.Context) error {
 		}
 	}
 
-	if handled, err := h.handleGroupOwnerButton(c, text); handled {
-		return err
-	}
-	if flow, ok := h.ownerActionFor(userID); ok {
-		return h.handleOwnerActionInput(c, flow, text)
-	}
 	return nil
 }
 
@@ -597,9 +591,6 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
-	if handled, err := h.handleGroupGreetingPhotoInput(c); handled {
-		return err
-	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if err := h.handleTemporaryMedia(c); err != nil { return err }
 		return h.cacheGroupSender(c)
@@ -633,9 +624,6 @@ func (h *Handler) handleCreatorDocument(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
-	}
-	if handled, err := h.handleGroupGreetingPhotoInput(c); handled {
-		return err
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if err := h.handleTemporaryMedia(c); err != nil { return err }

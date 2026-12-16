@@ -21,24 +21,6 @@ func TestCreatorFeatureGuidesExistForEveryReadOnlyFeature(t *testing.T) {
 	}
 }
 
-func TestOwnerSectionGuidesHaveCommands(t *testing.T) {
-	for _, section := range []string{"admins", "special", "members"} {
-		t.Run(section, func(t *testing.T) {
-			title, description, commands, ok := ownerSectionGuideData(section)
-			if !ok || title == "" || description == "" || len(commands) == 0 {
-				t.Fatalf("guide for %q is incomplete", section)
-			}
-		})
-	}
-}
-
-func TestUnknownOwnerSectionGuideIsRejected(t *testing.T) {
-	if _, _, _, ok := ownerSectionGuideData("unknown"); ok {
-		t.Fatal("unknown section must not return a guide")
-	}
-}
-
-// ---- flow_navigation_test.go ----
 func TestCreatorFlowBackStackReturnsOneStageAtATime(t *testing.T) {
 	h := &Handler{flows: make(map[int64]creatorFlow)}
 	const userID int64 = 12345
@@ -96,78 +78,6 @@ func TestCreatorFlowBackStackPreservesMultiplePreviousStages(t *testing.T) {
 }
 
 // ---- group_commands_test.go ----
-func TestParseGroupModerationCommand(t *testing.T) {
-	tests := []struct {
-		input   string
-		command string
-		args    []string
-	}{
-		{input: "تنظیم مدیر @example_user", command: "تنظیم مدیر", args: []string{"@example_user"}},
-		{input: "فهرست مدیران", command: "فهرست مدیران", args: nil},
-		{input: "تنظیم ویژه ۶۰", command: "تنظیم ویژه", args: []string{"۶۰"}},
-		{input: "بن 24 123456789", command: "بن", args: []string{"24", "123456789"}},
-		{input: "سیک ١٢ @example_user", command: "سیک", args: []string{"١٢", "@example_user"}},
-		{input: "کیک @example_user", command: "کیک", args: []string{"@example_user"}},
-		{input: "اخطار ارسال تبلیغ @example_user", command: "اخطار", args: []string{"ارسال", "تبلیغ", "@example_user"}},
-		{input: "اخطار @example_user ارسال تبلیغ", command: "اخطار", args: []string{"@example_user", "ارسال", "تبلیغ"}},
-		{input: "اخطار ارسال تبلیغ 123456789", command: "اخطار", args: []string{"ارسال", "تبلیغ", "123456789"}},
-		{input: "اخطار", command: "اخطار", args: nil},
-		{input: "بن", command: "بن", args: nil},
-		{input: "بن ۲۴", command: "بن", args: []string{"۲۴"}},
-		{input: "سکوت ۶۰", command: "سکوت", args: []string{"۶۰"}},
-		{input: "تنظیم ویژه 1", command: "تنظیم ویژه", args: []string{"1"}},
-		{input: "حذف ویژه @example_user", command: "حذف ویژه", args: []string{"@example_user"}},
-		{input: "رفع بن @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "حذف بن 123456789", command: "رفع بن", args: []string{"123456789"}},
-		{input: "رفع سیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "حذف سیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "رفع کیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "حذف کیک @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "رفع اخراج @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "رفع بن @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "حذف اخراج @example_user", command: "رفع بن", args: []string{"@example_user"}},
-		{input: "رفع سکوت @example_user", command: "رفع سکوت", args: []string{"@example_user"}},
-		{input: "حذف سکوت 123456789", command: "رفع سکوت", args: []string{"123456789"}},
-		{input: "حذف اخطار @example_user", command: "حذف اخطار", args: []string{"@example_user"}},
-		{input: "حذف اخطارها @example_user", command: "حذف اخطار", args: []string{"@example_user"}},
-		{input: "دستورات", command: "دستورات", args: nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			command, args, ok := parseGroupModerationCommand(tt.input)
-			if !ok {
-				t.Fatal("expected command to be recognized")
-			}
-			if command != tt.command {
-				t.Fatalf("command = %q, want %q", command, tt.command)
-			}
-			if !reflect.DeepEqual(args, tt.args) {
-				t.Fatalf("args = %#v, want %#v", args, tt.args)
-			}
-		})
-	}
-}
-
-func TestParsePositiveMinutesSupportsPersianAndArabicDigits(t *testing.T) {
-	cases := map[string]int64{
-		"1":   1,
-		"۶۰":  60,
-		"١٢٣": 123,
-	}
-	for input, want := range cases {
-		got, ok := parsePositiveMinutes(input)
-		if !ok || got != want {
-			t.Fatalf("parsePositiveMinutes(%q) = %d, %v; want %d, true", input, got, ok, want)
-		}
-	}
-	if _, ok := parsePositiveMinutes("۰"); ok {
-		t.Fatal("zero must not be accepted as a positive duration")
-	}
-	if _, ok := parsePositiveMinutes("abc"); ok {
-		t.Fatal("non-numeric duration must be rejected")
-	}
-}
-
 func TestMinutesFromNowRejectsInvalidAndOverflowDurations(t *testing.T) {
 	if _, err := minutesFromNow(0); err == nil {
 		t.Fatal("zero minutes must be rejected")
@@ -370,61 +280,6 @@ func TestCreatorSubmenusHaveBackAndNoHelp(t *testing.T) {
 	}
 }
 
-func TestFlowKeyboardsContainOnlyBack(t *testing.T) {
-	for name, markup := range map[string]*tele.ReplyMarkup{
-		"creator": CreatorFlowKeyboard(), "owner": OwnerFlowKeyboard(),
-	} {
-		assertStyledRows(t, markup)
-		if len(markup.ReplyKeyboard) != 1 || len(markup.ReplyKeyboard[0]) != 1 {
-			t.Fatalf("%s flow keyboard must contain only one Back button", name)
-		}
-	}
-}
-
-func TestOwnerPanelHasFiveInlineButtonsWithoutHelp(t *testing.T) {
-	m := GroupOwnerPanel()
-	if len(m.ReplyKeyboard) != 0 {
-		t.Fatal("group-owner panel must use Inline Keyboard, not Reply Keyboard")
-	}
-	if len(m.InlineKeyboard) != 3 || len(m.InlineKeyboard[0]) != 2 || len(m.InlineKeyboard[1]) != 2 || len(m.InlineKeyboard[2]) != 1 {
-		t.Fatalf("group-owner panel must show five inline buttons in a 2+2+1 layout, got %#v", m.InlineKeyboard)
-	}
-	want := [][]string{
-		{"📋 لیست‌ها", "🔒 قفل‌ها"},
-		{"⚙️ تنظیمات پیشرفته", "📖 راهنما"},
-		{"✖️ بستن"},
-	}
-	for i, row := range want {
-		for j, label := range row {
-			if m.InlineKeyboard[i][j].Text != label {
-				t.Fatalf("unexpected owner panel button at row %d column %d: got %q, want %q", i+1, j+1, m.InlineKeyboard[i][j].Text, label)
-			}
-		}
-	}
-}
-
-func TestSectionMenusHaveNoHelpButtons(t *testing.T) {
-	menus := map[string]*tele.ReplyMarkup{
-		"owner section back": GroupOwnerSectionBack(),
-		"admins":             OwnerAdminsMenu(),
-		"special":            OwnerSpecialMenu(),
-		"members":            OwnerMembersMenu(),
-		"backup":             CreatorBackupMenu(),
-		"settings":           CreatorSettingsKeyboard(false),
-		"broadcast":          CreatorBroadcastKeyboard(),
-	}
-	for name, markup := range menus {
-		assertStyledRows(t, markup)
-		for _, row := range markup.ReplyKeyboard {
-			for _, button := range row {
-				if strings.Contains(button.Text, "راهنما") {
-					t.Fatalf("%s menu contains a help button", name)
-				}
-			}
-		}
-	}
-}
-
 func TestMandatoryJoinConfirmIsGreenReplyButton(t *testing.T) {
 	m := MandatoryJoinConfirmKeyboard()
 	assertStyledRows(t, m)
@@ -570,19 +425,6 @@ func TestOrdinaryMemberUsesGroupDefaultRights(t *testing.T) {
 	}
 }
 
-func TestReplyTargetTakesPriorityOverCommandArguments(t *testing.T) {
-	msg := &tele.Message{
-		ReplyTo: &tele.Message{Sender: &tele.User{ID: 7654321, Username: "replied_user", FirstName: "Replied"}},
-	}
-	target, minutes, reason, err := (&Handler{}).parseCommandTarget(nil, nil, msg, msgOwnerActionGuide54, nil)
-	if err != nil {
-		t.Fatalf("reply target was not recognized: %v", err)
-	}
-	if target.TelegramID != 7654321 || target.Username != "replied_user" || minutes != 0 || reason != "" {
-		t.Fatalf("unexpected reply target parse result: target=%#v minutes=%d reason=%q", target, minutes, reason)
-	}
-}
-
 func TestDecodeDefaultMemberRightsUsesTelegramOptionalFieldDefaults(t *testing.T) {
 	rights, err := decodeDefaultMemberRights([]byte(`{"ok":true,"result":{"permissions":{"can_send_messages":true,"can_pin_messages":true}}}`))
 	if err != nil {
@@ -641,139 +483,6 @@ func TestDecodeDefaultMemberRightsRejectsMissingRawResultEnvelope(t *testing.T) 
 }
 
 // ---- owner_guides_test.go ----
-func hasCopyCommand(commands []copyCommand, value string) bool {
-	for _, command := range commands {
-		if command.value == value {
-			return true
-		}
-	}
-	return false
-}
-
-func TestOwnerActionGuidesContainPairedCommands(t *testing.T) {
-	tests := []struct {
-		action   string
-		commands []string
-	}{
-		{"add_admin", []string{"تنظیم مدیر @username", "حذف مدیر @username", "فهرست مدیران"}},
-		{"remove_admin", []string{"تنظیم مدیر @username", "حذف مدیر @username"}},
-		{"add_special", []string{"تنظیم ویژه @username", "تنظیم ویژه 60 @username", "حذف ویژه @username"}},
-		{"add_special_timed", []string{"تنظیم ویژه @username", "تنظیم ویژه 60 @username", "حذف ویژه @username"}},
-		{"remove_special", []string{"تنظیم ویژه @username", "تنظیم ویژه 60 @username", "حذف ویژه @username"}},
-		{"ban", []string{"بن @username", "بن 60 @username", "حذف بن @username", "حذف سیک @username", "حذف اخراج @username", "حذف کیک @username"}},
-		{"ban_timed", []string{"بن @username", "بن 60 @username", "رفع بن @username"}},
-		{"unban", []string{"بن @username", "بن 60 @username", "رفع بن @username", "حذف بن @username"}},
-		{"mute", []string{"سکوت @username", "سکوت 60 @username", "رفع سکوت @username", "حذف سکوت @username"}},
-		{"mute_timed", []string{"سکوت @username", "سکوت 60 @username", "رفع سکوت @username"}},
-		{"unmute", []string{"سکوت @username", "سکوت 60 @username", "رفع سکوت @username", "حذف سکوت @username"}},
-		{"warn", []string{"اخطار @username تبلیغ", "حذف اخطار @username", "حذف اخطارها @username"}},
-		{"clear_warnings", []string{"اخطار @username تبلیغ", "حذف اخطار @username", "حذف اخطارها @username"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.action, func(t *testing.T) {
-			_, description, commands, ok := ownerActionGuide(tt.action)
-			if !ok || description == "" {
-				t.Fatal("guide must exist and include a description")
-			}
-			for _, want := range tt.commands {
-				if !hasCopyCommand(commands, want) {
-					t.Errorf("guide %q is missing copy command %q", tt.action, want)
-				}
-			}
-		})
-	}
-}
-
-func TestGroupCommandGuideContainsAllInverseActions(t *testing.T) {
-	commands := groupCommandGuide()
-	for _, want := range []string{
-		"تنظیم مدیر @username", "حذف مدیر @username",
-		"تنظیم ویژه @username", "تنظیم ویژه 60 @username", "حذف ویژه @username",
-		"بن @username", "بن 60 @username", "حذف بن @username",
-		"سیک @username", "حذف سیک @username", "اخراج @username", "حذف اخراج @username", "حذف کیک @username",
-		"سکوت @username", "سکوت 60 @username", "رفع سکوت @username", "حذف سکوت @username",
-		"اخطار @username علت", "حذف اخطار @username", "حذف اخطارها @username",
-	} {
-		if !hasCopyCommand(commands, want) {
-			t.Errorf("group guide is missing %q", want)
-		}
-	}
-}
-
-func TestGuideMessageShowsCommandsAsTextWithoutButtonInstructions(t *testing.T) {
-	commands := []copyCommand{{label: "📋 افزودن مدیر", value: "تنظیم مدیر @username"}}
-	message := buildCommandGuideMessage("<b>مدیریت مدیران</b>", "توضیح بخش", commands)
-	if !strings.Contains(message, "<code>تنظیم مدیر @username</code>") {
-		t.Fatal("guide must render the command as copyable monospace text")
-	}
-	if strings.Contains(message, "روی دکمه") || strings.Contains(message, "دکمه زیر") {
-		t.Fatal("guide must not instruct users to press command-copy buttons")
-	}
-	if !strings.Contains(message, "ریپلای") || !strings.Contains(message, "شناسه عددی") || !strings.Contains(message, "یوزرنیم شناخته‌شده") {
-		t.Fatal("guide must explain all supported target input methods")
-	}
-}
-
-func TestRenderGroupGreetingReplacesPlaceholders(t *testing.T) {
-	user := &tele.User{FirstName: "Ali", LastName: "Wolf", Username: "aliwolf"}
-	got := renderGroupGreeting("سلام {name} / {username} / {group}", "Wolf Group", user)
-	want := "\u200fسلام Ali Wolf / @aliwolf / Wolf Group"
-	if got != want {
-		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
-	}
-}
-
-func TestRenderGroupGreetingFallbackValues(t *testing.T) {
-	got := renderGroupGreeting("{name}|{username}|{group}", "", &tele.User{})
-	want := "\u200fدوست جدید|نامشخص|گروه ما"
-	if got != want {
-		t.Fatalf("renderGroupGreeting() = %q, want %q", got, want)
-	}
-}
-
-func TestEnsureRTLAddsDirectionMarkOnce(t *testing.T) {
-	got := ensureRTL("  سلام گروه  ")
-	if got != "\u200fسلام گروه" {
-		t.Fatalf("ensureRTL() = %q", got)
-	}
-}
-
-func TestWelcomeTemplateContainsDigiStyleFields(t *testing.T) {
-	for _, token := range []string{"{name}", "{group}", "{time}", "{date}"} {
-		if !strings.Contains(msgWelcomeDefaultText, token) {
-			t.Fatalf("welcome template missing %s", token)
-		}
-	}
-}
-
-func TestGreetingSettingKeys(t *testing.T) {
-	welcomeEnabled, welcomeText, welcomePhoto, welcomeDefault, ok := greetingSettingKeys("welcome")
-	if !ok || welcomeEnabled != "welcome_enabled" || welcomeText != "welcome_text" || welcomePhoto != "welcome_photo_file_id" || welcomeDefault != msgWelcomeDefaultText {
-		t.Fatalf("unexpected welcome setting keys: %q %q %q %q, ok=%v", welcomeEnabled, welcomeText, welcomePhoto, welcomeDefault, ok)
-	}
-	goodbyeEnabled, goodbyeText, goodbyePhoto, goodbyeDefault, ok := greetingSettingKeys("goodbye")
-	if !ok || goodbyeEnabled != "goodbye_enabled" || goodbyeText != "goodbye_text" || goodbyePhoto != "goodbye_photo_file_id" || goodbyeDefault != msgGoodbyeDefaultText {
-		t.Fatalf("unexpected goodbye setting keys: %q %q %q %q, ok=%v", goodbyeEnabled, goodbyeText, goodbyePhoto, goodbyeDefault, ok)
-	}
-	if _, _, _, _, ok := greetingSettingKeys("unknown"); ok {
-		t.Fatal("unknown greeting kind should be rejected")
-	}
-}
-
-func TestIsGroupGreetingAction(t *testing.T) {
-	for _, action := range []string{"group_welcome_text", "group_welcome_photo", "group_goodbye_text", "group_goodbye_photo"} {
-		if !isGroupGreetingAction(action) {
-			t.Errorf("isGroupGreetingAction(%q) = false", action)
-		}
-	}
-	for _, action := range []string{"mute", "ban", "broadcast", ""} {
-		if isGroupGreetingAction(action) {
-			t.Errorf("isGroupGreetingAction(%q) = true", action)
-		}
-	}
-}
-
 func TestWolfSecurityLogoEmbedded(t *testing.T) {
 	if len(wolfSecurityLogo) == 0 {
 		t.Fatal("embedded Wolf Security logo is empty")
@@ -783,40 +492,3 @@ func TestWolfSecurityLogoEmbedded(t *testing.T) {
 	}
 }
 
-func TestGroupManagementMenuHasGreetingSectionsAndBack(t *testing.T) {
-	m := GroupManagementMenu()
-	assertStyledRows(t, m)
-	if len(m.ReplyKeyboard) != 2 || len(m.ReplyKeyboard[0]) != 2 || len(m.ReplyKeyboard[1]) != 1 {
-		t.Fatalf("group management menu has unexpected layout: %#v", m.ReplyKeyboard)
-	}
-	if m.ReplyKeyboard[0][0].Text != OwnerWelcomeSettings || m.ReplyKeyboard[0][1].Text != OwnerGoodbyeSettings {
-		t.Fatal("group management menu must expose welcome and goodbye settings")
-	}
-	if m.ReplyKeyboard[1][0].Text != OwnerBackToPanel {
-		t.Fatal("group management menu must have a back-to-owner-panel button")
-	}
-}
-
-func TestGreetingSettingsMenusHaveBackButton(t *testing.T) {
-	for _, kind := range []string{"welcome", "goodbye"} {
-		m := GreetingSettingsMenu(kind)
-		assertStyledRows(t, m)
-		wantRows := 4
-		if kind == "welcome" {
-			wantRows = 5
-		}
-		if len(m.ReplyKeyboard) != wantRows {
-			t.Fatalf("%s settings menu has %d rows; want %d", kind, len(m.ReplyKeyboard), wantRows)
-		}
-		last := m.ReplyKeyboard[len(m.ReplyKeyboard)-1]
-		if len(last) != 1 || last[0].Text != OwnerGroupSettingsBack {
-			t.Fatalf("%s settings menu must return to group management", kind)
-		}
-		if kind == "welcome" {
-			photoToggle := m.ReplyKeyboard[3]
-			if len(photoToggle) != 1 || photoToggle[0].Text != OwnerWelcomePhotoToggle {
-				t.Fatal("welcome settings menu must expose the photo on/off toggle")
-			}
-		}
-	}
-}

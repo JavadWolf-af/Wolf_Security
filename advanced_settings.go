@@ -113,7 +113,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	welcome.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd, welcome), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome), m.Row(back))
 	return m
 }
 
@@ -318,10 +318,6 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:advanced:welcome:back":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showAdvancedSettings(c)
-	case data == "ga:welcome:toggle":
-		return h.toggleWelcomeIntro(c)
-	case data == "ga:welcome:back":
-		return h.backFromWelcomeIntro(c)
 	case data == "ga:forceadd:open":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showForceAdd(c)
