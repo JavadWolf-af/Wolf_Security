@@ -305,7 +305,7 @@ func (h *Handler) sendWelcomeMessage(ctx context.Context, chat *tele.Chat, user 
 		case "sticker":
 			// Telegram stickers do not support captions. Keep the original sticker
 			// unchanged and send the welcome text as the following message.
-			err = send(&tele.Sticker{File: file}, nil)
+			err = send(&tele.Sticker{File: file}, &tele.SendOptions{})
 			if err == nil {
 				err = send(caption, opts)
 			}
