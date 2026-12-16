@@ -467,7 +467,7 @@ func advancedWelcomeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	welcome := m.Data("✖ خوش‌آمدگویی", "ga:welcome:normal", "")
 	welcome.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:advanced:welcome:back", "")
+	back := m.Data("◀ بازگشت به تنظیمات پیشرفته", "ga:advanced:welcome:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(welcome), m.Row(back))
 	return m
