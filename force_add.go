@@ -22,7 +22,7 @@ const (
 
 type forceAddRoleCacheEntry struct { isAdmin bool; checkedAt time.Time }
 
-const forceAddInfo = "🐺 <b>ادد اجباری</b>\n\nبا فعال‌سازی این قابلیت، اعضای گروه برای ارسال پیام یا رسانه باید تعداد مشخصی عضو جدید دعوت کنند.\n\nدعوت مستقیم و لینک اختصاصی هر دو محاسبه می‌شوند؛ هر عضو فقط یک‌بار امتیاز می‌دهد.\n\nپس از تکمیل تعداد دعوت، محدودیت کاربر به‌صورت خودکار برداشته می‌شود."
+const forceAddInfo = "• با فعال کردن این قابلیت\n★ ربات کاربران گروه را به اد کردن اعضای جدید ملزم می‌کند\n★ تا پس از دعوت تعداد موردنیاز، اجازه چت کردن در گروه را داشته باشند."
 
 func ensureForceAddTables(ctx context.Context, db *sql.DB) error {
 	queries := []string{
@@ -91,8 +91,21 @@ func (h *Handler) showForceAdd(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
 	}
 	repo := NewModerationRepository(db)
-	body := fmt.Sprintf("%s\n\n👥 تعداد دعوت موردنیاز: <b>%d نفر</b>", forceAddInfo, forceAddRequired(ctx, repo))
+	if !advancedSettingOn(ctx, repo, forceAddEnabledKey) {
+		return c.Edit(panelWidthText(forceAddInfo), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: forceAddIntroMarkup()})
+	}
+	body := fmt.Sprintf("%s\n\n👥 تعداد دعوت موردنیاز: <b>%d نفر</b>", "🐺 <b>تنظیمات ادد اجباری</b>", forceAddRequired(ctx, repo))
 	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: forceAddMarkup(ctx, repo)})
+}
+
+func forceAddIntroMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	toggle := m.Data("🔒 قفل اد اجباری : ❌", "ga:forceadd:toggle", "")
+	toggle.Style = tele.ButtonStylePrimary
+	back := m.Data("◀ بازگشت", "ga:forceadd:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(toggle), m.Row(back))
+	return m
 }
 
 func forceAddMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {

@@ -109,11 +109,11 @@ func (h *Handler) handleGroupOwnerButton(c tele.Context, text string) (bool, err
 			return true, h.sendGroupManagementMenu(c, ctx, o)
 		case OwnerWelcomeSettings:
 			h.clearOwnerAction(userID)
-			return true, h.sendGreetingSettings(c, o.GroupChatID, "welcome")
+			return true, h.sendWelcomeIntro(c, o.GroupChatID)
 		case OwnerGoodbyeSettings:
 			h.clearOwnerAction(userID)
 			return true, h.sendGreetingSettings(c, o.GroupChatID, "goodbye")
-		case OwnerWelcomeToggle:
+		case OwnerWelcomeToggle, "خوش آمدگویی ❌", "خوش آمدگویی ✅":
 			return true, h.toggleGreeting(c, o.GroupChatID, "welcome")
 		case OwnerWelcomePhotoToggle:
 			return true, h.toggleGreetingPhoto(c, o.GroupChatID, "welcome")
@@ -2053,7 +2053,8 @@ func groupSettingOrDefault(ctx context.Context, repo *ModerationRepository, key,
 func groupGreetingEnabled(ctx context.Context, repo *ModerationRepository, key string) (bool, error) {
 	value, err := repo.groupSetting(ctx, key)
 	if errors.Is(err, sql.ErrNoRows) {
-		return true, nil
+		// Welcome messages start disabled for newly configured groups.
+		return key != "welcome_enabled", nil
 	}
 	if err != nil {
 		return false, err
@@ -2083,6 +2084,20 @@ func GroupManagementMenu() *tele.ReplyMarkup {
 		m.Row(styled(m, OwnerWelcomeSettings, tele.ButtonStyleSuccess), styled(m, OwnerGoodbyeSettings, tele.ButtonStylePrimary)),
 		m.Row(styled(m, OwnerBackToPanel, tele.ButtonStylePrimary)),
 	)
+	return m
+}
+
+func WelcomeIntroMenu(enabled bool) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	label := "خوش آمدگویی ❌"
+	if enabled {
+		label = "خوش آمدگویی ✅"
+	}
+	toggle := m.Data(label, "ga:welcome:toggle", "")
+	toggle.Style = tele.ButtonStylePrimary
+	back := m.Data("◀ بازگشت", "ga:welcome:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(toggle), m.Row(back))
 	return m
 }
 
@@ -2116,6 +2131,71 @@ func GreetingFlowKeyboard() *tele.ReplyMarkup {
 func (h *Handler) sendGroupManagementMenu(c tele.Context, ctx context.Context, owner Owner) error {
 	body := msgGroupManagementIntro + "\n\n" + h.groupDashboard(ctx, owner)
 	return c.Send(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupManagementMenu()})
+}
+
+func (h *Handler) toggleWelcomeIntro(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	owner, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
+	if err != nil || !owner.Active {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, owner.GroupChatID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	next := "on"
+	if enabled {
+		next = "off"
+	}
+	if err := repo.setGroupSetting(ctx, "welcome_enabled", next); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	if next == "on" {
+		return h.sendGreetingSettings(c, owner.GroupChatID, "welcome")
+	}
+	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: WelcomeIntroMenu(false)})
+}
+
+func (h *Handler) backFromWelcomeIntro(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	owner, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
+	if err != nil || !owner.Active {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.sendGroupManagementMenu(c, ctx, owner)
+}
+
+func (h *Handler) sendWelcomeIntro(c tele.Context, groupID int64) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	db, err := h.groups.Open(ctx, groupID)
+	if err != nil {
+		return c.Send(msgGreetingSettingsFailed)
+	}
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
+	if err != nil {
+		return c.Send(msgGreetingSettingsFailed)
+	}
+	if enabled {
+		return h.sendGreetingSettings(c, groupID, "welcome")
+	}
+	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
+	return c.Send(panelWidthText(body), &tele.SendOptions{ReplyMarkup: WelcomeIntroMenu(false)})
 }
 
 func (h *Handler) sendGreetingSettings(c tele.Context, groupID int64, kind string) error {
@@ -2219,6 +2299,12 @@ func (h *Handler) toggleGreeting(c tele.Context, groupID int64, kind string) err
 	}
 	if err := repo.setGroupSetting(ctx, enabledKey, newValue); err != nil {
 		return c.Send(msgGreetingSettingsFailed)
+	}
+	if kind == "welcome" {
+		if newValue == "on" {
+			return h.sendGreetingSettings(c, groupID, kind)
+		}
+		return h.sendWelcomeIntro(c, groupID)
 	}
 	if err := c.Send(notice); err != nil {
 		return err

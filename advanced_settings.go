@@ -309,6 +309,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.toggleIdentityVerification(c, identityIncomingEnabledKey, true)
 	case data == "ga:id:back":
 		return h.showIdentityVerification(c)
+	case data == "ga:welcome:toggle":
+		return h.toggleWelcomeIntro(c)
+	case data == "ga:welcome:back":
+		return h.backFromWelcomeIntro(c)
 	case data == "ga:forceadd:open":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showForceAdd(c)
