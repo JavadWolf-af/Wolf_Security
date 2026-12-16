@@ -452,7 +452,43 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 		if e != nil {
 			return true, e
 		}
-		response = fmt.Sprintf("⚠️ پیام %s به دلیل استفاده از عبارت فیلترشده حذف شد.\nتعداد اخطارها: %d", memberDisplay(member), count)
+		warningLimit, limitErr := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultWarningCount)))
+		if limitErr != nil || warningLimit < 1 {
+			warningLimit = defaultWarningCount
+		}
+		if count < warningLimit {
+			response = fmt.Sprintf("⚠️ پیام %s به دلیل استفاده از عبارت فیلترشده حذف شد.\nتعداد اخطارها: %s از %s", memberDisplay(member), persianDigits(fmt.Sprintf("%d", count)), persianDigits(fmt.Sprintf("%d", warningLimit)))
+			break
+		}
+
+		warningMode := advancedSetting(ctx, repo, warningModeSettingKey, "")
+		var punishment string
+		var punishmentErr error
+		switch warningMode {
+		case "kick":
+			punishment, punishmentErr = h.applyBan(ctx, c.Chat().ID, repo, actorID, "warning", member, 0)
+		case "permanent_mute":
+			punishment, punishmentErr = h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning", member, 0)
+		case "temporary_mute":
+			muteMinutes, parseErr := strconv.Atoi(advancedSetting(ctx, repo, warningTemporaryMuteMinutesSettingKey, strconv.Itoa(defaultWarningTemporaryMuteMinutes)))
+			if parseErr != nil || muteMinutes < 1 || muteMinutes > maxWarningTemporaryMuteMinutes {
+				muteMinutes = defaultWarningTemporaryMuteMinutes
+			}
+			punishment, punishmentErr = h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning", member, int64(muteMinutes))
+		default:
+			response = fmt.Sprintf("⚠️ پیام %s حذف شد و سقف %s اخطار تکمیل شد؛ برای اجرای مجازات، یکی از حالت‌های اخراج یا سکوت را در تنظیم اخطار انتخاب کنید.", memberDisplay(member), persianDigits(fmt.Sprintf("%d", warningLimit)))
+			break
+		}
+		if warningMode == "kick" || warningMode == "permanent_mute" || warningMode == "temporary_mute" {
+			if punishmentErr != nil {
+				response = fmt.Sprintf("⚠️ سقف %s اخطار برای %s تکمیل شد، اما اجرای مجازات ناموفق بود: %s", persianDigits(fmt.Sprintf("%d", warningLimit)), memberDisplay(member), punishmentErr.Error())
+				break
+			}
+			if _, clearErr := repo.ClearWarnings(ctx, member.TelegramID); clearErr != nil && h.log != nil {
+				h.log.Error("clear warnings after threshold punishment", "group_id", c.Chat().ID, "user_id", member.TelegramID, "error", clearErr)
+			}
+			response = fmt.Sprintf("🚨 سقف %s اخطار برای %s تکمیل شد.\n%s", persianDigits(fmt.Sprintf("%d", warningLimit)), memberDisplay(member), punishment)
+		}
 	case filterModeBan:
 		response, err = h.applyBan(ctx, c.Chat().ID, repo, actorID, "filter", member, 0)
 	case filterModeMute:
