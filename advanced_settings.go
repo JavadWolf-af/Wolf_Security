@@ -313,8 +313,14 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.showIdentityVerification(c)
 	case data == "ga:welcome:open":
 		return h.showAdvancedWelcomeIntro(c)
-	case data == "ga:advanced:welcome:toggle":
-		return h.toggleAdvancedWelcomeIntro(c)
+	case data == "ga:welcome:normal":
+		return h.showNormalWelcomePanel(c)
+	case data == "ga:welcome:toggle", data == "ga:advanced:welcome:toggle":
+		return h.toggleNormalWelcome(c)
+	case data == "ga:welcome:intro:back":
+		return h.showAdvancedWelcomeIntro(c)
+	case strings.HasPrefix(data, "ga:welcome:placeholder:"):
+		return c.Respond(&tele.CallbackResponse{Text: "این گزینه در مرحله بعد تنظیم می‌شود."})
 	case data == "ga:advanced:welcome:back":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showAdvancedSettings(c)
@@ -457,21 +463,63 @@ func (h *Handler) handleTemporaryMedia(c tele.Context) error {
 var _ = sql.ErrNoRows
 
 
-func advancedWelcomeIntroMarkup(enabled bool) *tele.ReplyMarkup {
+func advancedWelcomeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	label := "خوش آمدگویی ❌"
-	if enabled {
-		label = "خوش آمدگویی ✅"
-	}
-	toggle := m.Data(label, "ga:advanced:welcome:toggle", "")
-	toggle.Style = tele.ButtonStylePrimary
+	normal := m.Data("🟡✓ خوش‌آمدگویی در حالت عادی", "ga:welcome:normal", "")
+	normal.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:advanced:welcome:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(toggle), m.Row(back))
+	m.Inline(m.Row(normal), m.Row(back))
 	return m
 }
 
 func (h *Handler) showAdvancedWelcomeIntro(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
+	return c.Edit(body, &tele.SendOptions{ReplyMarkup: advancedWelcomeIntroMarkup()})
+}
+
+func normalWelcomeMarkup(enabled bool) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	welcomeLabel := "✖ خوش‌آمدگویی"
+	welcomeStyle := tele.ButtonStylePrimary
+	if enabled {
+		welcomeLabel = "✓ خوش‌آمدگویی"
+		welcomeStyle = tele.ButtonStyleSuccess
+	}
+	welcome := m.Data(welcomeLabel, "ga:welcome:toggle", "")
+	welcome.Style = welcomeStyle
+
+	editMessage := m.Data("✏️ تنظیم پیام خوش‌آمدگویی", "ga:welcome:placeholder:edit", "")
+	editMessage.Style = tele.ButtonStylePrimary
+	joinMode := m.Data("🔗 خوش‌آمدگویی به: عضویت با لینک", "ga:welcome:placeholder:join-mode", "")
+	joinMode.Style = tele.ButtonStylePrimary
+	preview := m.Data("👁 مشاهده پیام خوش‌آمد", "ga:welcome:placeholder:preview", "")
+	preview.Style = tele.ButtonStylePrimary
+	autoDelete := m.Data("🗑 حذف خودکار خوش‌آمد: غیرفعال", "ga:welcome:placeholder:auto-delete", "")
+	autoDelete.Style = tele.ButtonStylePrimary
+
+	back := m.Data("◀ بازگشت", "ga:welcome:intro:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(
+		m.Row(welcome),
+		m.Row(editMessage),
+		m.Row(joinMode),
+		m.Row(preview),
+		m.Row(autoDelete),
+		m.Row(back),
+	)
+	return m
+}
+
+func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
 	}
@@ -488,11 +536,14 @@ func (h *Handler) showAdvancedWelcomeIntro(c tele.Context) error {
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
 	}
-	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
-	return c.Edit(body, &tele.SendOptions{ReplyMarkup: advancedWelcomeIntroMarkup(enabled)})
+	body := "<b>متن پیش‌فرض خوش‌آمدگویی</b>\n\n👋 سلام {نام کاربر} عزیز!\nبه گروه {نام گروه} خوش آمدی. 🐺"
+	return c.Edit(body, &tele.SendOptions{
+		ParseMode: tele.ModeHTML,
+		ReplyMarkup: normalWelcomeMarkup(enabled),
+	})
 }
 
-func (h *Handler) toggleAdvancedWelcomeIntro(c tele.Context) error {
+func (h *Handler) toggleNormalWelcome(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
 	}
@@ -520,6 +571,5 @@ func (h *Handler) toggleAdvancedWelcomeIntro(c tele.Context) error {
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
 		return err
 	}
-	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
-	return c.Edit(body, &tele.SendOptions{ReplyMarkup: advancedWelcomeIntroMarkup(next == "on")})
+	return h.showNormalWelcomePanel(c)
 }
