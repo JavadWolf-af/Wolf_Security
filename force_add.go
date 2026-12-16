@@ -15,6 +15,7 @@ const (
 	forceAddEnabledKey  = "force_add_enabled"
 	forceAddModeKey     = "force_add_mode"
 	forceAddRequiredKey = "force_add_required"
+	forceAddDeleteMinutesKey = "force_add_delete_minutes"
 	forceAddSeededKey   = "force_add_seeded"
 	forceAddDefaultRequired = 3
 )
@@ -58,6 +59,13 @@ func seedForceAddExistingMembers(ctx context.Context, repo *ModerationRepository
 	return repo.setGroupSetting(ctx, forceAddSeededKey, "on")
 }
 
+func forceAddDeleteMinutes(ctx context.Context, repo *ModerationRepository) int {
+	value, err := strconv.Atoi(advancedSetting(ctx, repo, forceAddDeleteMinutesKey, "1"))
+	if err != nil || value < 1 { return 1 }
+	if value > 1440 { return 1440 }
+	return value
+}
+
 func forceAddRequired(ctx context.Context, repo *ModerationRepository) int {
 	value, err := strconv.Atoi(advancedSetting(ctx, repo, forceAddRequiredKey, strconv.Itoa(forceAddDefaultRequired)))
 	if err != nil || value < 1 {
@@ -97,23 +105,40 @@ func forceAddMarkup(ctx context.Context, repo *ModerationRepository) *tele.Reply
 	toggle := m.Data(label, "ga:forceadd:toggle", "")
 	toggle.Style = style
 
+	count := forceAddRequired(ctx, repo)
+	countLabel := m.Data(fmt.Sprintf("👥 تعداد موردنیاز: %d نفر", count), "ga:forceadd:noop", "")
+	countLabel.Style = tele.ButtonStylePrimary
+	countMinus := m.Data("➖", "ga:forceadd:count:-1", "")
+	countPlus := m.Data("➕", "ga:forceadd:count:1", "")
+	countMinus.Style, countPlus.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary
+
 	mode := advancedSetting(ctx, repo, forceAddModeKey, "all")
-	modeLabel := "حالت اجباری : همه پیام‌ها"
+	modeLabel := "حالت اجباری: همه پیام‌ها"
 	if mode == "media" {
-		modeLabel = "حالت اجباری : پیام‌های رسانه"
+		modeLabel = "حالت اجباری: پیام‌های رسانه"
 	}
 	modeButton := m.Data("🔄 "+modeLabel, "ga:forceadd:mode", "")
 	modeButton.Style = tele.ButtonStylePrimary
 
-	count := forceAddRequired(ctx, repo)
-	countLabel := m.Data(fmt.Sprintf("👥 تعداد موردنیاز : %d نفر", count), "ga:forceadd:noop", "")
-	countLabel.Style = tele.ButtonStylePrimary
-	minus := m.Data("➖", "ga:forceadd:count:-1", "")
-	plus := m.Data("➕", "ga:forceadd:count:1", "")
-	minus.Style, plus.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary
+	deleteMinutes := forceAddDeleteMinutes(ctx, repo)
+	deleteLabel := m.Data("🗑 زمان حذف پیام ربات", "ga:forceadd:delete-time:noop", "")
+	deleteLabel.Style = tele.ButtonStylePrimary
+	deletePlus := m.Data("➕", "ga:forceadd:delete-time:1", "")
+	deleteValue := m.Data(persianDigits(strconv.Itoa(deleteMinutes))+" دقیقه", "ga:forceadd:delete-time:noop", "")
+	deleteMinus := m.Data("➖", "ga:forceadd:delete-time:-1", "")
+	deletePlus.Style, deleteValue.Style, deleteMinus.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
+
 	back := m.Data("◀ بازگشت", "ga:forceadd:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(toggle), m.Row(modeButton), m.Row(minus, countLabel, plus), m.Row(back))
+	m.Inline(
+		m.Row(toggle),
+		m.Row(countLabel),
+		m.Row(countMinus, countPlus),
+		m.Row(modeButton),
+		m.Row(deleteLabel),
+		m.Row(deletePlus, deleteValue, deleteMinus),
+		m.Row(back),
+	)
 	return m
 }
 
@@ -297,7 +322,8 @@ func (h *Handler) enforceForceAdd(c tele.Context, mediaOnly bool) (bool, error) 
 	sent, sendErr := h.bot.Send(c.Chat(), message, &tele.SendOptions{ParseMode: tele.ModeHTML})
 	if sendErr != nil { return true, sendErr }
 	if sent != nil {
-		time.AfterFunc(30*time.Second, func() {
+		deleteAfter := time.Duration(forceAddDeleteMinutes(ctx, repo)) * time.Minute
+		time.AfterFunc(deleteAfter, func() {
 			if err := h.bot.Delete(sent); err != nil {
 				h.log.Warn("delete force-add prompt", "group_id", c.Chat().ID, "message_id", sent.ID, "error", err)
 			}
@@ -354,7 +380,29 @@ func (h *Handler) recordForceAddJoin(c tele.Context) error {
 	message := fmt.Sprintf("🎉 <b>تبریک! دعوت با موفقیت تکمیل شد</b>\n\n🌟 %s تعداد اعضای موردنیاز را با موفقیت به گروه دعوت کردی.\n\n💚 از اینکه برای بزرگ‌تر شدن جمع ما تلاش کردی، صمیمانه ممنونیم.\n\n🔓 <b>محدودیت ارسال پیام برداشته شد.</b>\n\n🐺 حالا چت برات باز شده و می‌تونی آزادانه در گروه صحبت کنی.\n\n<b>از حضورت ممنونیم ❤️</b>", mention)
 	sent, sendErr := h.bot.Send(update.Chat, message, &tele.SendOptions{ParseMode: tele.ModeHTML})
 	if sendErr == nil && sent != nil {
-		time.AfterFunc(30*time.Second, func() { _ = h.bot.Delete(sent) })
+		deleteAfter := time.Duration(forceAddDeleteMinutes(ctx, repo)) * time.Minute
+		time.AfterFunc(deleteAfter, func() { _ = h.bot.Delete(sent) })
 	}
 	return sendErr
+}
+
+
+func (h *Handler) adjustForceAddDeleteTime(c tele.Context, delta int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."})
+	}
+	repo := NewModerationRepository(db)
+	value := forceAddDeleteMinutes(ctx, repo) + delta
+	if value < 1 { value = 1 }
+	if value > 1440 { value = 1440 }
+	if err := repo.setGroupSetting(ctx, forceAddDeleteMinutesKey, strconv.Itoa(value)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره زمان ناموفق بود."})
+	}
+	return h.showForceAdd(c)
 }
