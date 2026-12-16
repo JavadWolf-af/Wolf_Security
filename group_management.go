@@ -793,6 +793,7 @@ func (h *Handler) handleEditedGroupMessage(c tele.Context) error {
 
 func (h *Handler) cacheGroupSender(c tele.Context) error {
 	if blocked, err := h.handleGroupIdentityVerification(c); blocked || err != nil { return err }
+	if blocked, err := h.enforceForceAdd(c, true); blocked || err != nil { return err }
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
@@ -1103,6 +1104,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
 		return nil
 	}
+	if blocked, err := h.enforceForceAdd(c, false); blocked || err != nil { return err }
 	if flow, ok := h.ownerActionFor(c.Sender().ID); ok && flow.GroupID == c.Chat().ID {
 		switch flow.Action {
 		case "filter_words":

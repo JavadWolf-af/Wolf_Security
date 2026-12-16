@@ -399,6 +399,9 @@ func (h *Handler) handleMandatoryChatMemberUpdate(c tele.Context) error {
 	if update == nil || update.Chat == nil || update.NewChatMember == nil || update.NewChatMember.User == nil {
 		return nil
 	}
+	if err := h.recordForceAddJoin(c); err != nil {
+		h.log.Warn("record mandatory-add invitation", "chat_id", update.Chat.ID, "error", err)
+	}
 	user := update.NewChatMember.User
 	if user.IsBot || user.ID <= 0 {
 		return nil

@@ -43,6 +43,9 @@ type Handler struct {
 	mandatoryRecheckMu     sync.Mutex
 	mandatoryRecheckQueued map[int64]struct{}
 	mandatoryLastPrompt    map[int64]time.Time
+	forceAddPromptMu       sync.Mutex
+	forceAddPromptAt       map[string]time.Time
+	forceAddRoleCache      map[string]forceAddRoleCacheEntry
 }
 
 func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupStore, logger *slog.Logger) {
@@ -53,6 +56,8 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 		mandatoryRecheckQueue:  make(chan int64, 256),
 		mandatoryRecheckQueued: make(map[int64]struct{}),
 		mandatoryLastPrompt:    make(map[int64]time.Time),
+		forceAddPromptAt:       make(map[string]time.Time),
+		forceAddRoleCache:      make(map[string]forceAddRoleCacheEntry),
 	}
 	b.Handle("/start", h.start)
 	b.Handle("/wolf_register", h.registerPrivateGroupFromGroup)
