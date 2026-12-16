@@ -644,6 +644,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return c.Edit("〽️ <b>تنظیمات پیشرفته بخش دوم:</b>", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsSecondPageMarkup()})
 	case data == "ga:advanced:page:1":
 		return h.showAdvancedSettings(c)
+	case data == "ga:anti-tabchi:open":
+		return h.showAntiTabchi(c)
+	case strings.HasPrefix(data, "ga:anti-tabchi:"):
+		return h.handleAntiTabchiCallback(c, data)
 	case strings.HasPrefix(data, "ga:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
 	case data == "ga:back":
