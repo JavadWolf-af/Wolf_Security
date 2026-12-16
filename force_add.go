@@ -255,6 +255,9 @@ func (h *Handler) shouldSendForceAddPrompt(groupID, userID int64) bool {
 func (h *Handler) enforceForceAdd(c tele.Context, mediaOnly bool) (bool, error) {
 	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil ||
 		!isGroupChat(c.Chat()) || c.Sender().IsBot { return false, nil }
+	if !h.groups.IsProvisioned(c.Chat().ID) {
+		if _, ownerErr := h.owners.FindByGroupChatID(context.Background(), c.Chat().ID); ownerErr != nil { return false, nil }
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	db, err := h.groups.Open(ctx, c.Chat().ID)
@@ -307,6 +310,9 @@ func (h *Handler) recordForceAddJoin(c tele.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
+	if !h.groups.IsProvisioned(update.Chat.ID) {
+		if _, ownerErr := h.owners.FindByGroupChatID(ctx, update.Chat.ID); ownerErr != nil { return nil }
+	}
 	db, err := h.groups.Open(ctx, update.Chat.ID)
 	if err != nil { return nil }
 	repo := NewModerationRepository(db)
