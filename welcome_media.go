@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,6 +13,9 @@ import (
 
 const (
 	welcomeMediaSettingKey = "welcome_media"
+	welcomeAutoDeleteEnabledKey = "welcome_auto_delete_enabled"
+	welcomeAutoDeleteSecondsKey = "welcome_auto_delete_seconds"
+	defaultWelcomeAutoDeleteSeconds = 30
 	defaultWelcomeCaption = "❄️🧊 سلام {نام کاربر} عزیز!\n\n☃️ به گروه {نام گروه} خوش اومدی! 💙\n\n❄️🤍 زمستونت برفی و دلت گرم! 🤍\n\n🗓️ {تاریخ}\n⏰ {ساعت}"
 )
 
@@ -227,6 +231,26 @@ func jalaliDate(t time.Time) string {
 	return persianDigits(fmt.Sprintf("%04d/%02d/%02d", jy, jm, jd))
 }
 
+func welcomeAutoDeleteSeconds(ctx context.Context, repo *ModerationRepository) int {
+	seconds, err := strconv.Atoi(advancedSetting(ctx, repo, welcomeAutoDeleteSecondsKey, strconv.Itoa(defaultWelcomeAutoDeleteSeconds)))
+	if err != nil || seconds < 1 {
+		return defaultWelcomeAutoDeleteSeconds
+	}
+	if seconds > 5999 {
+		return 5999
+	}
+	return seconds
+}
+
+func formatWelcomeAutoDeleteDuration(seconds int) string {
+	if seconds < 0 {
+		seconds = 0
+	}
+	minutes := seconds / 60
+	remainder := seconds % 60
+	return persianDigits(fmt.Sprintf("%02d:%02d", minutes, remainder))
+}
+
 func (h *Handler) sendWelcomeForMember(ctx context.Context, chat *tele.Chat, user *tele.User) error {
 	return h.sendWelcomeMessage(ctx, chat, user, true)
 }
@@ -251,37 +275,55 @@ func (h *Handler) sendWelcomeMessage(ctx context.Context, chat *tele.Chat, user 
 
 	caption := renderWelcomeCaption(user, chat, time.Now())
 	kind, fileID := readWelcomeMedia(ctx, repo)
-	if fileID == "" {
-		_, err = h.bot.Send(chat, caption, &tele.SendOptions{ParseMode: tele.ModeHTML})
-		return err
-	}
-	file := tele.File{FileID: fileID}
-	opts := &tele.SendOptions{ParseMode: tele.ModeHTML}
-	switch kind {
-	case "photo":
-		_, err = h.bot.Send(chat, &tele.Photo{File: file, Caption: caption}, opts)
-	case "animation":
-		_, err = h.bot.Send(chat, &tele.Animation{File: file, Caption: caption}, opts)
-	case "document":
-		_, err = h.bot.Send(chat, &tele.Document{File: file, Caption: caption}, opts)
-	case "audio":
-		_, err = h.bot.Send(chat, &tele.Audio{File: file, Caption: caption}, opts)
-	case "voice":
-		_, err = h.bot.Send(chat, &tele.Voice{File: file, Caption: caption}, opts)
-	case "sticker":
-		// Telegram stickers do not support captions. Keep the original sticker
-		// unchanged and send the welcome text as the following message.
-		_, err = h.bot.Send(chat, &tele.Sticker{File: file})
-		if err == nil {
-			_, err = h.bot.Send(chat, caption, opts)
+	var sentMessages []*tele.Message
+	send := func(payload interface{}, opts *tele.SendOptions) error {
+		message, sendErr := h.bot.Send(chat, payload, opts)
+		if sendErr != nil {
+			return sendErr
 		}
-	default:
-		// Videos are intentionally not accepted for new welcome settings.
-		// If an old video value exists in the database, send the text only.
-		_, err = h.bot.Send(chat, caption, opts)
+		if message != nil {
+			sentMessages = append(sentMessages, message)
+		}
+		return nil
+	}
+	if fileID == "" {
+		err = send(caption, &tele.SendOptions{ParseMode: tele.ModeHTML})
+	} else {
+		file := tele.File{FileID: fileID}
+		opts := &tele.SendOptions{ParseMode: tele.ModeHTML}
+		switch kind {
+		case "photo":
+			err = send(&tele.Photo{File: file, Caption: caption}, opts)
+		case "animation":
+			err = send(&tele.Animation{File: file, Caption: caption}, opts)
+		case "document":
+			err = send(&tele.Document{File: file, Caption: caption}, opts)
+		case "audio":
+			err = send(&tele.Audio{File: file, Caption: caption}, opts)
+		case "voice":
+			err = send(&tele.Voice{File: file, Caption: caption}, opts)
+		case "sticker":
+			// Telegram stickers do not support captions. Keep the original sticker
+			// unchanged and send the welcome text as the following message.
+			err = send(&tele.Sticker{File: file}, &tele.SendOptions{})
+			if err == nil {
+				err = send(caption, opts)
+			}
+		default:
+			// Videos are intentionally not accepted for new welcome settings.
+			// If an old video value exists in the database, send the text only.
+			err = send(caption, opts)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("send welcome message: %w", err)
+	}
+	// Auto-delete applies to real member welcomes, not the owner's preview.
+	if requireEnabled && advancedSettingOn(ctx, repo, welcomeAutoDeleteEnabledKey) {
+		delay := time.Duration(welcomeAutoDeleteSeconds(ctx, repo)) * time.Second
+		for _, message := range sentMessages {
+			h.scheduleGroupMessageDeletion(message, delay)
+		}
 	}
 	return nil
 }

@@ -88,3 +88,15 @@ func TestRenderWelcomeCaptionReplacesPlaceholders(t *testing.T) {
 		t.Fatalf("date/time must be Solar Hijri with Persian digits in Tehran time: %q", got)
 	}
 }
+
+func TestWelcomeAutoDeleteDuration(t *testing.T) {
+	if defaultWelcomeAutoDeleteSeconds != 30 {
+		t.Fatalf("default auto-delete duration = %d, want 30", defaultWelcomeAutoDeleteSeconds)
+	}
+	if got := formatWelcomeAutoDeleteDuration(30); got != "۰۰:۳۰" {
+		t.Fatalf("30-second duration = %q, want ۰۰:۳۰", got)
+	}
+	if got := formatWelcomeAutoDeleteDuration(125); got != "۰۲:۰۵" {
+		t.Fatalf("125-second duration = %q, want ۰۲:۰۵", got)
+	}
+}
