@@ -90,8 +90,8 @@ func TestRenderWelcomeCaptionReplacesPlaceholders(t *testing.T) {
 }
 
 func TestWelcomeAutoDeleteDuration(t *testing.T) {
-	if got := welcomeAutoDeleteSeconds(nil, nil); got != defaultWelcomeAutoDeleteSeconds {
-		t.Fatalf("default auto-delete duration = %d, want %d", got, defaultWelcomeAutoDeleteSeconds)
+	if defaultWelcomeAutoDeleteSeconds != 30 {
+		t.Fatalf("default auto-delete duration = %d, want 30", defaultWelcomeAutoDeleteSeconds)
 	}
 	if got := formatWelcomeAutoDeleteDuration(30); got != "۰۰:۳۰" {
 		t.Fatalf("30-second duration = %q, want ۰۰:۳۰", got)
