@@ -306,53 +306,6 @@ func validGroupUsername(value string) bool {
 	return true
 }
 
-func (h *Handler) resolveKnownGroupUsername(
-	ctx context.Context,
-	repo *ModerationRepository,
-	groupID int64,
-	username string,
-) (Member, error) {
-	username = strings.TrimPrefix(strings.TrimSpace(username), "@")
-	if username == "" {
-		return Member{}, ErrMemberNotFound
-	}
-
-	if member, err := repo.FindMemberByUsername(ctx, username); err == nil {
-		return member, nil
-	}
-
-	if admins, err := h.bot.AdminsOf(&tele.Chat{ID: groupID}); err == nil {
-		for _, admin := range admins {
-			if admin.User == nil || !strings.EqualFold(admin.User.Username, username) {
-				continue
-			}
-
-			user := admin.User
-			member := Member{
-				TelegramID: user.ID,
-				Username:   user.Username,
-				Name:       strings.TrimSpace(user.FirstName + " " + user.LastName),
-			}
-			_ = repo.UpsertMember(ctx, member)
-			return member, nil
-		}
-	}
-
-	if h.owners != nil {
-		if user, err := h.owners.FindBotUserByUsername(ctx, username); err == nil {
-			member := Member{
-				TelegramID: user.TelegramID,
-				Username:   user.Username,
-				Name:       strings.TrimSpace(user.FirstName + " " + user.LastName),
-			}
-			_ = repo.UpsertMember(ctx, member)
-			return member, nil
-		}
-	}
-
-	return Member{}, ErrMemberNotFound
-}
-
 func (h *Handler) handleGroupText(c tele.Context) error {
 	msg := c.Message()
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
@@ -408,171 +361,6 @@ func mergeUniqueGroupIDs(groups ...[]int64) []int64 {
 		}
 	}
 	return result
-}
-
-func (h *Handler) groupActorRole(ctx context.Context, repo *ModerationRepository, registered Owner, actorID int64) (string, bool, error) {
-	// Super-owner authorization is based only on the configured numeric ID.
-	// It does not depend on group-owner registration or Telegram administrator role.
-	if isSuperOwnerID(actorID, h.cfg.SuperOwnerID) {
-		return "creator", true, nil
-	}
-	if !registered.Active {
-		return "", false, nil
-	}
-	if actorID == registered.TelegramID {
-		return "owner", true, nil
-	}
-	isAdmin, err := repo.IsAdmin(ctx, actorID)
-	if err != nil {
-		return "", false, err
-	}
-	if isAdmin {
-		return "admin", true, nil
-	}
-	return "", false, nil
-}
-
-func (h *Handler) parseCommandTarget(ctx context.Context, repo *ModerationRepository, msg *tele.Message, command string, args []string) (Member, int64, string, error) {
-	isDurationCommand := command == msgOwnerActionGuide14 || command == msgOwnerActionGuide54 || command == msgOwnerActionGuide56 || command == msgHandleGroupText04 || command == msgOwnerActionGuide58 || command == msgOwnerActionGuide72
-	var target Member
-	var minutes int64
-	var reason string
-
-	// A reply is always the primary target. Do not fall through to argument
-	// parsing merely because the command contains no username/ID: that was the
-	// source of the misleading "reply or ID" error for reply-based commands.
-	if msg != nil && msg.ReplyTo == nil && h != nil && h.log != nil {
-		chatID := int64(0)
-		if msg.Chat != nil {
-			chatID = msg.Chat.ID
-		}
-		h.log.Warn("moderation command arrived without Telegram reply_to payload", "message_id", msg.ID, "chat_id", chatID, "command", command)
-	}
-	if msg != nil && msg.ReplyTo != nil {
-		if u := msg.ReplyTo.Sender; u != nil && u.ID > 0 {
-			target = Member{TelegramID: u.ID, Username: u.Username, Name: strings.TrimSpace(u.FirstName + " " + u.LastName)}
-			if isDurationCommand {
-				for _, arg := range args {
-					if n, ok := parsePositiveMinutes(arg); ok {
-						minutes = n
-						break
-					}
-				}
-			}
-			if command == msgHandleGroupText05 {
-				reason = strings.TrimSpace(strings.Join(args, " "))
-			}
-			return target, minutes, reason, nil
-		}
-		// Telegram supplied a reply object but did not include a user sender.
-		// This occurs for channel/anonymous senders and truncated reply payloads;
-		// never guess a user from the replied-to message ID. Log enough metadata
-		// to distinguish this from Telegram omitting reply_to entirely.
-		if h != nil && h.log != nil {
-			chatID := int64(0)
-			if msg.Chat != nil {
-				chatID = msg.Chat.ID
-			}
-			h.log.Warn("moderation reply has no user sender", "message_id", msg.ID, "reply_message_id", msg.ReplyTo.ID, "chat_id", chatID, "command", command)
-		}
-		return target, 0, "", errors.New(msgParseCommandTarget07)
-	}
-
-	work := append([]string(nil), args...)
-	if len(work) == 0 {
-		return target, 0, "", errors.New(msgParseCommandTarget01)
-	}
-
-	// For timed commands without a reply, the supported form is:
-	// command <minutes> <target>. With a username, the duration may appear
-	// before or after it. With two numeric values, the first is the duration.
-	if isDurationCommand && len(work) >= 2 {
-		usernameIndex := -1
-		for i, token := range work {
-			if strings.HasPrefix(token, "@") || (!isNumericToken(token) && validGroupUsername(token)) {
-				usernameIndex = i
-				break
-			}
-		}
-		if usernameIndex >= 0 {
-			for i, token := range work {
-				if i == usernameIndex {
-					continue
-				}
-				if n, ok := parsePositiveMinutes(token); ok {
-					minutes = n
-					work = append(work[:i], work[i+1:]...)
-					break
-				}
-			}
-		} else if n, ok := parsePositiveMinutes(work[0]); ok {
-			minutes = n
-			work = work[1:]
-		}
-	}
-
-	var targetToken string
-	if command == msgHandleGroupText05 {
-		// With a reply, every argument is the reason. Without a reply, accept
-		// `اخطار <reason> @username` and `اخطار <numeric-id> <reason>`.
-		if len(work) == 0 {
-			return target, 0, "", errors.New(msgParseCommandTarget02)
-		}
-		targetIndex := -1
-		for i, token := range work {
-			if strings.HasPrefix(token, "@") {
-				targetIndex = i
-				break
-			}
-		}
-		if targetIndex < 0 {
-			for i, token := range work {
-				if isNumericToken(token) {
-					targetIndex = i
-					break
-				}
-			}
-		}
-		if targetIndex < 0 && len(work) == 1 && validGroupUsername(work[0]) {
-			targetIndex = 0
-		}
-		if targetIndex < 0 {
-			return target, 0, "", errors.New(msgParseCommandTarget03)
-		}
-		targetToken = work[targetIndex]
-		reasonParts := append([]string(nil), work[:targetIndex]...)
-		reasonParts = append(reasonParts, work[targetIndex+1:]...)
-		reason = strings.TrimSpace(strings.Join(reasonParts, " "))
-	} else {
-		if len(work) == 0 {
-			return target, minutes, "", errors.New(msgParseCommandTarget04)
-		}
-		targetToken = strings.TrimSpace(work[len(work)-1])
-	}
-
-	if strings.HasPrefix(targetToken, "@") || validGroupUsername(targetToken) && !isNumericToken(targetToken) {
-		username := strings.TrimPrefix(targetToken, "@")
-		m, err := repo.FindMemberByUsername(ctx, username)
-		if err != nil {
-			known, lookupErr := h.owners.FindBotUserByUsername(ctx, username)
-			if lookupErr != nil {
-				return target, 0, "", errors.New(msgParseCommandTarget05)
-			}
-			m = Member{TelegramID: known.TelegramID, Username: known.Username, Name: strings.TrimSpace(known.FirstName + " " + known.LastName)}
-			_ = repo.UpsertMember(ctx, m)
-		}
-		target = m
-	} else {
-		id, ok := parsePositiveMinutes(targetToken)
-		if !ok {
-			return target, 0, "", errors.New(msgParseCommandTarget06)
-		}
-		target = Member{TelegramID: id}
-		if m, lookupErr := repo.FindMemberByID(ctx, id); lookupErr == nil {
-			target = m
-		}
-	}
-	return target, minutes, reason, nil
 }
 
 func normalizeTelegramDigits(value string) string {
@@ -752,67 +540,6 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 	return messageUserMuted(memberDisplay(target)), nil
 }
 
-func (h *Handler) applyUnban(ctx context.Context, groupID int64, repo *ModerationRepository, actorID int64, role string, target Member) (string, error) {
-	previous, err := repo.FindSchedule(ctx, "unban", target.TelegramID)
-	if err != nil {
-		return "", fmt.Errorf(msgApplyUnban01, err)
-	}
-	if err := repo.CancelSchedule(ctx, "unban", target.TelegramID); err != nil {
-		return "", fmt.Errorf(msgApplyUnban02, err)
-	}
-	if err := h.bot.Unban(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID}, true); err != nil {
-		if previous != nil {
-			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
-		}
-		return "", fmt.Errorf(msgApplyUnban03, err)
-	}
-	_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "unban", TargetID: target.TelegramID, Username: target.Username, Details: "manual unban"})
-	return messageUserUnbanned(memberDisplay(target)), nil
-}
-
-func (h *Handler) applyUnmute(ctx context.Context, groupID int64, repo *ModerationRepository, actorID int64, role string, target Member) (string, error) {
-	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID})
-	if err != nil {
-		return "", errors.New(msgTargetMembershipUnknown)
-	}
-	if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
-		return "", errors.New(msgTargetNotInGroup)
-	}
-	if member.Role == tele.Creator || member.Role == tele.Administrator {
-		return "", errors.New(msgApplyUnmute01)
-	}
-
-	snapshot, err := repo.FindMutePermissionSnapshot(ctx, target.TelegramID)
-	if err != nil {
-		return "", fmt.Errorf(msgApplyUnmute02, err)
-	}
-	if snapshot == nil {
-		// Never guess from current group defaults: they may have changed since
-		// the mute, and doing so could grant or remove permissions incorrectly.
-		return "", errors.New(msgApplyUnmute03)
-	}
-	restoreRights := rightsFromMuteSnapshot(*snapshot)
-
-	previous, err := repo.FindSchedule(ctx, "unmute", target.TelegramID)
-	if err != nil {
-		return "", fmt.Errorf(msgApplyUnmute04, err)
-	}
-	if err := repo.CancelSchedule(ctx, "unmute", target.TelegramID); err != nil {
-		return "", fmt.Errorf(msgApplyUnmute05, err)
-	}
-	if err := h.bot.Restrict(&tele.Chat{ID: groupID}, &tele.ChatMember{User: &tele.User{ID: target.TelegramID}, Rights: restoreRights}); err != nil {
-		if previous != nil {
-			_ = repo.Schedule(ctx, previous.Type, previous.UserID, previous.ActorID, previous.ExecuteAtUnix)
-		}
-		return "", fmt.Errorf(msgApplyUnmute06, err)
-	}
-	if err := repo.DeleteMutePermissionSnapshot(ctx, target.TelegramID); err != nil {
-		return "", fmt.Errorf(msgApplyUnmute07, err)
-	}
-	_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: "unmute", TargetID: target.TelegramID, Username: target.Username, Details: "restored saved pre-mute permissions"})
-	return messageUserUnmuted(memberDisplay(target)), nil
-}
-
 func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 	if targetID <= 0 {
 		return errors.New(msgEnsureTargetCanBeModerated01)
@@ -828,21 +555,6 @@ func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 		return errors.New(msgEnsureTargetCanBeModerated02)
 	}
 	return nil
-}
-
-func (h *Handler) ensureTargetIsGroupMember(groupID, targetID int64) error {
-	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: targetID})
-	if err != nil {
-		return errors.New(msgTargetMembershipUnknown)
-	}
-	if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
-		return errors.New(msgTargetNotInGroup)
-	}
-	return nil
-}
-
-func (h *Handler) logGroupAction(ctx context.Context, repo *ModerationRepository, actorID int64, role, action string, target Member, details string) {
-	_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: action, TargetID: target.TelegramID, Username: target.Username, Details: details})
 }
 
 func (h *Handler) replyGroup(c tele.Context, message string) error {
@@ -878,27 +590,6 @@ func (h *Handler) scheduleGroupMessageDeletion(message *tele.Message, delay time
 				"group_id", message.Chat.ID, "message_id", message.ID, "error", err)
 		}
 	})
-}
-
-func formatModerationMembers(title string, members []Member) string {
-	var b strings.Builder
-	b.WriteString("<b>" + html.EscapeString(title) + "</b>")
-	if len(members) == 0 {
-		b.WriteString(msgFormatModerationMembers01)
-		return b.String()
-	}
-	for i, m := range members {
-		fmt.Fprintf(&b, "\n\n%d. %s\n🆔 <code>%d</code>", i+1, html.EscapeString(memberDisplay(m)), m.TelegramID)
-		if m.Username != "" {
-			fmt.Fprintf(&b, "\n🔗 @%s", html.EscapeString(m.Username))
-		}
-		if m.ExpiresAtUnix != nil {
-			fmt.Fprintf(&b, msgFormatModerationMembers02, formatJalaliDateTime(*m.ExpiresAtUnix))
-		} else if strings.Contains(title, msgFormatModerationMembers03) {
-			b.WriteString(msgFormatModerationMembers04)
-		}
-	}
-	return b.String()
 }
 
 func memberDisplay(m Member) string {
