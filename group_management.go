@@ -2088,15 +2088,16 @@ func GroupManagementMenu() *tele.ReplyMarkup {
 }
 
 func WelcomeIntroMenu(enabled bool) *tele.ReplyMarkup {
-	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
+	m := &tele.ReplyMarkup{}
 	label := "خوش آمدگویی ❌"
 	if enabled {
 		label = "خوش آمدگویی ✅"
 	}
-	m.Reply(
-		m.Row(styled(m, label, tele.ButtonStyleSuccess)),
-		m.Row(styled(m, OwnerGroupSettingsBack, tele.ButtonStyleDanger)),
-	)
+	toggle := m.Data(label, "ga:welcome:toggle", "")
+	toggle.Style = tele.ButtonStylePrimary
+	back := m.Data("◀ بازگشت", "ga:welcome:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(toggle), m.Row(back))
 	return m
 }
 
@@ -2130,6 +2131,52 @@ func GreetingFlowKeyboard() *tele.ReplyMarkup {
 func (h *Handler) sendGroupManagementMenu(c tele.Context, ctx context.Context, owner Owner) error {
 	body := msgGroupManagementIntro + "\n\n" + h.groupDashboard(ctx, owner)
 	return c.Send(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: GroupManagementMenu()})
+}
+
+func (h *Handler) toggleWelcomeIntro(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	owner, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
+	if err != nil || !owner.Active {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, owner.GroupChatID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	next := "on"
+	if enabled {
+		next = "off"
+	}
+	if err := repo.setGroupSetting(ctx, "welcome_enabled", next); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	if next == "on" {
+		return h.sendGreetingSettings(c, owner.GroupChatID, "welcome")
+	}
+	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: WelcomeIntroMenu(false)})
+}
+
+func (h *Handler) backFromWelcomeIntro(c tele.Context) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	owner, err := h.owners.FindByTelegramID(ctx, c.Sender().ID)
+	if err != nil || !owner.Active {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.sendGroupManagementMenu(c, ctx, owner)
 }
 
 func (h *Handler) sendWelcomeIntro(c tele.Context, groupID int64) error {
