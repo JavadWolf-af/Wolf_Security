@@ -332,6 +332,8 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.cancelWelcomeMediaInput(c, false)
 	case data == "ga:welcome:media:back":
 		return h.cancelWelcomeMediaInput(c, true)
+	case data == "ga:welcome:preview":
+		return h.previewWelcomeMessage(c)
 	case strings.HasPrefix(data, "ga:welcome:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این گزینه در مرحله بعد تنظیم می‌شود."})
 	case data == "ga:advanced:welcome:back":
@@ -535,9 +537,7 @@ func normalWelcomeMarkup(enabled, hasMedia bool) *tele.ReplyMarkup {
 	}
 	editMessage := m.Data(editLabel, "ga:welcome:media:open", "")
 	editMessage.Style = editStyle
-	joinMode := m.Data("🔗 خوش‌آمدگویی به: عضویت با لینک", "ga:welcome:placeholder:join-mode", "")
-	joinMode.Style = tele.ButtonStylePrimary
-	preview := m.Data("👁 مشاهده پیام خوش‌آمد", "ga:welcome:placeholder:preview", "")
+	preview := m.Data("👁 مشاهده پیام خوش‌آمد", "ga:welcome:preview", "")
 	preview.Style = tele.ButtonStylePrimary
 	autoDelete := m.Data("🗑 حذف خودکار خوش‌آمد: غیرفعال", "ga:welcome:placeholder:auto-delete", "")
 	autoDelete.Style = tele.ButtonStylePrimary
@@ -547,7 +547,6 @@ func normalWelcomeMarkup(enabled, hasMedia bool) *tele.ReplyMarkup {
 	m.Inline(
 		m.Row(welcome),
 		m.Row(editMessage),
-		m.Row(joinMode),
 		m.Row(preview),
 		m.Row(autoDelete),
 		m.Row(back),
