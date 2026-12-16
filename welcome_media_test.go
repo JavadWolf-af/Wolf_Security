@@ -56,7 +56,7 @@ func TestRejectedWelcomeMediaKinds(t *testing.T) {
 func TestPanelWidthTextWithWidth(t *testing.T) {
 	body := "<b>عنوان</b>\nمتن"
 	got := panelWidthTextWithWidth(body, 46)
-	if strings.Contains(got, "\\\\n") {
+	if strings.Contains(got, "\\n") {
 		t.Fatalf("panel contains a literal escaped newline: %q", got)
 	}
 	lines := strings.Split(got, "\n")
