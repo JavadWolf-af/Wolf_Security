@@ -1168,6 +1168,22 @@ func migrateGroup(ctx context.Context, db *sql.DB) error {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			INDEX idx_members_username (username)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS force_add_invite_links (
+			invite_link VARCHAR(512) NOT NULL PRIMARY KEY,
+			inviter_id BIGINT NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			INDEX idx_force_add_inviter (inviter_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS force_add_invited_members (
+			invited_user_id BIGINT NOT NULL PRIMARY KEY,
+			inviter_id BIGINT NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			INDEX idx_force_add_invited_by (inviter_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS force_add_completions (
+			inviter_id BIGINT NOT NULL PRIMARY KEY,
+			completed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		`CREATE TABLE IF NOT EXISTS group_filter_config (
 			id TINYINT PRIMARY KEY,
 			action_mode VARCHAR(24) NOT NULL DEFAULT '',
