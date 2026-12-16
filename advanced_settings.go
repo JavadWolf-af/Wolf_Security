@@ -109,9 +109,11 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	mandatory.Style = tele.ButtonStylePrimary
 	forceAdd := m.Data("👥 ادد اجباری", "ga:forceadd:open", "")
 	forceAdd.Style = tele.ButtonStylePrimary
+	welcome := m.Data("👋 خوش‌آمدگویی", "ga:welcome:open", "")
+	welcome.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd, welcome), m.Row(back))
 	return m
 }
 
@@ -309,6 +311,13 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.toggleIdentityVerification(c, identityIncomingEnabledKey, true)
 	case data == "ga:id:back":
 		return h.showIdentityVerification(c)
+	case data == "ga:welcome:open":
+		return h.showAdvancedWelcomeIntro(c)
+	case data == "ga:advanced:welcome:toggle":
+		return h.toggleAdvancedWelcomeIntro(c)
+	case data == "ga:advanced:welcome:back":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showAdvancedSettings(c)
 	case data == "ga:welcome:toggle":
 		return h.toggleWelcomeIntro(c)
 	case data == "ga:welcome:back":
@@ -450,3 +459,71 @@ func (h *Handler) handleTemporaryMedia(c tele.Context) error {
 }
 
 var _ = sql.ErrNoRows
+
+
+func advancedWelcomeIntroMarkup(enabled bool) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	label := "خوش آمدگویی ❌"
+	if enabled {
+		label = "خوش آمدگویی ✅"
+	}
+	toggle := m.Data(label, "ga:advanced:welcome:toggle", "")
+	toggle.Style = tele.ButtonStylePrimary
+	back := m.Data("◀ بازگشت", "ga:advanced:welcome:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(toggle), m.Row(back))
+	return m
+}
+
+func (h *Handler) showAdvancedWelcomeIntro(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	enabled, err := groupGreetingEnabled(ctx, NewModerationRepository(db), "welcome_enabled")
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
+	return c.Edit(body, &tele.SendOptions{ReplyMarkup: advancedWelcomeIntroMarkup(enabled)})
+}
+
+func (h *Handler) toggleAdvancedWelcomeIntro(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	next := "on"
+	if enabled {
+		next = "off"
+	}
+	if err := repo.setGroupSetting(ctx, "welcome_enabled", next); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	body := "• در این بخش شما قادر هستید\nخوش‌آمدگویی را بر اساس سلیقه خود تنظیم کنید!"
+	return c.Edit(body, &tele.SendOptions{ReplyMarkup: advancedWelcomeIntroMarkup(next == "on")})
+}
