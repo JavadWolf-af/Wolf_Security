@@ -188,11 +188,11 @@ func (h *Handler) enforceAntiTabchi(c tele.Context) (bool, error) {
 	var repeats int
 	_ = db.QueryRowContext(ctx,`SELECT COUNT(*) FROM anti_tabchi_message_events WHERE user_id=? AND message_hash=? AND created_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)`,c.Sender().ID,hash).Scan(&repeats)
 	_, _ = db.ExecContext(ctx,`INSERT INTO anti_tabchi_message_events (user_id,message_hash) VALUES (?,?)`,c.Sender().ID,hash)
-	if repeats >= 2 { score += 3; reason = "ارسال پیام تکراری" }
+	if repeats >= 2 { if score < 4 { score = 4 }; reason = "ارسال پیام تکراری" }
 	_, _ = db.ExecContext(ctx,`DELETE FROM anti_tabchi_message_events WHERE created_at < DATE_SUB(NOW(), INTERVAL 1 DAY)`)
 	if advancedSetting(ctx,repo,antiTabchiTriggerKey,"message") == "join" {
 		var joined time.Time
-		if e := db.QueryRowContext(ctx,`SELECT joined_at FROM members WHERE telegram_id=?`,c.Sender().ID).Scan(&joined); e == nil && time.Since(joined) > 10*time.Minute {
+		if e := db.QueryRowContext(ctx,`SELECT updated_at FROM members WHERE telegram_id=?`,c.Sender().ID).Scan(&joined); e == nil && time.Since(joined) > 10*time.Minute {
 			// In join-trigger mode, only the first ten minutes after joining are scored.
 			score = 0
 		}
