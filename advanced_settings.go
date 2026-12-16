@@ -318,10 +318,6 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:advanced:welcome:back":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showAdvancedSettings(c)
-	case data == "ga:welcome:toggle":
-		return h.toggleWelcomeIntro(c)
-	case data == "ga:welcome:back":
-		return h.backFromWelcomeIntro(c)
 	case data == "ga:forceadd:open":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showForceAdd(c)
