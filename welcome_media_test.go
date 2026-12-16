@@ -53,4 +53,17 @@ func TestRenderWelcomeCaptionReplacesPlaceholders(t *testing.T) {
 	if !strings.Contains(got, "Ali Test") || !strings.Contains(got, "My Group") {
 		t.Fatalf("caption does not contain user and group names: %q", got)
 	}
+	if !strings.Contains(got, "۱۴۰۵/۰۹/۲۵") || !strings.Contains(got, "۱۶:۰۴") {
+		t.Fatalf("date/time must be Solar Hijri with Persian digits in Tehran time: %q", got)
+	}
+}
+
+func TestGregorianToJalali(t *testing.T) {
+	jy, jm, jd := gregorianToJalali(2026, 12, 16)
+	if jy != 1405 || jm != 9 || jd != 25 {
+		t.Fatalf("gregorianToJalali(2026-12-16) = %04d/%02d/%02d, want 1405/09/25", jy, jm, jd)
+	}
+	if got := persianDigits("1405/09/25 16:04"); got != "۱۴۰۵/۰۹/۲۵ ۱۶:۰۴" {
+		t.Fatalf("persianDigits() = %q", got)
+	}
 }
