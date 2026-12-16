@@ -115,7 +115,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	warnings := m.Data("⚠️ تنظیم اخطار", "ga:warnings:open", "")
 	warnings.Style = tele.ButtonStylePrimary
 
-	antiTabchi := m.Data("📚 ضد تبچی", "ga:placeholder:anti-tabchi", "")
+	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
 	strict := m.Data("✂️ سختگیرانه", "ga:placeholder:strict", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
 	autoLock := m.Data("✅ قفل خودکار", "ga:placeholder:auto-lock", "")
@@ -644,6 +644,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return c.Edit("〽️ <b>تنظیمات پیشرفته بخش دوم:</b>", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsSecondPageMarkup()})
 	case data == "ga:advanced:page:1":
 		return h.showAdvancedSettings(c)
+	case data == "ga:anti-tabchi:open":
+		return h.showAntiTabchi(c)
+	case strings.HasPrefix(data, "ga:anti-tabchi:"):
+		return h.handleAntiTabchiCallback(c, data)
 	case strings.HasPrefix(data, "ga:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
 	case data == "ga:back":
