@@ -206,7 +206,7 @@ func (h *Handler) showWarningSettings(c tele.Context) error {
 	if err != nil || muteMinutes < 1 || muteMinutes > maxWarningTemporaryMuteMinutes {
 		muteMinutes = defaultWarningTemporaryMuteMinutes
 	}
-	body := "⚠️ <b>تنظیم اخطار</b>\\n\\nدر این بخش شما قادر هستید تعداد اخطار و حالت اخطار را تنظیم کنید."
+	body := "⚠️ <b>تنظیم اخطار</b>\n\nدر این بخش شما قادر هستید تعداد اخطار و حالت اخطار را تنظیم کنید."
 	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: warningSettingsMarkup(count, mode, muteMinutes)})
 }
 
