@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	antiTabchiURLPattern = regexp.MustCompile(`(?i)(https?://|www\.|t\.me/|telegram\.me/|@[a-z][a-z0-9_]{4,})`)
+	antiTabchiURLPattern = regexp.MustCompile(`(?i)(?:https?://|www\.|t\.me/|telegram\.me/|@[a-z][a-z0-9_]{4,})[^\s]*`)
 	antiTabchiInvitePattern = regexp.MustCompile(`(?i)(t\.me/\+|t\.me/joinchat|telegram\.me/joinchat|joinchat/)`)
 	antiTabchiPromoPattern = regexp.MustCompile(`(?i)(تبلیغ|تبچی|عضو شو|عضویت|فروش|خرید|تخفیف|کلیک کن|ثبت.?نام|کانال ما|گروه ما|دنبال کنید|join us|subscribe|discount|promotion|buy now|follow us)`)
 )
