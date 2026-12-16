@@ -170,8 +170,11 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 				label = "✓ " + label
 			}
 			btn := m.Data(label, "lock:"+strconv.Itoa(page)+":"+item.Key, "toggle")
-			// Keep every lock button blue, including enabled locks.
-			btn.Style = tele.ButtonStylePrimary
+			if err == nil && value == "on" {
+				btn.Style = tele.ButtonStyleSuccess
+			} else {
+				btn.Style = tele.ButtonStylePrimary
+			}
 			row = append(row, btn)
 		}
 		rows = append(rows, m.Row(row...))
