@@ -134,6 +134,14 @@ func (h *Handler) toggleForceAdd(c tele.Context) error {
 	if active {
 		next, notice = "off", "قفل اد اجباری غیرفعال شد."
 	} else {
+		if h.bot.Me == nil {
+			return c.Respond(&tele.CallbackResponse{Text: "اطلاعات ربات در دسترس نیست.", ShowAlert: true})
+		}
+		botMember, memberErr := h.bot.ChatMemberOf(c.Chat(), h.bot.Me)
+		if memberErr != nil || botMember == nil || (botMember.Role != tele.Administrator && botMember.Role != tele.Creator) ||
+			!botMember.Rights.CanDeleteMessages || !botMember.Rights.CanInviteUsers {
+			return c.Respond(&tele.CallbackResponse{Text: "برای فعال‌سازی ادد اجباری، ربات باید مدیر گروه باشد و دسترسی «حذف پیام‌ها» و «دعوت کاربران» داشته باشد.", ShowAlert: true})
+		}
 		if err := ensureForceAddTables(ctx, db); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "آماده‌سازی شمارش دعوت‌ها ناموفق بود."})
 		}
