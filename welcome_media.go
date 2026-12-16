@@ -214,50 +214,6 @@ func jalaliDate(t time.Time) string {
 	return persianDigits(fmt.Sprintf("%04d/%02d/%02d", jy, jm, jd))
 }
 
-func persianDigits(value string) string {
-	return strings.NewReplacer(
-		"0", "۰", "1", "۱", "2", "۲", "3", "۳", "4", "۴",
-		"5", "۵", "6", "۶", "7", "۷", "8", "۸", "9", "۹",
-	).Replace(value)
-}
-
-func gregorianToJalali(gy, gm, gd int) (jy, jm, jd int) {
-	gDaysInMonth := [...]int{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
-	gy -= 1600
-	gm--
-	gd--
-	gDayNo := 365*gy + (gy+3)/4 - (gy+99)/100 + (gy+399)/400
-	for i := 0; i < gm; i++ {
-		gDayNo += gDaysInMonth[i]
-	}
-	if gm > 1 && isGregorianLeapYear(gy+1600) {
-		gDayNo++
-	}
-	gDayNo += gd
-
-	jDayNo := gDayNo - 79
-	jNp := jDayNo / 12053
-	jDayNo %= 12053
-	jy = 979 + 33*jNp + 4*(jDayNo/1461)
-	jDayNo %= 1461
-	if jDayNo >= 366 {
-		jy += (jDayNo - 1) / 365
-		jDayNo = (jDayNo - 1) % 365
-	}
-	if jDayNo < 186 {
-		jm = 1 + jDayNo/31
-		jd = 1 + jDayNo%31
-	} else {
-		jm = 7 + (jDayNo-186)/30
-		jd = 1 + (jDayNo-186)%30
-	}
-	return
-}
-
-func isGregorianLeapYear(year int) bool {
-	return year%4 == 0 && (year%100 != 0 || year%400 == 0)
-}
-
 func (h *Handler) sendWelcomeForMember(ctx context.Context, chat *tele.Chat, user *tele.User) error {
 	return h.sendWelcomeMessage(ctx, chat, user, true)
 }
