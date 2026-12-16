@@ -606,6 +606,7 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	editMessage.Style = editStyle
 	preview := m.Data("👁 مشاهده پیام خوش‌آمد", "ga:welcome:preview", "")
 	preview.Style = tele.ButtonStylePrimary
+
 	autoDeleteLabel := "✖ حذف خودکار خوش‌آمدگویی: غیرفعال"
 	autoDeleteStyle := tele.ButtonStylePrimary
 	if autoDeleteEnabled {
@@ -614,9 +615,9 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	}
 	autoDelete := m.Data(autoDeleteLabel, "ga:welcome:auto-delete:toggle", "")
 	autoDelete.Style = autoDeleteStyle
-
 	back := m.Data("◀ بازگشت", "ga:welcome:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
+
 	if autoDeleteEnabled {
 		timeButton := m.Data("⏱ زمان حذف: "+formatWelcomeAutoDeleteDuration(autoDeleteSeconds), "ga:welcome:auto-delete:noop", "")
 		timeButton.Style = tele.ButtonStylePrimary
@@ -633,7 +634,6 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	}
 	return m
 }
-
 
 func (h *Handler) sendNormalWelcomePanel(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
