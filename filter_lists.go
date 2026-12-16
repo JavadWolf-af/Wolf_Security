@@ -463,11 +463,11 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 				if parseErr != nil || muteMinutes < 1 || muteMinutes > maxWarningMuteAfterEachMinutes {
 					muteMinutes = defaultWarningMuteAfterEachMinutes
 				}
-				muteMessage, muteErr := h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning_each", member, int64(muteMinutes))
+				_, muteErr := h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning_each", member, int64(muteMinutes))
 				if muteErr != nil {
-					response += "\\n⚠️ سکوت موقت پس از اخطار اجرا نشد: " + muteErr.Error()
+					response += "\n⚠️ سکوت موقت پس از اخطار اجرا نشد: " + muteErr.Error()
 				} else {
-					response += "\\n🔇 کاربر پس از این اخطار به مدت " + formatWarningMuteDuration(muteMinutes) + " سکوت شد."
+					response += "\n🔇 کاربر پس از این اخطار به مدت " + formatWarningMuteDuration(muteMinutes) + " سکوت شد."
 				}
 			}
 			break
@@ -494,11 +494,11 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 				if parseErr != nil || muteMinutes < 1 || muteMinutes > maxWarningMuteAfterEachMinutes {
 					muteMinutes = defaultWarningMuteAfterEachMinutes
 				}
-				muteMessage, muteErr := h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning_each", member, int64(muteMinutes))
+				_, muteErr := h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning_each", member, int64(muteMinutes))
 				if muteErr != nil {
-					response += "\\n⚠️ سکوت موقت پس از اخطار اجرا نشد: " + muteErr.Error()
+					response += "\n⚠️ سکوت موقت پس از اخطار اجرا نشد: " + muteErr.Error()
 				} else {
-					response += "\\n🔇 کاربر پس از این اخطار به مدت " + formatWarningMuteDuration(muteMinutes) + " سکوت شد."
+					response += "\n🔇 کاربر پس از این اخطار به مدت " + formatWarningMuteDuration(muteMinutes) + " سکوت شد."
 				}
 			}
 			break
