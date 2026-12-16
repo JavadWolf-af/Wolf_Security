@@ -555,6 +555,23 @@ func normalWelcomeMarkup(enabled, hasMedia bool) *tele.ReplyMarkup {
 	return m
 }
 
+func (h *Handler) sendNormalWelcomePanel(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Send("دسترسی ندارید.") }
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Send("خطا در دریافت تنظیمات گروه.") }
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
+	if err != nil { return c.Send(msgGreetingSettingsFailed) }
+	_, fileID := readWelcomeMedia(ctx, repo)
+	body := "<b>متن پیش‌فرض خوش‌آمدگویی</b>\\n\\n" + defaultWelcomeCaption
+	if fileID != "" { body += "\\n\\n<i>رسانه خوش‌آمدگویی ثبت شده است.</i>" }
+	_, err = c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "")})
+	return err
+}
+
 func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
