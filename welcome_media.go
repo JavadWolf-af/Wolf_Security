@@ -12,7 +12,7 @@ import (
 
 const (
 	welcomeMediaSettingKey = "welcome_media"
-	defaultWelcomeCaption = "❄️🧊 سلام {نام کاربر} عزیز!\n\n☃️ به گروه {نام گروه} خوش اومدی! 💙\n\n❄️🤍 زمستونت برفی و دلت گرم! 🤍❄️\n\n🗓️ {تاریخ}\n⏰ {ساعت}"
+	defaultWelcomeCaption = "❄️🧊 سلام {نام کاربر} عزیز!\n\n☃️ به گروه {نام گروه} خوش اومدی! 💙\n\n❄️🤍 زمستونت برفی و دلت گرم! 🤍\n\n🗓️ {تاریخ}\n⏰ {ساعت}"
 )
 
 func welcomeMediaFromMessage(msg *tele.Message) (string, string) {
