@@ -163,7 +163,7 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 		return true, c.Send(msgGreetingSettingsFailed)
 	}
 	h.clearOwnerAction(c.Sender().ID)
-	if _, err := c.Send("✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد."); err != nil {
+	if err := c.Send("✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد."); err != nil {
 		return true, err
 	}
 	if err := sendWelcomeMediaPreview(c, kind, fileID); err != nil {
@@ -178,25 +178,25 @@ func sendWelcomeMediaPreview(c tele.Context, kind, fileID string) error {
 	opts := &tele.SendOptions{ParseMode: tele.ModeHTML}
 	switch kind {
 	case "photo":
-		_, err := c.Send(&tele.Photo{File: file, Caption: caption}, opts); return err
+		return c.Send(&tele.Photo{File: file, Caption: caption}, opts)
 	case "animation":
-		_, err := c.Send(&tele.Animation{File: file, Caption: caption}, opts); return err
+		return c.Send(&tele.Animation{File: file, Caption: caption}, opts)
 	case "video":
-		_, err := c.Send(&tele.Video{File: file, Caption: caption}, opts); return err
+		return c.Send(&tele.Video{File: file, Caption: caption}, opts)
 	case "document":
-		_, err := c.Send(&tele.Document{File: file, Caption: caption}, opts); return err
+		return c.Send(&tele.Document{File: file, Caption: caption}, opts)
 	case "audio":
-		_, err := c.Send(&tele.Audio{File: file, Caption: caption}, opts); return err
+		return c.Send(&tele.Audio{File: file, Caption: caption}, opts)
 	case "voice":
-		_, err := c.Send(&tele.Voice{File: file, Caption: caption}, opts); return err
+		return c.Send(&tele.Voice{File: file, Caption: caption}, opts)
 	case "sticker":
-		if _, err := c.Send(&tele.Sticker{File: file}); err != nil { return err }
-		_, err := c.Send(caption, opts); return err
+		if err := c.Send(&tele.Sticker{File: file}); err != nil { return err }
+		return c.Send(caption, opts)
 	case "video_note":
-		if _, err := c.Send(&tele.VideoNote{File: file}); err != nil { return err }
-		_, err := c.Send(caption, opts); return err
+		if err := c.Send(&tele.VideoNote{File: file}); err != nil { return err }
+		return c.Send(caption, opts)
 	default:
-		_, err := c.Send(caption, opts); return err
+		return c.Send(caption, opts)
 	}
 }
 
