@@ -165,8 +165,6 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int) *te
 	permanentMute.Style = permanentMuteStyle
 	temporaryMute := m.Data(temporaryMuteLabel, "ga:warnings:mode:temporary_mute", "")
 	temporaryMute.Style = temporaryMuteStyle
-	muteAfterEach := m.Data("سکوت بعد از هر اخطار: غیرفعال", "ga:warnings:mode:mute_after_warning", "")
-	muteAfterEach.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:warnings:back", "")
 	back.Style = tele.ButtonStyleDanger
 
@@ -180,7 +178,7 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int) *te
 		plusHour := m.Data(">>", "ga:warnings:mute-time:60", "")
 		rows = append(rows, m.Row(duration), m.Row(minusHour, minusTen, plusTen, plusHour))
 	}
-	rows = append(rows, m.Row(muteAfterEach), m.Row(back))
+	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
 	return m
 }
@@ -208,7 +206,7 @@ func (h *Handler) showWarningSettings(c tele.Context) error {
 	if err != nil || muteMinutes < 1 || muteMinutes > maxWarningTemporaryMuteMinutes {
 		muteMinutes = defaultWarningTemporaryMuteMinutes
 	}
-	body := "⚠️ <b>تنظیم اخطار</b>\n\nدر این بخش شما قادر هستید تعداد اخطار و حالت اخطار را تنظیم کنید."
+	body := "⚠️ <b>تنظیم اخطار</b>\\n\\nدر این بخش شما قادر هستید تعداد اخطار و حالت اخطار را تنظیم کنید."
 	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: warningSettingsMarkup(count, mode, muteMinutes)})
 }
 
@@ -269,7 +267,8 @@ func (h *Handler) adjustWarningCount(c tele.Context, delta int) error {
 	}
 	if delta > 0 && count < int(^uint(0)>>1) {
 		count++
-	} else if delta < 0 {		count--
+	} else if delta < 0 {
+		count--
 	}
 	if err := repo.setGroupSetting(ctx, warningCountSettingKey, strconv.Itoa(count)); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
@@ -468,7 +467,8 @@ func (h *Handler) toggleWelcomeAutoDelete(c tele.Context) error {
 	value := "on"
 	if advancedSettingOn(ctx, repo, welcomeAutoDeleteEnabledKey) {
 		value = "off"
-	}	if err := repo.setGroupSetting(ctx, welcomeAutoDeleteEnabledKey, value); err != nil {
+	}
+	if err := repo.setGroupSetting(ctx, welcomeAutoDeleteEnabledKey, value); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
 	}
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
@@ -547,9 +547,6 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.adjustWarningCount(c, -1)
 	case strings.HasPrefix(data, "ga:warnings:mode:"):
 		mode := strings.TrimPrefix(data, "ga:warnings:mode:")
-		if mode == "mute_after_warning" {
-			return c.Respond(&tele.CallbackResponse{Text: "تنظیم این گزینه در مرحله بعد انجام می‌شود.", ShowAlert: true})
-		}
 		if mode != "kick" && mode != "permanent_mute" && mode != "temporary_mute" {
 			return c.Respond(&tele.CallbackResponse{Text: "حالت انتخاب‌شده معتبر نیست."})
 		}
@@ -696,7 +693,8 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:time:")); if err != nil || (delta != -5 && delta != -1 && delta != 1 && delta != 5) { return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."}) }
 		return h.adjustTemporaryMediaTime(c, delta)
 	case data == "ga:user:toggle":
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)		defer cancel()
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
 		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
 		db, err := h.groups.Open(ctx, c.Chat().ID)
 		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات."}) }
@@ -895,7 +893,8 @@ func (h *Handler) enableNormalWelcome(c tele.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 	}
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil {
