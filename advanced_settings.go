@@ -568,8 +568,7 @@ func (h *Handler) sendNormalWelcomePanel(c tele.Context) error {
 	_, fileID := readWelcomeMedia(ctx, repo)
 	body := "<b>متن پیش‌فرض خوش‌آمدگویی</b>\\n\\n" + defaultWelcomeCaption
 	if fileID != "" { body += "\\n\\n<i>رسانه خوش‌آمدگویی ثبت شده است.</i>" }
-	_, err = c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "")})
-	return err
+	return c.Send(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: normalWelcomeMarkup(enabled, fileID != "")})
 }
 
 func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
