@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"html"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -326,7 +327,7 @@ func (h *Handler) enforceForceAdd(c tele.Context, mediaOnly bool) (bool, error) 
 	required := forceAddRequired(ctx, repo)
 	message := fmt.Sprintf("🌟 <b>به جمع دوستان گروه اضافه کن!</b>\n\n🐺 دوست عزیز، برای ارسال پیام در این گروه ابتدا باید <b>%d نفر</b> از دوستانت را به جمع ما دعوت کنی.\n\n👥 با دعوت اعضای جدید به رشد و پویایی گروه کمک می‌کنی.\n\n", required)
 	if linkErr == nil {
-		message += "🔗 <b>لینک اختصاصی دعوت تو:</b>\n<code>" + htmlEscape(link) + "</code>\n\n"
+		message += "🔗 <b>لینک اختصاصی دعوت تو:</b>\n<code>" + html.EscapeString(link) + "</code>\n\n"
 	} else {
 		h.log.Warn("create force-add invite link", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", linkErr)
 		message += "برای دعوت دوستان، آن‌ها را مستقیماً به گروه اضافه کن.\n\n"
