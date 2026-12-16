@@ -65,7 +65,9 @@ func welcomeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	} else {
 		add.Style = tele.ButtonStylePrimary
 	}
-	m.Inline(m.Row(add))
+	back := m.Data("◀ بازگشت", "ga:welcome:media:settings:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(add), m.Row(back))
 	return m
 }
 
