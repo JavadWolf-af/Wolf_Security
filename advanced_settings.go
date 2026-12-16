@@ -313,10 +313,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.showIdentityVerification(c)
 	case data == "ga:welcome:open":
 		return h.showAdvancedWelcomeIntro(c)
-	case data == "ga:welcome:normal":
-		return h.showNormalWelcomePanel(c)
-	case data == "ga:welcome:toggle", data == "ga:advanced:welcome:toggle":
-		return h.toggleNormalWelcome(c)
+	case data == "ga:welcome:normal", data == "ga:welcome:enable":
+		return h.enableNormalWelcome(c)
+	case data == "ga:welcome:toggle", data == "ga:advanced:welcome:toggle", data == "ga:welcome:disable":
+		return h.disableNormalWelcome(c)
 	case data == "ga:welcome:intro:back":
 		return h.showAdvancedWelcomeIntro(c)
 	case strings.HasPrefix(data, "ga:welcome:placeholder:"):
@@ -465,11 +465,9 @@ var _ = sql.ErrNoRows
 
 func advancedWelcomeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	normal := m.Data("🟡✓ خوش‌آمدگویی در حالت عادی", "ga:welcome:normal", "")
-	normal.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:advanced:welcome:back", "")
-	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(normal), m.Row(back))
+	disabled := m.Data("✖ خوش‌آمدگویی", "ga:welcome:enable", "")
+	disabled.Style = tele.ButtonStylePrimary
+	m.Inline(m.Row(disabled))
 	return m
 }
 
@@ -494,7 +492,7 @@ func normalWelcomeMarkup(enabled bool) *tele.ReplyMarkup {
 		welcomeLabel = "✓ خوش‌آمدگویی"
 		welcomeStyle = tele.ButtonStyleSuccess
 	}
-	welcome := m.Data(welcomeLabel, "ga:welcome:toggle", "")
+	welcome := m.Data(welcomeLabel, "ga:welcome:disable", "")
 	welcome.Style = welcomeStyle
 
 	editMessage := m.Data("✏️ تنظیم پیام خوش‌آمدگویی", "ga:welcome:placeholder:edit", "")
@@ -543,7 +541,7 @@ func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
 	})
 }
 
-func (h *Handler) toggleNormalWelcome(c tele.Context) error {
+func (h *Handler) enableNormalWelcome(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
 	}
@@ -556,20 +554,33 @@ func (h *Handler) toggleNormalWelcome(c tele.Context) error {
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
 	}
-	repo := NewModerationRepository(db)
-	enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
-	if err != nil {
-		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
-	}
-	next := "on"
-	if enabled {
-		next = "off"
-	}
-	if err := repo.setGroupSetting(ctx, "welcome_enabled", next); err != nil {
+	if err := NewModerationRepository(db).setGroupSetting(ctx, "welcome_enabled", "on"); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
 	}
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
 		return err
 	}
 	return h.showNormalWelcomePanel(c)
+}
+
+func (h *Handler) disableNormalWelcome(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
+	}
+	if err := NewModerationRepository(db).setGroupSetting(ctx, "welcome_enabled", "off"); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.showAdvancedWelcomeIntro(c)
 }
