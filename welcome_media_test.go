@@ -40,6 +40,19 @@ func TestWelcomeMediaFromMessage(t *testing.T) {
 	}
 }
 
+func TestRejectedWelcomeMediaKinds(t *testing.T) {
+	for _, kind := range []string{"video", "video_note"} {
+		if !isRejectedWelcomeMediaKind(kind) {
+			t.Errorf("kind %q should be rejected", kind)
+		}
+	}
+	for _, kind := range []string{"photo", "animation", "sticker", "document", "audio", "voice"} {
+		if isRejectedWelcomeMediaKind(kind) {
+			t.Errorf("kind %q should be accepted", kind)
+		}
+	}
+}
+
 func TestRenderWelcomeCaptionReplacesPlaceholders(t *testing.T) {
 	user := &tele.User{FirstName: "Ali", LastName: "Test"}
 	chat := &tele.Chat{Title: "My Group"}
@@ -52,5 +65,8 @@ func TestRenderWelcomeCaptionReplacesPlaceholders(t *testing.T) {
 	}
 	if !strings.Contains(got, "Ali Test") || !strings.Contains(got, "My Group") {
 		t.Fatalf("caption does not contain user and group names: %q", got)
+	}
+	if !strings.Contains(got, "۱۴۰۵/۰۹/۲۵") || !strings.Contains(got, "۱۶:۰۴") {
+		t.Fatalf("date/time must be Solar Hijri with Persian digits in Tehran time: %q", got)
 	}
 }

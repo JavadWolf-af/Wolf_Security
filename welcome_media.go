@@ -41,6 +41,10 @@ func welcomeMediaFromMessage(msg *tele.Message) (string, string) {
 	}
 }
 
+func isRejectedWelcomeMediaKind(kind string) bool {
+	return kind == "video" || kind == "video_note"
+}
+
 func readWelcomeMedia(ctx context.Context, repo *ModerationRepository) (string, string) {
 	value, err := repo.groupSetting(ctx, welcomeMediaSettingKey)
 	if err != nil {
@@ -152,8 +156,11 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 		return true, c.Send("دسترسی شما برای تنظیم خوش‌آمدگویی تأیید نشد.")
 	}
 	kind, fileID := welcomeMediaFromMessage(c.Message())
+	if isRejectedWelcomeMediaKind(kind) {
+		return true, c.Send("ارسال فیلم و ویدئوی گرد برای پیام خوش‌آمدگویی پذیرفته نیست. لطفاً عکس، استیکر، گیف یا فایل صوتی/سندی ارسال کنید.")
+	}
 	if kind == "" || fileID == "" {
-		return true, c.Send("لطفاً یک عکس، استیکر، گیف، ویدئو یا فایل رسانه‌ای معتبر ارسال کنید.")
+		return true, c.Send("لطفاً عکس، استیکر، گیف یا فایل صوتی/سندی معتبر ارسال کنید.")
 	}
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil {
@@ -166,38 +173,10 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 	if err := c.Send("✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد."); err != nil {
 		return true, err
 	}
-	if err := sendWelcomeMediaPreview(c, kind, fileID); err != nil {
+	if err := h.sendWelcomeMessage(ctx, c.Chat(), c.Sender(), false); err != nil {
 		return true, err
 	}
 	return true, h.sendNormalWelcomePanel(c)
-}
-
-func sendWelcomeMediaPreview(c tele.Context, kind, fileID string) error {
-	caption := renderWelcomeCaption(c.Sender(), c.Chat(), time.Now())
-	file := tele.File{FileID: fileID}
-	opts := &tele.SendOptions{ParseMode: tele.ModeHTML}
-	switch kind {
-	case "photo":
-		return c.Send(&tele.Photo{File: file, Caption: caption}, opts)
-	case "animation":
-		return c.Send(&tele.Animation{File: file, Caption: caption}, opts)
-	case "video":
-		return c.Send(&tele.Video{File: file, Caption: caption}, opts)
-	case "document":
-		return c.Send(&tele.Document{File: file, Caption: caption}, opts)
-	case "audio":
-		return c.Send(&tele.Audio{File: file, Caption: caption}, opts)
-	case "voice":
-		return c.Send(&tele.Voice{File: file, Caption: caption}, opts)
-	case "sticker":
-		if err := c.Send(&tele.Sticker{File: file}); err != nil { return err }
-		return c.Send(caption, opts)
-	case "video_note":
-		if err := c.Send(&tele.VideoNote{File: file}); err != nil { return err }
-		return c.Send(caption, opts)
-	default:
-		return c.Send(caption, opts)
-	}
 }
 
 func renderWelcomeCaption(user *tele.User, chat *tele.Chat, now time.Time) string {
@@ -222,13 +201,26 @@ func renderWelcomeCaption(user *tele.User, chat *tele.Chat, now time.Time) strin
 	caption := strings.NewReplacer(
 		"{نام کاربر}", html.EscapeString(name),
 		"{نام گروه}", html.EscapeString(groupName),
-		"{تاریخ}", local.Format("2006/01/02"),
-		"{ساعت}", local.Format("15:04"),
+		"{تاریخ}", jalaliDate(local),
+		"{ساعت}", persianDigits(local.Format("15:04")),
 	).Replace(defaultWelcomeCaption)
 	return caption
 }
 
+// jalaliDate converts a Gregorian date to the Solar Hijri calendar and formats
+// it with Persian digits. The conversion uses the 33-year Jalali leap cycle.
+func jalaliDate(t time.Time) string {
+	jy, jm, jd := gregorianToJalali(t.Year(), int(t.Month()), t.Day())
+	return persianDigits(fmt.Sprintf("%04d/%02d/%02d", jy, jm, jd))
+}
+
 func (h *Handler) sendWelcomeForMember(ctx context.Context, chat *tele.Chat, user *tele.User) error {
+	return h.sendWelcomeMessage(ctx, chat, user, true)
+}
+
+// sendWelcomeMessage is shared by real member welcomes and the owner's preview,
+// so both paths always render and deliver exactly the same configured message.
+func (h *Handler) sendWelcomeMessage(ctx context.Context, chat *tele.Chat, user *tele.User, requireEnabled bool) error {
 	if chat == nil || user == nil || user.IsBot {
 		return nil
 	}
@@ -237,14 +229,17 @@ func (h *Handler) sendWelcomeForMember(ctx context.Context, chat *tele.Chat, use
 		return err
 	}
 	repo := NewModerationRepository(db)
-	enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
-	if err != nil || !enabled {
-		return err
+	if requireEnabled {
+		enabled, err := groupGreetingEnabled(ctx, repo, "welcome_enabled")
+		if err != nil || !enabled {
+			return err
+		}
 	}
+
 	caption := renderWelcomeCaption(user, chat, time.Now())
 	kind, fileID := readWelcomeMedia(ctx, repo)
 	if fileID == "" {
-		_, err = h.bot.Send(chat, caption)
+		_, err = h.bot.Send(chat, caption, &tele.SendOptions{ParseMode: tele.ModeHTML})
 		return err
 	}
 	file := tele.File{FileID: fileID}
@@ -254,8 +249,6 @@ func (h *Handler) sendWelcomeForMember(ctx context.Context, chat *tele.Chat, use
 		_, err = h.bot.Send(chat, &tele.Photo{File: file, Caption: caption}, opts)
 	case "animation":
 		_, err = h.bot.Send(chat, &tele.Animation{File: file, Caption: caption}, opts)
-	case "video":
-		_, err = h.bot.Send(chat, &tele.Video{File: file, Caption: caption}, opts)
 	case "document":
 		_, err = h.bot.Send(chat, &tele.Document{File: file, Caption: caption}, opts)
 	case "audio":
@@ -263,20 +256,37 @@ func (h *Handler) sendWelcomeForMember(ctx context.Context, chat *tele.Chat, use
 	case "voice":
 		_, err = h.bot.Send(chat, &tele.Voice{File: file, Caption: caption}, opts)
 	case "sticker":
+		// Telegram stickers do not support captions. Keep the original sticker
+		// unchanged and send the welcome text as the following message.
 		_, err = h.bot.Send(chat, &tele.Sticker{File: file})
 		if err == nil {
 			_, err = h.bot.Send(chat, caption, opts)
 		}
-	case "video_note":
-		_, err = h.bot.Send(chat, &tele.VideoNote{File: file})
-		if err == nil {
-			_, err = h.bot.Send(chat, caption, opts)
-		}
 	default:
+		// Videos are intentionally not accepted for new welcome settings.
+		// If an old video value exists in the database, send the text only.
 		_, err = h.bot.Send(chat, caption, opts)
 	}
 	if err != nil {
 		return fmt.Errorf("send welcome message: %w", err)
 	}
 	return nil
+}
+
+// previewWelcomeMessage sends one real welcome message to the current group.
+// It uses the same sender as member joins, but does not require the feature to
+// be enabled so the preview remains usable while configuring the panel.
+func (h *Handler) previewWelcomeMessage(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.sendWelcomeMessage(ctx, c.Chat(), c.Sender(), false)
 }
