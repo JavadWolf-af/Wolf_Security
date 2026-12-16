@@ -137,7 +137,12 @@ func (h *Handler) handleGroupMembershipEvent(c tele.Context) error {
 	for i := range msg.UsersJoined {
 		addJoined(&msg.UsersJoined[i])
 	}
-	for _, u := range joined { cache(u) }
+	for _, u := range joined {
+		cache(u)
+		if err := h.sendWelcomeForMember(ctx, c.Chat(), u); err != nil {
+			h.log.Warn("send group welcome message", "group_id", c.Chat().ID, "user_id", u.ID, "error", err)
+		}
+	}
 	if msg.UserLeft != nil { cache(msg.UserLeft) }
 	return nil
 }
@@ -371,6 +376,8 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 			return h.handleExemptMemberInput(c, flow, msg.Text)
 		case "group_mandatory_destination", "group_mandatory_text":
 			return h.handleGroupMandatoryInput(c, flow, msg.Text)
+		case "welcome_media":
+			return c.Send("در انتظار دریافت رسانه خوش‌آمدگویی هستم. لطفاً عکس، استیکر، گیف یا رسانه مورد نظر را ارسال کنید.")
 		}
 	}
 	if strings.TrimSpace(msg.Text) == "پنل" || strings.TrimSpace(msg.Text) == "/panel" {
