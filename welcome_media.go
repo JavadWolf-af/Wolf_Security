@@ -118,6 +118,7 @@ func (h *Handler) beginWelcomeMediaInput(c tele.Context) error {
 		GroupID: c.Chat().ID,
 		Action:  "welcome_media",
 		Step:    "await_media",
+		PromptMessageID: c.Message().ID,
 	})
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
 		return err
@@ -168,6 +169,10 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 	}
 	if err := NewModerationRepository(db).setGroupSetting(ctx, welcomeMediaSettingKey, kind+"|"+fileID); err != nil {
 		return true, c.Send(msgGreetingSettingsFailed)
+	}
+	// Remove the upload prompt (including its Back/Cancel buttons) after media is received.
+	if flow.PromptMessageID > 0 {
+		h.scheduleGroupMessageDeletion(&tele.Message{ID: flow.PromptMessageID, Chat: c.Chat()}, time.Millisecond)
 	}
 	h.clearOwnerAction(c.Sender().ID)
 
