@@ -591,9 +591,6 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
-	if handled, err := h.handleGroupGreetingPhotoInput(c); handled {
-		return err
-	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if err := h.handleTemporaryMedia(c); err != nil { return err }
 		return h.cacheGroupSender(c)
@@ -627,9 +624,6 @@ func (h *Handler) handleCreatorDocument(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
-	}
-	if handled, err := h.handleGroupGreetingPhotoInput(c); handled {
-		return err
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if err := h.handleTemporaryMedia(c); err != nil { return err }
