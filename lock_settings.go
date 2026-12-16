@@ -58,7 +58,7 @@ func groupPanelInline() *tele.ReplyMarkup {
 	lists := m.Data(groupPanelLists, "gp:lists", "")
 	lists.Style = tele.ButtonStylePrimary
 	locks := m.Data(groupPanelLocks, "gp:locks:1", "")
-	locks.Style = tele.ButtonStyleSuccess
+	locks.Style = tele.ButtonStylePrimary
 	advanced := m.Data(groupPanelAdvanced, "gp:advanced", "")
 	advanced.Style = tele.ButtonStylePrimary
 	help := m.Data(groupPanelHelp, "gp:help", "")
@@ -170,11 +170,8 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 				label = "✓ " + label
 			}
 			btn := m.Data(label, "lock:"+strconv.Itoa(page)+":"+item.Key, "toggle")
-			if err == nil && value == "on" {
-				btn.Style = tele.ButtonStyleSuccess
-			} else {
-				btn.Style = tele.ButtonStylePrimary
-			}
+			// Keep every lock button blue, including enabled locks.
+			btn.Style = tele.ButtonStylePrimary
 			row = append(row, btn)
 		}
 		rows = append(rows, m.Row(row...))
@@ -838,10 +835,6 @@ func isGroupLockOn(ctx context.Context, repo *ModerationRepository, key string) 
 	return err == nil && strings.EqualFold(value, "on")
 }
 
-func lockDeniedText(label string) string {
-	return "⛔ ارسال «" + html.EscapeString(label) + "» در این گروه قفل است."
-}
-
 var _ = sql.ErrNoRows
 
 // groupMessageLockKey maps Telegram message fields and common text entities to
@@ -1001,8 +994,8 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 	}
 	for _, item := range keys {
 		if isGroupLockOn(ctx, repo, item.Key) {
+			// Silently remove content blocked by an enabled lock.
 			_ = c.Delete()
-			_, _ = h.bot.Send(c.Chat(), lockDeniedText(item.Label))
 			return true, nil
 		}
 	}
