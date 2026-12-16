@@ -64,13 +64,10 @@ func antiTreasonSettingsMarkup(ctx context.Context, repo *ModerationRepository) 
 	modeBtn.Style = tele.ButtonStylePrimary
 	rows = append(rows, m.Row(modeBtn))
 
-	// One stateful switch button, styled like the temporary-mute action.
+	// A compact switch selector: arrows flank the current action, with no
+	// numeric labels, matching the temporary-mute control style.
 	action := antiTreasonValue(ctx, repo, antiTreasonActionKey, "ban")
-	actionLabel := "🚫 نوع خیانت : بن"
-	if action == "mute" { actionLabel = "⏱ نوع خیانت : سکوت" }
-	actionBtn := m.Data(actionLabel, "ga:treason:action", "")
-	actionBtn.Style = tele.ButtonStylePrimary
-	rows = append(rows, m.Row(actionBtn))
+	rows = append(rows, antiTreasonActionRow(m, action))
 
 	minutes, _ := strconv.Atoi(antiTreasonValue(ctx, repo, antiTreasonMinutesKey, "15"))
 	if minutes < 5 { minutes = 15 }
@@ -102,6 +99,31 @@ func antiTreasonSettingsMarkup(ctx context.Context, repo *ModerationRepository) 
 	return m
 }
 
+func antiTreasonActionRow(m *tele.ReplyMarkup, action string) tele.Row {
+	label := "🚫 نوع خیانت : بن"
+	if action == "mute" {
+		label = "⏱ نوع خیانت : سکوت"
+	}
+	previous := m.Data("<<", "ga:treason:action:previous", "")
+	current := m.Data(label, "ga:treason:action", "")
+	next := m.Data(">>", "ga:treason:action:next", "")
+	current.Style = tele.ButtonStylePrimary
+	return m.Row(previous, current, next)
+}
+
+func antiTreasonCountChangeAlert(change, allowed, minutes int) string {
+	changeText := fmt.Sprintf("%d نفر افزایش یافت", change)
+	if change < 0 {
+		changeText = fmt.Sprintf("%d نفر کاهش یافت", -change)
+	}
+	return fmt.Sprintf(
+		"تعداد مجاز مسدودی %s ! ادمین گروه مجاز میباشد حداکثر %s نفر را در بازه ی زمانی %s دقیقه بن یا سکوت نماید",
+		persianDigits(changeText),
+		persianDigits(strconv.Itoa(allowed)),
+		persianDigits(strconv.Itoa(minutes)),
+	)
+}
+
 func (h *Handler) handleAntiTreasonCallback(c tele.Context, data string) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -131,7 +153,7 @@ func (h *Handler) handleAntiTreasonCallback(c tele.Context, data string) error {
 		value := "smart"
 		if antiTreasonValue(ctx, repo, antiTreasonModeKey, "simple") == "smart" { value = "simple" }
 		if err := repo.setGroupSetting(ctx, antiTreasonModeKey, value); err != nil { return c.Respond(&tele.CallbackResponse{Text:"ذخیره تنظیمات ناموفق بود."}) }
-	case "ga:treason:action":
+	case "ga:treason:action", "ga:treason:action:previous", "ga:treason:action:next":
 		value := "mute"
 		if antiTreasonValue(ctx, repo, antiTreasonActionKey, "ban") == "mute" { value = "ban" }
 		if err := repo.setGroupSetting(ctx, antiTreasonActionKey, value); err != nil { return c.Respond(&tele.CallbackResponse{Text:"ذخیره تنظیمات ناموفق بود."}) }
@@ -154,14 +176,10 @@ func (h *Handler) handleAntiTreasonCallback(c tele.Context, data string) error {
 			}
 			if newValue > 1000 { newValue = 1000 }
 			if err := repo.setGroupSetting(ctx, antiTreasonLimitKey, strconv.Itoa(newValue)); err != nil { return c.Respond(&tele.CallbackResponse{Text:"ذخیره تعداد ناموفق بود."}) }
-			change := delta
-			if newValue-value != delta { change = newValue-value }
-			changeText := fmt.Sprintf("%d نفر افزایش یافت", change)
-			if change < 0 { changeText = fmt.Sprintf("%d نفر کاهش یافت", -change) }
+			change := newValue - value
 			minutes, _ := strconv.Atoi(antiTreasonValue(ctx, repo, antiTreasonMinutesKey, "15"))
 			if minutes < 5 { minutes = 15 }
-			actionName := "بن یا سکوت"
-			alertText := fmt.Sprintf("تعداد مجاز مسدودی %s!\nادمین گروه مجاز می‌باشد حداکثر %s نفر را در بازه‌ی زمانی %s دقیقه %s نماید.", persianDigits(changeText), persianDigits(strconv.Itoa(newValue)), persianDigits(strconv.Itoa(minutes)), actionName)
+			alertText := antiTreasonCountChangeAlert(change, newValue, minutes)
 			if err := c.Respond(&tele.CallbackResponse{Text:alertText, ShowAlert:true}); err != nil {
 				return err
 			}
