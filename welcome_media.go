@@ -163,7 +163,41 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 		return true, c.Send(msgGreetingSettingsFailed)
 	}
 	h.clearOwnerAction(c.Sender().ID)
-	return true, c.Send("✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد.\nبرای بازگشت به تنظیمات خوش‌آمدگویی، دکمه «بازگشت» را بزنید.")
+	if _, err := c.Send("✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد."); err != nil {
+		return true, err
+	}
+	if err := sendWelcomeMediaPreview(c, kind, fileID); err != nil {
+		return true, err
+	}
+	return true, h.sendNormalWelcomePanel(c)
+}
+
+func sendWelcomeMediaPreview(c tele.Context, kind, fileID string) error {
+	caption := renderWelcomeCaption(c.Sender(), c.Chat(), time.Now())
+	file := tele.File{FileID: fileID}
+	opts := &tele.SendOptions{ParseMode: tele.ModeHTML}
+	switch kind {
+	case "photo":
+		_, err := c.Send(&tele.Photo{File: file, Caption: caption}, opts); return err
+	case "animation":
+		_, err := c.Send(&tele.Animation{File: file, Caption: caption}, opts); return err
+	case "video":
+		_, err := c.Send(&tele.Video{File: file, Caption: caption}, opts); return err
+	case "document":
+		_, err := c.Send(&tele.Document{File: file, Caption: caption}, opts); return err
+	case "audio":
+		_, err := c.Send(&tele.Audio{File: file, Caption: caption}, opts); return err
+	case "voice":
+		_, err := c.Send(&tele.Voice{File: file, Caption: caption}, opts); return err
+	case "sticker":
+		if _, err := c.Send(&tele.Sticker{File: file}); err != nil { return err }
+		_, err := c.Send(caption, opts); return err
+	case "video_note":
+		if _, err := c.Send(&tele.VideoNote{File: file}); err != nil { return err }
+		_, err := c.Send(caption, opts); return err
+	default:
+		_, err := c.Send(caption, opts); return err
+	}
 }
 
 func renderWelcomeCaption(user *tele.User, chat *tele.Chat, now time.Time) string {
