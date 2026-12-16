@@ -71,6 +71,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	b.Handle(tele.OnChatJoinRequest, h.handleIdentityGateJoinRequest)
 	b.Handle(tele.OnMedia, h.handleCreatorBroadcastMedia)
 	b.Handle(tele.OnSticker, h.handleCreatorBroadcastMedia)
+	b.Handle(tele.OnVideoNote, h.handleCreatorBroadcastMedia)
 	b.Handle(tele.OnDocument, h.handleCreatorDocument)
 	// Cache senders from message types that do not pass through OnText/OnMedia,
 	// so usernames can be resolved without a private /start interaction.
@@ -588,14 +589,14 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
+		if c.Sender() != nil {
+			if handled, err := h.handleWelcomeMediaInput(c); handled { return err }
+		}
 	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
-		if c.Sender() != nil {
-			if handled, err := h.handleWelcomeMediaInput(c); handled { return err }
-		}
 		if err := h.handleTemporaryMedia(c); err != nil { return err }
 		return h.cacheGroupSender(c)
 	}
