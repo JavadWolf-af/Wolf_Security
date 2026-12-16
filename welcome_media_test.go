@@ -40,6 +40,19 @@ func TestWelcomeMediaFromMessage(t *testing.T) {
 	}
 }
 
+func TestRejectedWelcomeMediaKinds(t *testing.T) {
+	for _, kind := range []string{"video", "video_note"} {
+		if !isRejectedWelcomeMediaKind(kind) {
+			t.Errorf("kind %q should be rejected", kind)
+		}
+	}
+	for _, kind := range []string{"photo", "animation", "sticker", "document", "audio", "voice"} {
+		if isRejectedWelcomeMediaKind(kind) {
+			t.Errorf("kind %q should be accepted", kind)
+		}
+	}
+}
+
 func TestRenderWelcomeCaptionReplacesPlaceholders(t *testing.T) {
 	user := &tele.User{FirstName: "Ali", LastName: "Test"}
 	chat := &tele.Chat{Title: "My Group"}
