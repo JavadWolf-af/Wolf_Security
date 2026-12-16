@@ -306,6 +306,53 @@ func validGroupUsername(value string) bool {
 	return true
 }
 
+func (h *Handler) resolveKnownGroupUsername(
+	ctx context.Context,
+	repo *ModerationRepository,
+	groupID int64,
+	username string,
+) (Member, error) {
+	username = strings.TrimPrefix(strings.TrimSpace(username), "@")
+	if username == "" {
+		return Member{}, ErrMemberNotFound
+	}
+
+	if member, err := repo.FindMemberByUsername(ctx, username); err == nil {
+		return member, nil
+	}
+
+	if admins, err := h.bot.AdminsOf(&tele.Chat{ID: groupID}); err == nil {
+		for _, admin := range admins {
+			if admin.User == nil || !strings.EqualFold(admin.User.Username, username) {
+				continue
+			}
+
+			user := admin.User
+			member := Member{
+				TelegramID: user.ID,
+				Username:   user.Username,
+				Name:       strings.TrimSpace(user.FirstName + " " + user.LastName),
+			}
+			_ = repo.UpsertMember(ctx, member)
+			return member, nil
+		}
+	}
+
+	if h.owners != nil {
+		if user, err := h.owners.FindBotUserByUsername(ctx, username); err == nil {
+			member := Member{
+				TelegramID: user.TelegramID,
+				Username:   user.Username,
+				Name:       strings.TrimSpace(user.FirstName + " " + user.LastName),
+			}
+			_ = repo.UpsertMember(ctx, member)
+			return member, nil
+		}
+	}
+
+	return Member{}, ErrMemberNotFound
+}
+
 func (h *Handler) handleGroupText(c tele.Context) error {
 	msg := c.Message()
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
