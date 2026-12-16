@@ -19,6 +19,8 @@ const (
 	forceAddDefaultRequired = 3
 )
 
+type forceAddRoleCacheEntry struct { isAdmin bool; checkedAt time.Time }
+
 const forceAddInfo = "🐺 <b>ادد اجباری</b>\n\nبا فعال‌سازی این قابلیت، اعضای گروه برای ارسال پیام یا رسانه باید تعداد مشخصی عضو جدید دعوت کنند.\n\nدعوت مستقیم و لینک اختصاصی هر دو محاسبه می‌شوند؛ هر عضو فقط یک‌بار امتیاز می‌دهد.\n\nپس از تکمیل تعداد دعوت، محدودیت کاربر به‌صورت خودکار برداشته می‌شود."
 
 func ensureForceAddTables(ctx context.Context, db *sql.DB) error {
@@ -203,20 +205,27 @@ func forceAddIsMedia(msg *tele.Message) bool {
 
 func (h *Handler) forceAddExempt(ctx context.Context, db *sql.DB, groupID int64, user *tele.User) bool {
 	if user == nil || user.IsBot || user.ID == h.cfg.SuperOwnerID { return true }
-	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, user)
-	if err == nil && member != nil && (member.Role == tele.Creator || member.Role == tele.Administrator) {
-		return true
-	}
-	if owner, err := h.owners.FindByGroupChatID(ctx, groupID); err == nil && owner.TelegramID == user.ID {
-		return true
-	}
+	if owner, err := h.owners.FindByGroupChatID(ctx, groupID); err == nil && owner.TelegramID == user.ID { return true }
 	repo := NewModerationRepository(db)
 	if allowed, err := repo.IsAdmin(ctx, user.ID); err == nil && allowed { return true }
 	var count int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM special_members WHERE telegram_id=?", user.ID).Scan(&count); err == nil && count > 0 {
-		return true
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix > ?)", user.ID, time.Now().Unix()).Scan(&count); err == nil && count > 0 { return true }
+
+	key := fmt.Sprintf("%d:%d", groupID, user.ID)
+	h.forceAddPromptMu.Lock()
+	if cached, ok := h.forceAddRoleCache[key]; ok && time.Since(cached.checkedAt) < time.Minute {
+		h.forceAddPromptMu.Unlock()
+		return cached.isAdmin
 	}
-	return false
+	h.forceAddPromptMu.Unlock()
+
+	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, user)
+	isAdmin := err == nil && member != nil && (member.Role == tele.Creator || member.Role == tele.Administrator)
+	h.forceAddPromptMu.Lock()
+	if h.forceAddRoleCache == nil { h.forceAddRoleCache = make(map[string]forceAddRoleCacheEntry) }
+	h.forceAddRoleCache[key] = forceAddRoleCacheEntry{isAdmin: isAdmin, checkedAt: time.Now()}
+	h.forceAddPromptMu.Unlock()
+	return isAdmin
 }
 
 func (h *Handler) forceAddInviteLink(ctx context.Context, repo *ModerationRepository, groupID, inviterID int64) (string, error) {
