@@ -395,6 +395,9 @@ func chatMemberIsPresent(member *tele.ChatMember) bool {
 }
 
 func (h *Handler) handleMandatoryChatMemberUpdate(c tele.Context) error {
+	if err := h.handleGroupForceAddChatMemberUpdate(c); err != nil {
+		h.log.Warn("process forced-add membership update", "error", err)
+	}
 	update := c.ChatMember()
 	if update == nil || update.Chat == nil || update.NewChatMember == nil || update.NewChatMember.User == nil {
 		return nil
