@@ -465,7 +465,7 @@ var _ = sql.ErrNoRows
 
 func advancedWelcomeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	welcome := m.Data("🟨✓ خوش‌آمدگویی", "ga:welcome:normal", "")
+	welcome := m.Data("✖ خوش‌آمدگویی", "ga:welcome:normal", "")
 	welcome.Style = tele.ButtonStylePrimary
 	m.Inline(m.Row(welcome))
 	return m
