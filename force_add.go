@@ -134,6 +134,14 @@ func (h *Handler) toggleForceAdd(c tele.Context) error {
 	if active {
 		next, notice = "off", "قفل اد اجباری غیرفعال شد."
 	} else {
+		if h.bot.Me == nil {
+			return c.Respond(&tele.CallbackResponse{Text: "اطلاعات ربات در دسترس نیست.", ShowAlert: true})
+		}
+		botMember, memberErr := h.bot.ChatMemberOf(c.Chat(), h.bot.Me)
+		if memberErr != nil || botMember == nil || (botMember.Role != tele.Administrator && botMember.Role != tele.Creator) ||
+			!botMember.Rights.CanDeleteMessages || !botMember.Rights.CanInviteUsers {
+			return c.Respond(&tele.CallbackResponse{Text: "برای فعال‌سازی ادد اجباری، ربات باید مدیر گروه باشد و دسترسی «حذف پیام‌ها» و «دعوت کاربران» داشته باشد.", ShowAlert: true})
+		}
 		if err := ensureForceAddTables(ctx, db); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "آماده‌سازی شمارش دعوت‌ها ناموفق بود."})
 		}
@@ -200,7 +208,7 @@ func forceAddIsMedia(msg *tele.Message) bool {
 	if msg == nil { return false }
 	return msg.Photo != nil || msg.Video != nil || msg.Animation != nil ||
 		msg.Sticker != nil || msg.Audio != nil || msg.Voice != nil ||
-		msg.VideoNote != nil || msg.Document != nil
+		msg.VideoNote != nil || msg.Document != nil || msg.LivePhoto != nil || len(msg.PaidMedia.PaidMedia) > 0
 }
 
 func (h *Handler) forceAddExempt(ctx context.Context, db *sql.DB, groupID int64, user *tele.User) bool {
