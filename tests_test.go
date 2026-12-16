@@ -820,3 +820,25 @@ func TestGreetingSettingsMenusHaveBackButton(t *testing.T) {
 		}
 	}
 }
+
+
+func TestForceAddPromptEmphasizesRequiredMemberCount(t *testing.T) {
+	got := forceAddPromptText(3)
+	if !strings.Contains(got, "<b>3 نفر</b>") {
+		t.Fatalf("required member count must be bold: %s", got)
+	}
+	if strings.Contains(got, "این پیام ۳۰ ثانیه") {
+		t.Fatalf("auto-delete notice must not be shown to users: %s", got)
+	}
+}
+
+func TestForceAddModeNoticeMatchesSelectedMode(t *testing.T) {
+	all := forceAddModeNotice("all")
+	if !strings.Contains(all, "برای همه پیام ها فعال شد") || !strings.Contains(all, "هر نوع پیام") {
+		t.Fatalf("unexpected all-messages notice: %s", all)
+	}
+	media := forceAddModeNotice("media")
+	if !strings.Contains(media, "برای رسانه فعال شد") || !strings.Contains(media, "آزادانه چت کنند") {
+		t.Fatalf("unexpected media-only notice: %s", media)
+	}
+}
