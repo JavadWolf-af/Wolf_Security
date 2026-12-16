@@ -115,7 +115,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	warnings := m.Data("⚠️ تنظیم اخطار", "ga:warnings:open", "")
 	warnings.Style = tele.ButtonStylePrimary
 
-	antiTabchi := m.Data("📚 ضد تبچی", "ga:placeholder:anti-tabchi", "")
+	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
 	strict := m.Data("✂️ سختگیرانه", "ga:placeholder:strict", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
 	autoLock := m.Data("✅ قفل خودکار", "ga:placeholder:auto-lock", "")
