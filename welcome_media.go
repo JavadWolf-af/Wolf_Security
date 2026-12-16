@@ -244,8 +244,6 @@ func persianDigits(value string) string {
 
 func gregorianToJalali(gy, gm, gd int) (jy, jm, jd int) {
 	gDaysInMonth := [...]int{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
-	jDaysInMonth := [...]int{31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29}
-
 	gy -= 1600
 	gm--
 	gd--
@@ -267,12 +265,13 @@ func gregorianToJalali(gy, gm, gd int) (jy, jm, jd int) {
 		jy += (jDayNo - 1) / 365
 		jDayNo = (jDayNo - 1) % 365
 	}
-	jm = 1
-	for jm <= 12 && jDayNo >= jDaysInMonth[jm-1] {
-		jDayNo -= jDaysInMonth[jm-1]
-		jm++
+	if jDayNo < 186 {
+		jm = 1 + jDayNo/31
+		jd = 1 + jDayNo%31
+	} else {
+		jm = 7 + (jDayNo-186)/30
+		jd = 1 + (jDayNo-186)%30
 	}
-	jd = jDayNo + 1
 	return
 }
 
