@@ -640,11 +640,6 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	return m
 }
 
-/*REMOVE_OLD_RETURN*/
-//
-	)
-	return m
-}
 
 func (h *Handler) sendNormalWelcomePanel(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
