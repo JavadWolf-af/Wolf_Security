@@ -323,6 +323,9 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:welcome:media:open":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showWelcomeMediaSettings(c)
+	case data == "ga:welcome:media:settings:back":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showNormalWelcomePanel(c)
 	case data == "ga:welcome:media:add":
 		return h.beginWelcomeMediaInput(c)
 	case data == "ga:welcome:media:cancel":
