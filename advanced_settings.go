@@ -320,6 +320,15 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:welcome:intro:back":
 		h.clearOwnerAction(c.Sender().ID)
 		return h.showAdvancedSettings(c)
+	case data == "ga:welcome:media:open":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showWelcomeMediaSettings(c)
+	case data == "ga:welcome:media:add":
+		return h.beginWelcomeMediaInput(c)
+	case data == "ga:welcome:media:cancel":
+		return h.cancelWelcomeMediaInput(c, false)
+	case data == "ga:welcome:media:back":
+		return h.cancelWelcomeMediaInput(c, true)
 	case strings.HasPrefix(data, "ga:welcome:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این گزینه در مرحله بعد تنظیم می‌شود."})
 	case data == "ga:advanced:welcome:back":
@@ -510,13 +519,19 @@ func (h *Handler) showWelcomeSettingsEntry(c tele.Context) error {
 	return h.showAdvancedWelcomeIntro(c)
 }
 
-func normalWelcomeMarkup(enabled bool) *tele.ReplyMarkup {
+func normalWelcomeMarkup(enabled, hasMedia bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	welcome := m.Data("✓ خوش‌آمدگویی", "ga:welcome:toggle", "")
 	welcome.Style = tele.ButtonStyleSuccess
 
-	editMessage := m.Data("✏️ تنظیم پیام خوش‌آمدگویی", "ga:welcome:placeholder:edit", "")
-	editMessage.Style = tele.ButtonStylePrimary
+	editLabel := "✏️ تنظیم پیام خوش‌آمدگویی"
+	editStyle := tele.ButtonStylePrimary
+	if hasMedia {
+		editLabel = "✓ تنظیم پیام خوش‌آمدگویی"
+		editStyle = tele.ButtonStyleSuccess
+	}
+	editMessage := m.Data(editLabel, "ga:welcome:media:open", "")
+	editMessage.Style = editStyle
 	joinMode := m.Data("🔗 خوش‌آمدگویی به: عضویت با لینک", "ga:welcome:placeholder:join-mode", "")
 	joinMode.Style = tele.ButtonStylePrimary
 	preview := m.Data("👁 مشاهده پیام خوش‌آمد", "ga:welcome:placeholder:preview", "")
@@ -554,10 +569,14 @@ func (h *Handler) showNormalWelcomePanel(c tele.Context) error {
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
 	}
-	body := "<b>متن پیش‌فرض خوش‌آمدگویی</b>\n\n👋 سلام {نام کاربر} عزیز!\nبه گروه {نام گروه} خوش آمدی. 🐺"
+	_, fileID := readWelcomeMedia(ctx, NewModerationRepository(db))
+	body := "<b>متن پیش‌فرض خوش‌آمدگویی</b>\n\n" + defaultWelcomeCaption
+	if fileID != "" {
+		body += "\n\n<i>رسانه خوش‌آمدگویی ثبت شده است.</i>"
+	}
 	return c.Edit(body, &tele.SendOptions{
 		ParseMode: tele.ModeHTML,
-		ReplyMarkup: normalWelcomeMarkup(enabled),
+		ReplyMarkup: normalWelcomeMarkup(enabled, fileID != ""),
 	})
 }
 
