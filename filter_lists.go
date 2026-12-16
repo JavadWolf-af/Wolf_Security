@@ -458,6 +458,18 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 		}
 		if count < warningLimit {
 			response = fmt.Sprintf("⚠️ پیام %s به دلیل استفاده از عبارت فیلترشده حذف شد.\nتعداد اخطارها: %s از %s", memberDisplay(member), persianDigits(fmt.Sprintf("%d", count)), persianDigits(fmt.Sprintf("%d", warningLimit)))
+			if advancedSettingOn(ctx, repo, warningMuteAfterEachEnabledKey) {
+				muteMinutes, parseErr := strconv.Atoi(advancedSetting(ctx, repo, warningMuteAfterEachMinutesKey, strconv.Itoa(defaultWarningMuteAfterEachMinutes)))
+				if parseErr != nil || muteMinutes < 1 || muteMinutes > maxWarningMuteAfterEachMinutes {
+					muteMinutes = defaultWarningMuteAfterEachMinutes
+				}
+				muteMessage, muteErr := h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning_each", member, int64(muteMinutes))
+				if muteErr != nil {
+					response += "\\n⚠️ سکوت موقت پس از اخطار اجرا نشد: " + muteErr.Error()
+				} else {
+					response += "\\n🔇 کاربر پس از این اخطار به مدت " + formatWarningMuteDuration(muteMinutes) + " سکوت شد."
+				}
+			}
 			break
 		}
 
@@ -477,6 +489,18 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 			punishment, punishmentErr = h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning", member, int64(muteMinutes))
 		default:
 			response = fmt.Sprintf("⚠️ پیام %s حذف شد و سقف %s اخطار تکمیل شد؛ برای اجرای مجازات، یکی از حالت‌های اخراج یا سکوت را در تنظیم اخطار انتخاب کنید.", memberDisplay(member), persianDigits(fmt.Sprintf("%d", warningLimit)))
+			if advancedSettingOn(ctx, repo, warningMuteAfterEachEnabledKey) {
+				muteMinutes, parseErr := strconv.Atoi(advancedSetting(ctx, repo, warningMuteAfterEachMinutesKey, strconv.Itoa(defaultWarningMuteAfterEachMinutes)))
+				if parseErr != nil || muteMinutes < 1 || muteMinutes > maxWarningMuteAfterEachMinutes {
+					muteMinutes = defaultWarningMuteAfterEachMinutes
+				}
+				muteMessage, muteErr := h.applyMute(ctx, c.Chat().ID, repo, actorID, "warning_each", member, int64(muteMinutes))
+				if muteErr != nil {
+					response += "\\n⚠️ سکوت موقت پس از اخطار اجرا نشد: " + muteErr.Error()
+				} else {
+					response += "\\n🔇 کاربر پس از این اخطار به مدت " + formatWarningMuteDuration(muteMinutes) + " سکوت شد."
+				}
+			}
 			break
 		}
 		if warningMode == "kick" || warningMode == "permanent_mute" || warningMode == "temporary_mute" {
