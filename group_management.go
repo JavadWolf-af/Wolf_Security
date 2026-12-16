@@ -22,6 +22,7 @@ type ownerActionFlow struct {
 	PreviousStep string
 	Section      string
 	Target       Member
+	PromptMessageID int
 }
 
 func (h *Handler) setOwnerAction(userID int64, flow ownerActionFlow) {
