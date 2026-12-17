@@ -70,7 +70,7 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		temp.Style = tempStyle
 		rows = append(rows, m.Row(ban), m.Row(mute), m.Row(temp))
 		if mode == "temporary_mute" {
-			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes)+"⠀⠀⠀⠀⠀⠀", "ga:burst:noop", "")
+			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
 			minus := m.Data("-", "ga:burst:duration:-", "")
 			plus := m.Data("+", "ga:burst:duration:+", "")
