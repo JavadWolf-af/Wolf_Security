@@ -70,6 +70,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, burstEnabledKey) {
 		lines = append(lines, "├ پیام رگباری : فعال")
 	}
+	if advancedSettingOn(ctx, repo, limitEnabledKey) {
+		lines = append(lines, "├ قفل لیمیت : فعال")
+	}
 	if enabled, e := groupGreetingEnabled(ctx, repo, "welcome_enabled"); e == nil && enabled {
 		lines = append(lines, "├ خوش‌آمدگویی : فعال")
 	}
@@ -129,7 +132,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	burst := m.Data("🖊️ پیام رگباری", "ga:burst:open", "")
 	autoLock := m.Data("🔒 قفل خودکار", "ga:auto:open", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
-	limitLock := m.Data("♻️ قفل لیمیت", "ga:placeholder:limit-lock", "")
+	limitLock := m.Data("♻️ قفل لیمیت", "ga:limit:open", "")
 	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
 	groupCleanup := m.Data("🎚️ پاکسازی گروه", "ga:placeholder:group-cleanup", "")
 	timeZone := m.Data("🧭 Time Zone", "ga:placeholder:timezone", "")
@@ -673,6 +676,46 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.handleAntiTabchiCallback(c, data)
 	case strings.HasPrefix(data, "ga:auto:"):
 		return h.handleAutoLockCallback(c, data)
+	case data == "ga:limit:open":
+		return h.showLimitLock(c)
+	case data == "ga:limit:toggle":
+		return h.toggleLimitLock(c)
+	case data == "ga:limit:noop":
+		return c.Respond()
+	case data == "ga:limit:back":
+		return h.showAdvancedSettings(c)
+	case strings.HasPrefix(data, "ga:limit:count:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:limit:count:"))
+		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "مقدار تعداد معتبر نیست."}) }
+		return h.adjustLimitCount(c, delta)
+	case strings.HasPrefix(data, "ga:limit:time:"):
+		action := strings.TrimPrefix(data, "ga:limit:time:")
+		if action == "reset" { return h.resetLimitDuration(c) }
+		delta, err := strconv.Atoi(action)
+		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان معتبر نیست."}) }
+		return h.adjustLimitDuration(c, delta)
+	case strings.HasPrefix(data, "ga:limit:unit:"):
+		return h.selectLimitUnit(c, strings.TrimPrefix(data, "ga:limit:unit:"))
+	case data == "ga:limit:mode:toggle":
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
+		db, err := h.groups.Open(ctx, c.Chat().ID)
+		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."}) }
+		repo := NewModerationRepository(db)
+		mode := "media"
+		alert := "حالت فقط برای پیام‌های رسانه فعال شد."
+		if advancedSetting(ctx, repo, limitModeKey, "all") == "media" {
+			mode = "all"
+			alert = "لیمیت برای همه‌ی پیام‌ها فعال شد."
+		}
+		if err := repo.setGroupSetting(ctx, limitModeKey, mode); err != nil { return c.Respond(&tele.CallbackResponse{Text: "ذخیره حالت لیمیت ناموفق بود."}) }
+		if err := c.Respond(&tele.CallbackResponse{Text: alert, ShowAlert: true}); err != nil { return err }
+		return h.showLimitLock(c)
+	case strings.HasPrefix(data, "ga:limit:report:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:limit:report:"))
+		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "مقدار گزارش معتبر نیست."}) }
+		return h.adjustLimitReport(c, delta)
 	case data == "ga:burst:open":
 		return h.showBurstSettings(c)
 	case data == "ga:burst:toggle":
