@@ -533,7 +533,7 @@ func TestBurstSettingsBoundsAndDefaults(t *testing.T) {
 	if defaultBurstCount != 7 || minimumBurstCount != 2 || maximumBurstCount != 100 {
 		t.Fatalf("unexpected burst count defaults or bounds")
 	}
-	if defaultBurstMuteMinutes != 60 || minimumBurstMuteMinutes != 5 {
+	if defaultBurstMuteMinutes != 5 || minimumBurstMuteMinutes != 5 {
 		t.Fatalf("unexpected burst mute duration defaults or minimum")
 	}
 }
