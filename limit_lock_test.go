@@ -1,0 +1,59 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func TestLimitDurationUnitBounds(t *testing.T) {
+	tests := []struct { unit string; amount int; want time.Duration }{
+		{"m", 0, time.Minute}, {"m", 60, 60*time.Minute}, {"m", 61, 60*time.Minute},
+		{"h", 1, time.Hour}, {"h", 24, 24*time.Hour}, {"h", 25, 24*time.Hour},
+		{"d", 1, 24*time.Hour}, {"d", 2, 48*time.Hour}, {"d", 3, 48*time.Hour},
+	}
+	for _, tt := range tests {
+		if got := normalizeLimitDuration(tt.unit, tt.amount); got != tt.want {
+			t.Errorf("normalizeLimitDuration(%q, %d) = %s, want %s", tt.unit, tt.amount, got, tt.want)
+		}
+	}
+}
+
+func TestLimitDurationParts(t *testing.T) {
+	tests := []struct { duration time.Duration; unit string; amount int; label string }{
+		{5*time.Minute, "m", 5, "دقیقه"},
+		{24*time.Hour, "h", 24, "ساعت"},
+		{48*time.Hour, "d", 2, "روز"},
+	}
+	for _, tt := range tests {
+		amount, label := limitDurationParts(tt.duration, tt.unit)
+		if amount != tt.amount || label != tt.label {
+			t.Errorf("limitDurationParts(%s, %q) = (%d, %q)", tt.duration, tt.unit, amount, label)
+		}
+	}
+}
+
+func TestLimitLockDefaultsAndBounds(t *testing.T) {
+	if defaultLimitCount != 10 || minimumLimitCount != 10 || maximumLimitCount != 100 {
+		t.Fatal("limit-lock message count must default to 10 and stay within 10..100")
+	}
+	if defaultLimitDuration != 5*time.Minute {
+		t.Fatalf("default limit duration = %s, want 5m", defaultLimitDuration)
+	}
+	if minimumLimitReport != 10*time.Second || defaultLimitReport != time.Minute || maximumLimitReport != time.Hour {
+		t.Fatal("unexpected report interval bounds/default")
+	}
+}
+
+func TestFormatLimitDuration(t *testing.T) {
+	tests := []struct { duration time.Duration; want string }{
+		{time.Minute, "۱ دقیقه"},
+		{time.Hour, "۱ ساعت"},
+		{24*time.Hour, "۱ روز"},
+		{time.Minute + 38*time.Second, "۱ دقیقه و ۳۸ ثانیه"},
+	}
+	for _, tt := range tests {
+		if got := formatLimitDuration(tt.duration); got != tt.want {
+			t.Errorf("formatLimitDuration(%s) = %q, want %q", tt.duration, got, tt.want)
+		}
+	}
+}
