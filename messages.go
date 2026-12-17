@@ -274,11 +274,11 @@ const (
 	// MessageUserUnmuted: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageUserUnmuted01 = "✅ محدودیت سکوت کاربر «%s» با موفقیت لغو شد و دسترسی\u200cهای پیشین او بازیابی شدند."
 	// MessageTemporaryBan: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageTemporaryBan01 = "🚫 کاربر «%s» به مدت %s دقیقه از گروه مسدود شد.\n⏰ زمان رفع خودکار مسدودی: <code>%s</code>"
+	msgMessageTemporaryBan01 = "🚫 کاربر «%s» به مدت %s دقیقه از گروه مسدود شد.\n⏰ زمان رفع خودکار مسدودی: %s"
 	// MessageTemporaryMute: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageTemporaryMute01 = "🔇 محدودیت ارسال پیام برای کاربر «%s» به مدت %s دقیقه اعمال شد.\n⏰ زمان رفع خودکار سکوت: <code>%s</code>"
+	msgMessageTemporaryMute01 = "🔇 محدودیت ارسال پیام برای کاربر «%s» به مدت %s دقیقه اعمال شد.\n⏰ زمان رفع خودکار سکوت: %s"
 	// MessageAdminAdded: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageAdminAdded01 = "✅ کاربر «%s» با شناسه <code>%s</code> به مدیران ربات این گروه افزوده شد."
+	msgMessageAdminAdded01 = "✅ کاربر «%s» با شناسه %s به مدیران ربات این گروه افزوده شد."
 	// MessageAdminRemoved: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageAdminRemoved01 = "✅ دسترسی مدیریتی ربات برای کاربر «%s» با موفقیت لغو شد."
 	// MessageSpecialAdded: پیام‌ها و متن‌های مربوط به این بخش
