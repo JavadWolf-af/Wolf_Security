@@ -259,7 +259,9 @@ func autoLockTimeSelectionText(startHour, startMinute, endHour, endMinute int, s
 		end = persianDigits(fmt.Sprintf("%02d:%s", endHour, minute))
 	}
 	title := "ساعت شروع قفل خودکار را انتخاب نمایید"
-	if stage == "start-minute" {
+	if stage == "mode" {
+		title = ""
+	} else if stage == "start-minute" {
 		title = "دقیقه شروع قفل خودکار را انتخاب نمایید"
 	} else if stage == "end-hour" {
 		title = "ساعت پایان قفل خودکار را انتخاب نمایید"
@@ -281,7 +283,7 @@ func (h *Handler) showAutoLockStartMinute(c tele.Context, startHour int) error {
 
 func (h *Handler) showAutoLockEndHour(c tele.Context, startHour, startMinute int) error {
 	body := autoLockTimeSelectionText(startHour, startMinute, -1, -1, "end-hour")
-	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockHourMarkup(fmt.Sprintf("ga:auto:end-hour:%d:%d", startHour, startMinute), fmt.Sprintf("ga:auto:start-minute:%d:%d", startHour, startMinute), 4)})
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockHourMarkup(fmt.Sprintf("ga:auto:end-hour:%d:%d", startHour, startMinute), fmt.Sprintf("ga:auto:back:start-minute:%d:%d", startHour, startMinute), 4)})
 }
 
 func (h *Handler) showAutoLockEndMinute(c tele.Context, startHour, startMinute, endHour int) error {
