@@ -86,6 +86,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	b.Handle(tele.OnEdited, h.handleEditedGroupMessage)
 	b.Handle(tele.OnUserShared, h.cacheGroupSender)
 	go h.runScheduledModeration(context.Background())
+	go h.runAutoLockScheduler(context.Background())
 	go h.runMandatoryMembershipWorker(context.Background())
 }
 
@@ -629,6 +630,7 @@ func (h *Handler) handleCreatorDocument(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
+		if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil { return err }
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if c.Sender() != nil {

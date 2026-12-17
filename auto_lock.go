@@ -99,6 +99,9 @@ func saveAutoLockSchedules(ctx context.Context, repo *ModerationRepository, sche
 			return fmt.Errorf("invalid automatic lock schedule")
 		}
 	}
+	if autoLockSchedulesOverlap(schedules) {
+		return fmt.Errorf("automatic lock schedules cannot overlap")
+	}
 	raw, err := json.Marshal(schedules)
 	if err != nil {
 		return err

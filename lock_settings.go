@@ -978,9 +978,6 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 		return blocked, err
 	}
 	keys := groupMessageLockKeys(c.Message())
-	if len(keys) == 0 {
-		return false, nil
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
@@ -999,6 +996,15 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 		return false, nil
 	}
 	if member, e := h.bot.ChatMemberOf(c.Chat(), c.Sender()); e == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) {
+		return false, nil
+	}
+	if mode, settingErr := repo.groupSetting(ctx, autoLockRuntimeModeKey); settingErr == nil && autoLockMessageMatches(c.Message(), mode) {
+		if err := c.Delete(); err != nil {
+			h.log.Warn("delete message blocked by automatic lock", "group_id", c.Chat().ID, "message_id", c.Message().ID, "error", err)
+		}
+		return true, nil
+	}
+	if len(keys) == 0 {
 		return false, nil
 	}
 	for _, item := range keys {
