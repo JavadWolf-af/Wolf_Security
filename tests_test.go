@@ -491,4 +491,24 @@ func TestWolfSecurityLogoEmbedded(t *testing.T) {
 		t.Fatal("embedded Wolf Security logo is not a JPEG")
 	}
 }
-
+func TestModerationFeedbackDoesNotExposeCodeTags(t *testing.T) {
+	messages := []string{
+		messageUserBanned("Ubuntu"),
+		messageUserUnbanned("Ubuntu"),
+		messageUserMuted("Ubuntu"),
+		messageUserUnmuted("Ubuntu"),
+		messageTemporaryBan("Ubuntu", 5, "۱۴۰۵/۰۹/۲۶ - ۱۷:۰۹"),
+		messageTemporaryMute("Ubuntu", 5, "۱۴۰۵/۰۹/۲۶ - ۱۷:۰۹"),
+		messageAdminAdded("Ubuntu", 12345),
+		messageAdminRemoved("Ubuntu"),
+		messageSpecialAdded("Ubuntu", "۳۰ روز"),
+		messageSpecialRemoved("Ubuntu"),
+		messageWarningsCleared(2, "Ubuntu"),
+		messageWarningAdded("Ubuntu", "ارسال لینک", 1),
+	}
+	for i, message := range messages {
+		if strings.Contains(message, "<code>") || strings.Contains(message, "</code>") {
+			t.Errorf("moderation feedback %d exposes HTML code tags: %s", i, message)
+		}
+	}
+}
