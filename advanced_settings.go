@@ -125,9 +125,16 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	groupCleanup := m.Data("🎚️ پاکسازی گروه", "ga:placeholder:group-cleanup", "")
 	timeZone := m.Data("🧭 Time Zone", "ga:placeholder:timezone", "")
 	reports := m.Data("📬 گزارشات", "ga:placeholder:reports", "")
-	for _, button := range []tele.Btn{antiTabchi, strict, burst, autoLock, groupPermissions, limitLock, featureLock, groupCleanup, timeZone, reports} {
-		button.Style = tele.ButtonStylePrimary
-	}
+	antiTabchi.Style = tele.ButtonStylePrimary
+	strict.Style = tele.ButtonStylePrimary
+	burst.Style = tele.ButtonStylePrimary
+	autoLock.Style = tele.ButtonStylePrimary
+	groupPermissions.Style = tele.ButtonStylePrimary
+	limitLock.Style = tele.ButtonStylePrimary
+	featureLock.Style = tele.ButtonStylePrimary
+	groupCleanup.Style = tele.ButtonStylePrimary
+	timeZone.Style = tele.ButtonStylePrimary
+	reports.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	next := m.Data("صفحه بعد ▶", "ga:advanced:page:2", "")
@@ -146,9 +153,12 @@ func advancedSettingsSecondPageMarkup() *tele.ReplyMarkup {
 	violationReport := m.Data("🚨 گزارش تخلف", "ga:placeholder:violation-report", "")
 	eventChannel := m.Data("🔎 کانال رویداد", "ga:placeholder:event-channel", "")
 	channelMessage := m.Data("📣 پیام کانال", "ga:placeholder:channel-message", "")
-	for _, button := range []tele.Btn{goodbye, textLimit, duplicate, violationReport, eventChannel, channelMessage} {
-		button.Style = tele.ButtonStylePrimary
-	}
+	goodbye.Style = tele.ButtonStylePrimary
+	textLimit.Style = tele.ButtonStylePrimary
+	duplicate.Style = tele.ButtonStylePrimary
+	violationReport.Style = tele.ButtonStylePrimary
+	eventChannel.Style = tele.ButtonStylePrimary
+	channelMessage.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:advanced:page:1", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(goodbye), m.Row(textLimit), m.Row(duplicate, violationReport), m.Row(eventChannel), m.Row(channelMessage), m.Row(back))
