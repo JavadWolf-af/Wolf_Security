@@ -133,7 +133,7 @@ func autoLockClock(hour, minute int) string {
 }
 
 func autoLockSummary(schedule autoLockSchedule) string {
-	return fmt.Sprintf("%s - الی - %s", autoLockClock(schedule.StartHour, schedule.StartMinute), autoLockClock(schedule.EndHour, schedule.EndMinute))
+	return fmt.Sprintf("%s الی %s", autoLockClock(schedule.StartHour, schedule.StartMinute), autoLockClock(schedule.EndHour, schedule.EndMinute))
 }
 
 func autoLockPanelMarkup(enabled bool, schedules []autoLockSchedule) *tele.ReplyMarkup {
