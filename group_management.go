@@ -59,6 +59,7 @@ func (h *Handler) handleEditedGroupMessage(c tele.Context) error {
 }
 
 func (h *Handler) cacheGroupSender(c tele.Context) error {
+	h.trackGroupCleanupMessage(c)
 	if blocked, err := h.handleGroupIdentityVerification(c); blocked || err != nil { return err }
 	if blocked, err := h.enforceForceAdd(c, true); blocked || err != nil { return err }
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {

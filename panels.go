@@ -90,6 +90,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	b.Handle(tele.OnUserShared, h.cacheGroupSender)
 	go h.runScheduledModeration(context.Background())
 	go h.runAutoLockScheduler(context.Background())
+	go h.runGroupCleanupScheduler(context.Background())
 	go h.runMandatoryMembershipWorker(context.Background())
 	go h.runLimitLockReporter(context.Background())
 }
@@ -215,6 +216,7 @@ func (h *Handler) panelButton(c tele.Context) error {
 		return nil
 	}
 	if c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup {
+		h.trackGroupCleanupMessage(c)
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
 		return h.handleGroupText(c)
@@ -592,6 +594,7 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 // The original message is copied so captions, entities and media stay intact.
 func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
+		h.trackGroupCleanupMessage(c)
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
 		if c.Sender() != nil {
@@ -633,6 +636,7 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 
 func (h *Handler) handleCreatorDocument(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
+		h.trackGroupCleanupMessage(c)
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
 		if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil { return err }
