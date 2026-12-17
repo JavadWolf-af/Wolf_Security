@@ -361,7 +361,6 @@ func (h *Handler) resolveKnownGroupUsername(
 }
 
 func (h *Handler) handleGroupText(c tele.Context) error {
-	h.trackGroupCleanupMessage(c)
 	msg := c.Message()
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
 		return nil
