@@ -129,9 +129,9 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 		button.Style = tele.ButtonStylePrimary
 	}
 	back := m.Data("◀ بازگشت", "ga:back", "")
-	back.Style = tele.ButtonStylePrimary
+	back.Style = tele.ButtonStyleDanger
 	next := m.Data("صفحه بعد ▶", "ga:advanced:page:2", "")
-	next.Style = tele.ButtonStylePrimary
+	next.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings),
 		m.Row(antiTabchi, strict), m.Row(burst, autoLock), m.Row(groupPermissions, limitLock),
 		m.Row(featureLock, groupCleanup), m.Row(timeZone, reports), m.Row(back, next))
@@ -150,7 +150,7 @@ func advancedSettingsSecondPageMarkup() *tele.ReplyMarkup {
 		button.Style = tele.ButtonStylePrimary
 	}
 	back := m.Data("◀ بازگشت", "ga:advanced:page:1", "")
-	back.Style = tele.ButtonStylePrimary
+	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(goodbye), m.Row(textLimit), m.Row(duplicate, violationReport), m.Row(eventChannel), m.Row(channelMessage), m.Row(back))
 	return m
 }
