@@ -15,7 +15,7 @@ func TestAutoLockHourKeyboardHas24ValuesInFourColumns(t *testing.T) {
 			t.Fatalf("hour row %d should contain four buttons, got %d", i, len(markup.InlineKeyboard[i]))
 		}
 	}
-	if len(markup.InlineKeyboard[6]) != 1 || markup.InlineKeyboard[6][0].Data != "test:back" {
+	if len(markup.InlineKeyboard[6]) != 1 || markup.InlineKeyboard[6][0].Unique != "test:back" {
 		t.Fatal("hour keyboard must end with a Back button")
 	}
 }
@@ -30,7 +30,7 @@ func TestAutoLockMinuteKeyboardHas60ValuesInFiveColumns(t *testing.T) {
 			t.Fatalf("minute row %d should contain five buttons, got %d", i, len(markup.InlineKeyboard[i]))
 		}
 	}
-	if len(markup.InlineKeyboard[12]) != 1 || markup.InlineKeyboard[12][0].Data != "test:back" {
+	if len(markup.InlineKeyboard[12]) != 1 || markup.InlineKeyboard[12][0].Unique != "test:back" {
 		t.Fatal("minute keyboard must end with a Back button")
 	}
 }
