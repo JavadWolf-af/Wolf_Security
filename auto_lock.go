@@ -273,15 +273,15 @@ func (h *Handler) showAutoLockEditStartHour(c tele.Context, index int) error {
 }
 
 func (h *Handler) showAutoLockEditStartMinute(c tele.Context, index, hour int) error {
-	return c.Edit(panelWidthText(fmt.Sprintf("• دقیقه شروع قفل خودکار را انتخاب نمایید\n\nساعت انتخاب‌شده: %s", autoLockClock(hour, 0))), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:edit:start-minute:%d:%d", index, hour), fmt.Sprintf("ga:auto:edit:start-hour:%d", index))})
+	return c.Edit(panelWidthText(fmt.Sprintf("• دقیقه شروع قفل خودکار را انتخاب نمایید\n\nساعت انتخاب‌شده: %s", autoLockClock(hour, 0))), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:edit:start-minute:%d:%d", index, hour), fmt.Sprintf("ga:auto:edit:back:start-hour:%d", index))})
 }
 
 func (h *Handler) showAutoLockEditEndHour(c tele.Context, index, sh, sm int) error {
-	return c.Edit(panelWidthText(fmt.Sprintf("• ساعت پایان قفل خودکار را انتخاب نمایید\n\nشروع قفل: %s", autoLockClock(sh, sm))), &tele.SendOptions{ReplyMarkup: autoLockHourMarkup(fmt.Sprintf("ga:auto:edit:end-hour:%d:%d:%d", index, sh, sm), fmt.Sprintf("ga:auto:edit:start-minute:%d:%d:%d", index, sh, sm), 4)})
+	return c.Edit(panelWidthText(fmt.Sprintf("• ساعت پایان قفل خودکار را انتخاب نمایید\n\nشروع قفل: %s", autoLockClock(sh, sm))), &tele.SendOptions{ReplyMarkup: autoLockHourMarkup(fmt.Sprintf("ga:auto:edit:end-hour:%d:%d:%d", index, sh, sm), fmt.Sprintf("ga:auto:edit:back:start-minute:%d:%d", index, sh), 4)})
 }
 
 func (h *Handler) showAutoLockEditEndMinute(c tele.Context, index, sh, sm, eh int) error {
-	return c.Edit(panelWidthText(fmt.Sprintf("• دقیقه پایان قفل خودکار را انتخاب نمایید\n\nشروع قفل: %s\nساعت پایان: %s", autoLockClock(sh, sm), autoLockClock(eh, 0))), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:edit:end-minute:%d:%d:%d:%d", index, sh, sm, eh), fmt.Sprintf("ga:auto:edit:end-hour:%d:%d:%d:%d", index, sh, sm, eh))})
+	return c.Edit(panelWidthText(fmt.Sprintf("• دقیقه پایان قفل خودکار را انتخاب نمایید\n\nشروع قفل: %s\nساعت پایان: %s", autoLockClock(sh, sm), autoLockClock(eh, 0))), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:edit:end-minute:%d:%d:%d:%d", index, sh, sm, eh), fmt.Sprintf("ga:auto:edit:back:end-hour:%d:%d:%d", index, sh, sm))})
 }
 
 func (h *Handler) showAutoLockPanel(c tele.Context) error {
@@ -416,6 +416,12 @@ func (h *Handler) handleAutoLockCallback(c tele.Context, data string) error {
 		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:delete:confirm:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; db,err:=h.groups.Open(ctx,c.Chat().ID); if err!=nil{return c.Respond(&tele.CallbackResponse{Text:"خطا در حذف برنامه."})}; repo:=NewModerationRepository(db); schedules,err:=loadAutoLockSchedules(ctx,repo); if err!=nil||i>=len(schedules){return c.Respond(&tele.CallbackResponse{Text:"این برنامه دیگر در دسترس نیست."})}; schedules=append(schedules[:i],schedules[i+1:]...); if err:=saveAutoLockSchedules(ctx,repo,schedules);err!=nil{return c.Respond(&tele.CallbackResponse{Text:"حذف برنامه ناموفق بود."})}; if err:=c.Respond(&tele.CallbackResponse{Text:"برنامه قفل خودکار حذف شد."});err!=nil{return err}; return h.showAutoLockPanel(c)
 	case strings.HasPrefix(data, "ga:auto:delete:"):
 		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:delete:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; return c.Edit(panelWidthText("⚠️ آیا از حذف این برنامه قفل خودکار مطمئن هستید؟"),&tele.SendOptions{ReplyMarkup:autoLockDeleteMarkup(i)})
+	case strings.HasPrefix(data, "ga:auto:edit:back:start-hour:"):
+		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:edit:back:start-hour:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; return h.showAutoLockEditStartHour(c,i)
+	case strings.HasPrefix(data, "ga:auto:edit:back:start-minute:"):
+		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:edit:back:start-minute:"),":"); if len(p)!=2{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; i,e1:=strconv.Atoi(p[0]); sh,e2:=strconv.Atoi(p[1]); if e1!=nil||e2!=nil||i<0||sh<0||sh>23{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; return h.showAutoLockEditStartMinute(c,i,sh)
+	case strings.HasPrefix(data, "ga:auto:edit:back:end-hour:"):
+		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:edit:back:end-hour:"),":"); if len(p)!=3{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; i,e1:=strconv.Atoi(p[0]); sh,e2:=strconv.Atoi(p[1]); sm,e3:=strconv.Atoi(p[2]); if e1!=nil||e2!=nil||e3!=nil||i<0||sh<0||sh>23||sm<0||sm>59{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; return h.showAutoLockEditEndHour(c,i,sh,sm)
 	case strings.HasPrefix(data, "ga:auto:edit:start-hour:"):
 		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:edit:start-hour:"),":"); if len(p)!=2{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; i,e1:=strconv.Atoi(p[0]); hr,e2:=strconv.Atoi(p[1]); if e1!=nil||e2!=nil||i<0||hr<0||hr>23{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; return h.showAutoLockEditStartMinute(c,i,hr)
 	case strings.HasPrefix(data, "ga:auto:edit:start-minute:"):
