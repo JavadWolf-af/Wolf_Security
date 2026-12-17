@@ -91,6 +91,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 	go h.runScheduledModeration(context.Background())
 	go h.runAutoLockScheduler(context.Background())
 	go h.runMandatoryMembershipWorker(context.Background())
+	go h.runLimitLockReporter(context.Background())
 }
 
 func (h *Handler) start(c tele.Context) error {

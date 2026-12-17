@@ -998,6 +998,9 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 	if member, e := h.bot.ChatMemberOf(c.Chat(), c.Sender()); e == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) {
 		return false, nil
 	}
+	if blocked, err := h.enforceLimitLock(ctx, repo, c); blocked || err != nil {
+		return blocked, err
+	}
 	if mode, settingErr := repo.groupSetting(ctx, autoLockRuntimeModeKey); settingErr == nil && autoLockMessageMatches(c.Message(), mode) {
 		if err := c.Delete(); err != nil {
 			h.log.Warn("delete message blocked by automatic lock", "group_id", c.Chat().ID, "message_id", c.Message().ID, "error", err)
