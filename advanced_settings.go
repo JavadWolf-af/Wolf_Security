@@ -73,6 +73,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, strictEnabledKey) {
 		lines = append(lines, "├ قفل سخت‌گیرانه : فعال")
 	}
+	if advancedSettingOn(ctx, repo, autoLockEnabledKey) {
+		lines = append(lines, "├ قفل خودکار : فعاله")
+	}
 	if advancedSettingOn(ctx, repo, "anti_tabchi_enabled") {
 		lines = append(lines, "├ ضد تبچی : فعال")
 	}
