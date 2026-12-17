@@ -216,6 +216,13 @@ func (h *Handler) handleGroupCleanupCallback(c tele.Context, data string) error 
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
 	}
+	// Acknowledge navigation callbacks before database access so Telegram
+	// does not leave the Back button spinning while the group DB is opened.
+	if strings.HasPrefix(data, "ga:cleanup:back") {
+		if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+			return err
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
@@ -354,24 +361,44 @@ func groupCleanupFinishedText(deleted int, schedule groupCleanupSchedule) string
 	return fmt.Sprintf("☃️ <b>پاکسازی گروه با موفقیت انجام شد!</b>\n\n✅ عملیات پاکسازی به پایان رسید.\n\n🗑️ <b>تعداد پیام‌های حذف‌شده:</b> <code>%s</code>\n\n🕒 <b>زمان پاکسازی:</b> <code>%s</code>\n\n❄️ گروه اکنون آماده ادامه فعالیت است.\n\n🐺 <b>WOLF SECURITY</b>", persianDigits(strconv.Itoa(deleted)), groupCleanupClock(schedule.Hour, schedule.Minute))
 }
 
-func (h *Handler) sendGroupCleanupNotice(groupID int64, body string, pin bool) error {
+func (h *Handler) sendGroupCleanupNotice(groupID int64, body string, pin bool) (*tele.Message, error) {
 	msg, err := h.bot.Send(&tele.Chat{ID: groupID}, body, &tele.SendOptions{ParseMode: tele.ModeHTML})
-	if err != nil { return err }
+	if err != nil { return nil, err }
 	if pin {
 		if _, pinErr := h.bot.Raw("pinChatMessage", map[string]interface{}{"chat_id": groupID, "message_id": msg.ID, "disable_notification": true}); pinErr != nil && h.log != nil {
 			h.log.Warn("pin group cleanup notice", "group_id", groupID, "message_id", msg.ID, "error", pinErr)
 		}
 	}
-	return nil
+	return msg, nil
+}
+
+func (h *Handler) deleteGroupCleanupNoticeLater(msg *tele.Message) {
+	if msg == nil || msg.Chat == nil {
+		return
+	}
+	go func(chatID int64, messageID int) {
+		time.Sleep(30 * time.Second)
+		if err := h.bot.Delete(&tele.Message{ID: messageID, Chat: &tele.Chat{ID: chatID}}); err != nil && h.log != nil {
+			h.log.Debug("delete temporary group cleanup notice", "group_id", chatID, "message_id", messageID, "error", err)
+		}
+	}(msg.Chat.ID, msg.ID)
 }
 
 func (h *Handler) executeGroupCleanup(ctx context.Context, groupID int64, repo *ModerationRepository, schedule groupCleanupSchedule, target time.Time) bool {
+	// Remove the one-hour warning (including a pinned copy) once cleanup starts.
+	noticeKey := "group_cleanup_notice_message_" + groupCleanupKey(schedule)
+	if noticeID, parseErr := strconv.Atoi(advancedSetting(ctx, repo, noticeKey, "0")); parseErr == nil && noticeID > 0 {
+		if err := h.bot.Delete(&tele.Message{ID: noticeID, Chat: &tele.Chat{ID: groupID}}); err != nil && h.log != nil {
+			h.log.Debug("delete one-hour group cleanup notice", "group_id", groupID, "message_id", noticeID, "error", err)
+		}
+		_ = repo.setGroupSetting(ctx, noticeKey, "")
+	}
 	started, err := h.bot.Send(&tele.Chat{ID: groupID}, groupCleanupStartedText, &tele.SendOptions{ParseMode: tele.ModeHTML})
 	if err != nil {
 		h.log.Error("send group cleanup start notice", "group_id", groupID, "error", err)
 		return false
 	}
-	_ = started
+	h.deleteGroupCleanupNoticeLater(started)
 	cutoff := time.Now().Add(-groupCleanupMessageTTL).Unix()
 	rows, err := repo.db.QueryContext(ctx, `SELECT message_id, message_date_unix FROM group_cleanup_messages WHERE message_date_unix<=? ORDER BY message_date_unix, message_id`, target.Unix())
 	if err != nil {
@@ -409,8 +436,11 @@ func (h *Handler) executeGroupCleanup(ctx context.Context, groupID int64, repo *
 			h.log.Warn("delete tracked group cleanup message", "group_id", groupID, "message_id", item.id, "error", err)
 		}
 	}
-	if _, err := h.bot.Send(&tele.Chat{ID: groupID}, groupCleanupFinishedText(deleted, schedule), &tele.SendOptions{ParseMode: tele.ModeHTML}); err != nil {
+	finished, err := h.bot.Send(&tele.Chat{ID: groupID}, groupCleanupFinishedText(deleted, schedule), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	if err != nil {
 		h.log.Error("send group cleanup completion notice", "group_id", groupID, "error", err)
+	} else {
+		h.deleteGroupCleanupNoticeLater(finished)
 	}
 	return true
 }
@@ -434,10 +464,12 @@ func (h *Handler) processGroupCleanupGroup(ctx context.Context, groupID int64, n
 		noticeSent := advancedSetting(ctx, repo, noticeKey, "")
 		if now.Before(target) && !now.Before(target.Add(-time.Hour)) && noticeSent != dateKey && schedule.Report != "off" {
 			pin := schedule.Report == "pin"
-			if err := h.sendGroupCleanupNotice(groupID, groupCleanupNoticeText(schedule), pin); err != nil {
-				h.log.Error("send one-hour group cleanup notice", "group_id", groupID, "time", key, "error", err)
+			notice, sendErr := h.sendGroupCleanupNotice(groupID, groupCleanupNoticeText(schedule), pin)
+			if sendErr != nil {
+				h.log.Error("send one-hour group cleanup notice", "group_id", groupID, "time", key, "error", sendErr)
 			} else {
 				_ = repo.setGroupSetting(ctx, noticeKey, dateKey)
+				_ = repo.setGroupSetting(ctx, "group_cleanup_notice_message_"+key, strconv.Itoa(notice.ID))
 			}
 		}
 		if now.Before(target) || lastRun == dateKey || target.Unix() < trackingSince {
