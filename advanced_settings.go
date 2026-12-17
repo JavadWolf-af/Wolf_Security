@@ -70,6 +70,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if enabled, e := groupGreetingEnabled(ctx, repo, "welcome_enabled"); e == nil && enabled {
 		lines = append(lines, "├ خوش‌آمدگویی : فعال")
 	}
+	if advancedSettingOn(ctx, repo, strictEnabledKey) {
+		lines = append(lines, "├ قفل سخت‌گیرانه : فعال")
+	}
 	if advancedSettingOn(ctx, repo, "anti_tabchi_enabled") {
 		lines = append(lines, "├ ضد تبچی : فعال")
 	}
@@ -116,13 +119,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	warnings.Style = tele.ButtonStylePrimary
 
 	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
-	strictLabel := "✂️ سختگیرانه"
-	strictStyle := tele.ButtonStylePrimary
-	if advancedSettingOn(ctx, repo, strictEnabledKey) {
-		strictLabel = "✓ ✂️ سختگیرانه"
-		strictStyle = tele.ButtonStyleSuccess
-	}
-	strict := m.Data(strictLabel, "ga:strict:intro", "")
+	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
 	autoLock := m.Data("✅ قفل خودکار", "ga:placeholder:auto-lock", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
@@ -132,7 +129,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	timeZone := m.Data("🧭 Time Zone", "ga:placeholder:timezone", "")
 	reports := m.Data("📬 گزارشات", "ga:placeholder:reports", "")
 	antiTabchi.Style = tele.ButtonStylePrimary
-	strict.Style = strictStyle
+	strict.Style = tele.ButtonStylePrimary
 	burst.Style = tele.ButtonStylePrimary
 	autoLock.Style = tele.ButtonStylePrimary
 	groupPermissions.Style = tele.ButtonStylePrimary
