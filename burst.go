@@ -25,8 +25,9 @@ const (
 )
 
 type burstWindow struct {
-	Count int
-	Last  time.Time
+	Count     int
+	Last      time.Time
+	MessageIDs []int
 }
 
 func formatBurstMuteDuration(minutes int) string {
@@ -253,7 +254,7 @@ func (h *Handler) adjustBurstDuration(c tele.Context, delta int) error {
 	return h.showBurstSettings(c)
 }
 
-func (h *Handler) nextBurstWindow(groupID, userID int64, now time.Time) int {
+func (h *Handler) nextBurstWindow(groupID, userID int64, messageID int, now time.Time) (int, []int) {
 	key := fmt.Sprintf("%d:%d", groupID, userID)
 	h.burstMu.Lock()
 	defer h.burstMu.Unlock()
@@ -267,9 +268,14 @@ func (h *Handler) nextBurstWindow(groupID, userID int64, now time.Time) int {
 	}
 	window := h.burstWindows[key]
 	window.Count = burstNextCount(window.Count, window.Last, now)
+	if window.Count == 1 {
+		window.MessageIDs = nil
+	}
 	window.Last = now
+	window.MessageIDs = append(window.MessageIDs, messageID)
 	h.burstWindows[key] = window
-	return window.Count
+	messageIDs := append([]int(nil), window.MessageIDs...)
+	return window.Count, messageIDs
 }
 
 func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
@@ -300,7 +306,7 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 	if err := repo.db.QueryRowContext(ctx, query, c.Sender().ID, c.Sender().ID, c.Sender().ID).Scan(&exemptCount); err != nil || exemptCount > 0 {
 		return false, nil
 	}
-	count := h.nextBurstWindow(c.Chat().ID, c.Sender().ID, time.Now())
+	count, burstMessageIDs := h.nextBurstWindow(c.Chat().ID, c.Sender().ID, msg.ID, time.Now())
 	if count < threshold {
 		return false, nil
 	}
@@ -325,6 +331,15 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 		h.log.Warn("automatic burst moderation failed", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "mode", mode, "error", actionErr)
 		return false, nil
 	}
+	// Remove every message in the triggering burst before posting the moderation notice.
+	// The bot must have the group's can_delete_messages permission.
+	for _, messageID := range burstMessageIDs {
+		message := &tele.Message{ID: messageID, Chat: c.Chat()}
+		if deleteErr := h.bot.Delete(message); deleteErr != nil {
+			h.log.Warn("delete burst message failed", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "message_id", messageID, "error", deleteErr)
+		}
+	}
+
 	name := memberDisplay(target)
 	var notice string
 	switch mode {
