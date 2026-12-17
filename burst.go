@@ -19,8 +19,8 @@ const (
 	minimumBurstCount = 2
 	maximumBurstCount = 100
 	defaultBurstMuteMinutes = 5
-	minimumBurstMuteMinutes = 5
-	maximumBurstMuteMinutes = 43200
+	minimumBurstMuteMinutes = 1
+	maximumBurstMuteMinutes = 60
 	burstMessageInterval = 3 * time.Second
 )
 
@@ -79,11 +79,11 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		if mode == "temporary_mute" {
 			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes)+"⠀⠀⠀⠀⠀⠀", "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
-			minusHour := m.Data("<<", "ga:burst:duration:hour:-", "")
-			minusMinute := m.Data("<", "ga:burst:duration:minute:-", "")
-			plusMinute := m.Data(">", "ga:burst:duration:minute:+", "")
-			plusHour := m.Data(">>", "ga:burst:duration:hour:+", "")
-			rows = append(rows, m.Row(minusHour, minusMinute, duration, plusMinute, plusHour))
+			minus := m.Data("-", "ga:burst:duration:-", "")
+			plus := m.Data("+", "ga:burst:duration:+", "")
+			minus.Style = tele.ButtonStylePrimary
+			plus.Style = tele.ButtonStylePrimary
+			rows = append(rows, m.Row(minus, duration, plus))
 		}
 		countLabel := m.Data("تعداد پیام مکرر: "+strconv.Itoa(count), "ga:burst:noop", "")
 		countLabel.Style = tele.ButtonStylePrimary
@@ -221,6 +221,20 @@ func (h *Handler) adjustBurstCount(c tele.Context, delta int) error {
 	return h.showBurstSettings(c)
 }
 
+func nextBurstMuteDuration(minutes, direction int) int {
+	if minutes < minimumBurstMuteMinutes || minutes > maximumBurstMuteMinutes {
+		minutes = defaultBurstMuteMinutes
+	}
+	if direction > 0 {
+		if minutes < 10 { minutes++ } else { minutes += 5 }
+	} else if direction < 0 {
+		if minutes > 10 { minutes -= 5 } else { minutes-- }
+	}
+	if minutes < minimumBurstMuteMinutes { return minimumBurstMuteMinutes }
+	if minutes > maximumBurstMuteMinutes { return maximumBurstMuteMinutes }
+	return minutes
+}
+
 func (h *Handler) adjustBurstDuration(c tele.Context, delta int) error {
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
@@ -239,13 +253,7 @@ func (h *Handler) adjustBurstDuration(c tele.Context, delta int) error {
 	if err != nil || minutes < minimumBurstMuteMinutes || minutes > maximumBurstMuteMinutes {
 		minutes = defaultBurstMuteMinutes
 	}
-	minutes += delta
-	if minutes < minimumBurstMuteMinutes {
-		return c.Respond(&tele.CallbackResponse{Text: "حداقل مدت سکوت موقت ۵ دقیقه است.", ShowAlert: true})
-	}
-	if minutes > maximumBurstMuteMinutes {
-		minutes = maximumBurstMuteMinutes
-	}
+	minutes = nextBurstMuteDuration(minutes, delta)
 	if err := repo.setGroupSetting(ctx, burstMuteMinutesKey, strconv.Itoa(minutes)); err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "ذخیره مدت سکوت ناموفق بود."})
 	}
@@ -357,10 +365,6 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 }
 
 func (h *Handler) finishBurstModeration(chat *tele.Chat, target Member, mode string, muteMinutes int) {
-	burstMessageIDs := h.waitForBurstWindowQuiet(chat.ID, target.TelegramID)
-	if len(burstMessageIDs) == 0 {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	db, err := h.groups.Open(ctx, chat.ID)
@@ -384,6 +388,9 @@ func (h *Handler) finishBurstModeration(chat *tele.Chat, target Member, mode str
 		h.log.Warn("automatic burst moderation failed", "group_id", chat.ID, "user_id", target.TelegramID, "mode", mode, "error", actionErr)
 		return
 	}
+	// Apply the selected punishment immediately after the threshold is reached.
+	// Keep collecting the burst until it becomes quiet, then delete every message.
+	burstMessageIDs := h.waitForBurstWindowQuiet(chat.ID, target.TelegramID)
 	for _, messageID := range burstMessageIDs {
 		message := &tele.Message{ID: messageID, Chat: chat}
 		if deleteErr := h.bot.Delete(message); deleteErr != nil {
