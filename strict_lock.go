@@ -308,7 +308,7 @@ func (h *Handler) enforceStrictContent(c tele.Context) (bool, error) {
 	if !advancedSettingOn(ctx, repo, strictEnabledKey) || h.strictMemberIsExempt(ctx, repo, c.Chat().ID, c.Sender()) {
 		return false, nil
 	}
-	enabled, mode, warningLimit, muteMinutes, reportMinutes := strictSettingsValues(ctx, repo)
+	enabled, mode, muteMinutes, reportMinutes := strictSettingsValues(ctx, repo)
 	categories := strictMessageCategories(c.Message())
 	matched := ""
 	for _, item := range strictMessageTypes {
