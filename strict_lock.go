@@ -185,6 +185,19 @@ func strictSettingsValues(ctx context.Context, repo *ModerationRepository) (map[
 	return enabled, mode, warningCount, muteMinutes, reportMinutes
 }
 
+func (h *Handler) showStrictEntry(c tele.Context) error {
+	ctx, cancel, repo, err := h.strictSettings(c)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	active := advancedSettingOn(ctx, repo, strictEnabledKey)
+	cancel()
+	if active {
+		return h.showStrictSettings(c)
+	}
+	return h.showStrictIntro(c)
+}
+
 func (h *Handler) showStrictIntro(c tele.Context) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
