@@ -64,7 +64,7 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		temp.Style = tempStyle
 		rows = append(rows, m.Row(ban), m.Row(mute), m.Row(temp))
 		if mode == "temporary_mute" {
-			duration := m.Data("مدت سکوت موقت: "+formatWarningMuteDuration(muteMinutes), "ga:burst:noop", "")
+			duration := m.Data(formatWarningMuteDuration(muteMinutes), "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
 			plus := m.Data("➕", "ga:burst:duration:+", "")
 			minus := m.Data("➖", "ga:burst:duration:-", "")
@@ -224,21 +224,9 @@ func (h *Handler) adjustBurstDuration(c tele.Context, delta int) error {
 	if err != nil || minutes < minimumBurstMuteMinutes || minutes > maximumBurstMuteMinutes {
 		minutes = defaultBurstMuteMinutes
 	}
-	if delta == 60 {
-		minutes += 60
-	} else {
-		switch {
-		case minutes > 30:
-			minutes = 30
-		case minutes > 15:
-			minutes = 15
-		case minutes > 10:
-			minutes = 10
-		case minutes > 5:
-			minutes = 5
-		default:
-			return c.Respond(&tele.CallbackResponse{Text: "حداقل مدت سکوت موقت ۵ دقیقه است.", ShowAlert: true})
-		}
+	minutes += delta
+	if minutes < minimumBurstMuteMinutes {
+		return c.Respond(&tele.CallbackResponse{Text: "حداقل مدت سکوت موقت ۵ دقیقه است.", ShowAlert: true})
 	}
 	if minutes > maximumBurstMuteMinutes {
 		minutes = maximumBurstMuteMinutes
