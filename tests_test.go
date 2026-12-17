@@ -491,4 +491,24 @@ func TestWolfSecurityLogoEmbedded(t *testing.T) {
 		t.Fatal("embedded Wolf Security logo is not a JPEG")
 	}
 }
-
+func TestModerationFeedbackDoesNotExposeCodeTags(t *testing.T) {
+\tmessages := []string{
+\t\tmessageUserBanned("Ubuntu"),
+\t\tmessageUserUnbanned("Ubuntu"),
+\t\tmessageUserMuted("Ubuntu"),
+\t\tmessageUserUnmuted("Ubuntu"),
+\t\tmessageTemporaryBan("Ubuntu", 5, "۱۴۰۵/۰۹/۲۶ - ۱۷:۰۹"),
+\t\tmessageTemporaryMute("Ubuntu", 5, "۱۴۰۵/۰۹/۲۶ - ۱۷:۰۹"),
+\t\tmessageAdminAdded("Ubuntu", 12345),
+\t\tmessageAdminRemoved("Ubuntu"),
+\t\tmessageSpecialAdded("Ubuntu", "۳۰ روز"),
+\t\tmessageSpecialRemoved("Ubuntu"),
+\t\tmessageWarningsCleared(2, "Ubuntu"),
+\t\tmessageWarningAdded("Ubuntu", "ارسال لینک", 1),
+\t}
+\tfor i, message := range messages {
+\t\tif strings.Contains(message, "<code>") || strings.Contains(message, "</code>") {
+\t\t\tt.Errorf("moderation feedback %d exposes HTML code tags: %s", i, message)
+\t\t}
+\t}
+}
