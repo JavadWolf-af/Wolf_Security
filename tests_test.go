@@ -529,6 +529,20 @@ func TestBurstNextCountResetsAfterThreeSecondGap(t *testing.T) {
 	}
 }
 
+func TestNextBurstWindowTracksAndResetsMessageIDs(t *testing.T) {
+	h := &Handler{}
+	now := time.Unix(100, 0)
+	if count, ids := h.nextBurstWindow(-100, 42, 11, now); count != 1 || len(ids) != 1 || ids[0] != 11 {
+		t.Fatalf("first burst = (%d, %v), want (1, [11])", count, ids)
+	}
+	if count, ids := h.nextBurstWindow(-100, 42, 12, now.Add(2*time.Second)); count != 2 || len(ids) != 2 || ids[1] != 12 {
+		t.Fatalf("second burst = (%d, %v), want (2, [11 12])", count, ids)
+	}
+	if count, ids := h.nextBurstWindow(-100, 42, 13, now.Add(5*time.Second+time.Nanosecond)); count != 1 || len(ids) != 1 || ids[0] != 13 {
+		t.Fatalf("new burst = (%d, %v), want (1, [13])", count, ids)
+	}
+}
+
 func TestFormatBurstMuteDuration(t *testing.T) {
 	tests := []struct {
 		minutes int
