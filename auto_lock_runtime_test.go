@@ -93,3 +93,12 @@ func TestAutoLockSchedulesRejectOverlapsButAllowAdjacentWindows(t *testing.T) {
 		t.Fatal("adjacent schedules should be allowed")
 	}
 }
+
+func TestAutoLockDeleteAllMatchesPlainText(t *testing.T) {
+	if !autoLockMessageMatches(&tele.Message{Text: "سلام"}, "delete_all") {
+		t.Fatal("delete-all mode must match ordinary text messages")
+	}
+	if !autoLockMessageMatches(&tele.Message{Document: &tele.Document{}}, "delete_all") {
+		t.Fatal("delete-all mode must match media and file messages")
+	}
+}
