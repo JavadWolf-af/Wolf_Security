@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -102,5 +103,37 @@ func TestAutoLockScheduleWindowUsesNextDayForEveningToMorningRange(t *testing.T)
 	}
 	if end.Day() != 18 || end.Hour() != 10 || end.Minute() != 43 {
 		t.Fatalf("18:42 to 10:43 must end on the following day: %s", end)
+	}
+}
+
+func TestAutoLockModeSelectionTextSeparatesStartAndEnd(t *testing.T) {
+	text := autoLockTimeSelectionText(1, 59, 10, 22, "mode")
+	if !strings.Contains(text, "شروع قفل: ۰۱:۵۹") {
+		t.Fatalf("start time should be clearly labeled: %q", text)
+	}
+	if !strings.Contains(text, "پایان قفل: ۱۰:۲۲") {
+		t.Fatalf("end time should be clearly labeled on its own line: %q", text)
+	}
+}
+
+func TestAutoLockPanelKeepsAddButtonWhenDisabledAndUsesIndexedScheduleCallbacks(t *testing.T) {
+	markup := autoLockPanelMarkup(false, []autoLockSchedule{
+		{StartHour: 1, StartMinute: 59, EndHour: 10, EndMinute: 22, Mode: "delete_all"},
+	})
+	var foundAdd, foundItem, foundToggle bool
+	for _, row := range markup.InlineKeyboard {
+		for _, button := range row {
+			switch {
+			case button.Unique == "ga:auto:add":
+				foundAdd = true
+			case button.Unique == "ga:auto:item:0":
+				foundItem = true
+			case button.Unique == "ga:auto:toggle":
+				foundToggle = true
+			}
+		}
+	}
+	if !foundAdd || !foundItem || !foundToggle {
+		t.Fatalf("panel should retain add, indexed schedule, and toggle buttons: add=%v item=%v toggle=%v", foundAdd, foundItem, foundToggle)
 	}
 }
