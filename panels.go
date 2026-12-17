@@ -602,6 +602,7 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if err := h.handleTemporaryMedia(c); err != nil { return err }
+		if blocked, err := h.enforceBurstProtection(c); blocked || err != nil { return err }
 		return h.cacheGroupSender(c)
 	}
 	if c.Chat() == nil || c.Chat().Type != tele.ChatPrivate || c.Sender() == nil || c.Sender().ID != h.cfg.SuperOwnerID {
