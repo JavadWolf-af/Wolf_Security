@@ -258,6 +258,7 @@ func (h *Handler) processAutoLockGroup(ctx context.Context, groupID int64, now t
 		key := autoLockScheduleKey(schedule)
 		validKeys[key] = struct{}{}
 	}
+	statesChanged := false
 	for key, state := range states {
 		if state.Phase == "locked" && now.Unix() >= state.EndUnix {
 			h.finishAutoLockOccurrence(ctx, groupID, repo, key, state, states, now)
@@ -265,10 +266,17 @@ func (h *Handler) processAutoLockGroup(ctx context.Context, groupID int64, now t
 		}
 		if _, ok := validKeys[key]; !ok && state.Phase != "open" {
 			h.cleanupAutoLockOccurrence(ctx, groupID, repo, key, state, states)
+			statesChanged = true
 		}
 		if state.Phase == "open" && now.Unix() >= state.OpenDeleteAt {
 			h.deleteAutoLockMessage(groupID, state.OpenMessageID)
 			delete(states, key)
+			statesChanged = true
+		}
+	}
+	if statesChanged {
+		if err := saveAutoLockRuntimeStates(ctx, repo, states); err != nil {
+			h.log.Error("save automatic lock cleanup state", "group_id", groupID, "error", err)
 		}
 	}
 
