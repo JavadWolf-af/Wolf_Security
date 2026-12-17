@@ -42,6 +42,9 @@ type limitLockRuntimeState struct {
 	LastMessageID int
 	ActiveUntil   time.Time
 	LastReportAt  time.Time
+	Chat          *tele.Chat
+	User          *tele.User
+	Settings      limitLockSettings
 }
 
 var limitLockRuntime = struct {
@@ -367,6 +370,8 @@ func (h *Handler) enforceLimitLock(ctx context.Context, repo *ModerationReposito
 	if len(state.Events) > s.Count {
 		state.ActiveUntil = now.Add(s.Duration)
 		state.LastReportAt = now
+		chatCopy, userCopy := *c.Chat(), *c.Sender()
+		state.Chat, state.User, state.Settings = &chatCopy, &userCopy, s
 		limitLockRuntime.users[key] = state
 		limitLockRuntime.Unlock()
 		if err := c.Delete(); err != nil { h.log.Warn("delete message that exceeded limit", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", err) }
@@ -393,5 +398,47 @@ func (h *Handler) sendLimitLockNotice(chat *tele.Chat, user *tele.User, settings
 	if err != nil { h.log.Warn("send limit lock notice", "group_id", chat.ID, "user_id", user.ID, "error", err); return }
 	if sent != nil {
 		go func(message *tele.Message) { time.Sleep(30*time.Second); if err := h.bot.Delete(message); err != nil { h.log.Debug("delete limit lock notice", "group_id", chat.ID, "message_id", message.ID, "error", err) } }(sent)
+	}
+}
+
+type limitLockReport struct {
+	chat      *tele.Chat
+	user      *tele.User
+	settings  limitLockSettings
+	expiresAt time.Time
+}
+
+func (h *Handler) runLimitLockReporter(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			reports := make([]limitLockReport, 0)
+			limitLockRuntime.Lock()
+			for key, state := range limitLockRuntime.users {
+				if !state.ActiveUntil.IsZero() {
+					if !now.Before(state.ActiveUntil) {
+						delete(limitLockRuntime.users, key)
+						continue
+					}
+					if state.Chat != nil && state.User != nil && now.Sub(state.LastReportAt) >= state.Settings.ReportEvery {
+						state.LastReportAt = now
+						limitLockRuntime.users[key] = state
+						reports = append(reports, limitLockReport{chat: state.Chat, user: state.User, settings: state.Settings, expiresAt: state.ActiveUntil})
+					}
+					continue
+				}
+				if len(state.Events) > 0 && now.Sub(state.Events[len(state.Events)-1]) > 48*time.Hour {
+					delete(limitLockRuntime.users, key)
+				}
+			}
+			limitLockRuntime.Unlock()
+			for _, report := range reports {
+				h.sendLimitLockNotice(report.chat, report.user, report.settings, time.Until(report.expiresAt))
+			}
+		}
 	}
 }
