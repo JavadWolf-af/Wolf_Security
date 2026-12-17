@@ -84,3 +84,23 @@ func TestAutoLockScheduleRejectsInvalidTimeAndMode(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoLockScheduleWindowUsesNextDayForEveningToMorningRange(t *testing.T) {
+	location := time.FixedZone("Tehran", 3*60*60+30*60)
+	day := time.Date(2026, time.December, 17, 0, 0, 0, 0, location)
+	schedule := autoLockSchedule{
+		StartHour: 18, StartMinute: 42,
+		EndHour: 10, EndMinute: 43,
+		Mode: "delete_all",
+	}
+	start, end, err := autoLockScheduleWindow(day, schedule)
+	if err != nil {
+		t.Fatalf("autoLockScheduleWindow returned error: %v", err)
+	}
+	if start.Day() != 17 || start.Hour() != 18 || start.Minute() != 42 {
+		t.Fatalf("unexpected start time: %s", start)
+	}
+	if end.Day() != 18 || end.Hour() != 10 || end.Minute() != 43 {
+		t.Fatalf("18:42 to 10:43 must end on the following day: %s", end)
+	}
+}
