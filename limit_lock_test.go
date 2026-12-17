@@ -57,3 +57,12 @@ func TestFormatLimitDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestLimitLockUserKeyIsScopedToGroupAndUser(t *testing.T) {
+	if limitLockUserKey(-1001, 42) != "-1001:42" {
+		t.Fatal("limit-lock runtime keys must include both group and user IDs")
+	}
+	if limitLockUserKey(-1001, 42) == limitLockUserKey(-1002, 42) {
+		t.Fatal("the same user in different groups must have independent limit windows")
+	}
+}
