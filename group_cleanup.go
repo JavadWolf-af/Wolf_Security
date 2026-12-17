@@ -345,14 +345,14 @@ func (h *Handler) trackGroupCleanupMessage(c tele.Context) {
 }
 
 func groupCleanupNoticeText(schedule groupCleanupSchedule) string {
-	return fmt.Sprintf("❄️ **آماده‌سازی برای پاکسازی گروه**\n\n🕒 اعضای گرامی، یک ساعت دیگر پاکسازی خودکار گروه انجام خواهد شد.\n\n⏰ **زمان پاکسازی:** `%s`\n\nلطفاً پیام‌های موردنیاز خود را ذخیره کنید.\n\n🐺 **WOLF SECURITY**",
+	return fmt.Sprintf("❄️ <b>آماده‌سازی برای پاکسازی گروه</b>\n\n🕒 اعضای گرامی، یک ساعت دیگر پاکسازی خودکار گروه انجام خواهد شد.\n\n⏰ <b>زمان پاکسازی:</b> <code>%s</code>\n\nلطفاً پیام‌های موردنیاز خود را ذخیره کنید.\n\n🐺 <b>WOLF SECURITY</b>", groupCleanupClock(schedule.Hour, schedule.Minute))
 		groupCleanupClock(schedule.Hour, schedule.Minute))
 }
 
-const groupCleanupStartedText = "🌨️ **عملیات پاکسازی گروه آغاز شد!**\n\n🧹 پاکسازی پیام‌های گروه در حال انجام است.\n\n❄️ پیام‌های ارسالی در محدوده مجاز ۴۸ ساعت گذشته بررسی و حذف می‌شوند.\n\n⏳ لطفاً تا پایان عملیات منتظر بمانید.\n\n🐺 **WOLF SECURITY**"
+const groupCleanupStartedText = "🌨️ <b>عملیات پاکسازی گروه آغاز شد!</b>\n\n🧹 پاکسازی پیام‌های گروه در حال انجام است.\n\n❄️ پیام‌های ارسالی در محدوده مجاز ۴۸ ساعت گذشته بررسی و حذف می‌شوند.\n\n⏳ لطفاً تا پایان عملیات منتظر بمانید.\n\n🐺 <b>WOLF SECURITY</b>"
 
 func groupCleanupFinishedText(deleted int, schedule groupCleanupSchedule) string {
-	return fmt.Sprintf("☃️ **پاکسازی گروه با موفقیت انجام شد!**\n\n✅ عملیات پاکسازی به پایان رسید.\n\n🗑️ **تعداد پیام‌های حذف‌شده:** `%s`\n\n🕒 **زمان پاکسازی:** `%s`\n\n❄️ گروه اکنون آماده ادامه فعالیت است.\n\n🐺 **WOLF SECURITY**",
+	return fmt.Sprintf("☃️ <b>پاکسازی گروه با موفقیت انجام شد!</b>\n\n✅ عملیات پاکسازی به پایان رسید.\n\n🗑️ <b>تعداد پیام‌های حذف‌شده:</b> <code>%s</code>\n\n🕒 <b>زمان پاکسازی:</b> <code>%s</code>\n\n❄️ گروه اکنون آماده ادامه فعالیت است.\n\n🐺 <b>WOLF SECURITY</b>", persianDigits(strconv.Itoa(deleted)), groupCleanupClock(schedule.Hour, schedule.Minute))
 		persianDigits(strconv.Itoa(deleted)), groupCleanupClock(schedule.Hour, schedule.Minute))
 }
 
