@@ -96,9 +96,9 @@ func saveGroupCleanupSchedules(ctx context.Context, repo *ModerationRepository, 
 
 func groupCleanupPanelMarkup(enabled bool, schedules []groupCleanupSchedule) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	label, style := "پاکسازی خودکار گروه : ✘", tele.ButtonStylePrimary
+	label := "پاکسازی خودکار گروه : ✘"
 	if enabled {
-		label, style = "پاکسازی خودکار گروه : ✅", tele.ButtonStyleSuccess
+		label = "پاکسازی خودکار گروه : ✅"
 	}
 	toggle := m.Data(label, "ga:cleanup:toggle", "")
 	if enabled { toggle.Style = tele.ButtonStyleSuccess }
