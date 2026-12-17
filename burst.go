@@ -330,12 +330,9 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 	case "ban":
 		notice = fmt.Sprintf("❄️ سرمای زمستان؛ پایان حضور!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر و پشت‌سرهم، از گروه اخراج و مسدود شد.\n\n🔒 مجازات: بن\n🐺 WOLF SECURITY", name)
 	case "permanent_mute":
-		notice = fmt.Sprintf("🥶 سرمای زمستان؛ سکوت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، از ارسال پیام در گروه محروم شد.\n\n🔇 مجازات: سکوت\n🐺 WOLF SECURITY")
+		notice = fmt.Sprintf("🥶 سرمای زمستان؛ سکوت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، از ارسال پیام در گروه محروم شد.\n\n🔇 مجازات: سکوت\n🐺 WOLF SECURITY", name)
 	case "temporary_mute":
 		notice = fmt.Sprintf("🌨️ طوفان برفی؛ سکوت موقت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، موقتاً از ارسال پیام محروم شد.\n\n🔇 مجازات: سکوت موقت\n⏳ مدت محرومیت: %s\n🐺 WOLF SECURITY", name, formatWarningMuteDuration(muteMinutes))
-	}
-	if mode == "permanent_mute" {
-		notice = fmt.Sprintf(notice, name)
 	}
 	sent, sendErr := h.bot.Send(c.Chat(), notice)
 	if sendErr == nil && sent != nil {
