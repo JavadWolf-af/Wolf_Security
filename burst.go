@@ -32,18 +32,11 @@ type burstWindow struct {
 }
 
 func formatBurstMuteDuration(minutes int) string {
-	if minutes >= 60 {
-		hours, remainder := minutes/60, minutes%60
-		if remainder > 0 {
-			return fmt.Sprintf("%d:%02d ساعت", hours, remainder)
-		}
-		return fmt.Sprintf("%d ساعت", hours)
-	}
 	return fmt.Sprintf("%d دقیقه", minutes)
 }
 
 func burstNextCount(current int, last, now time.Time) int {
-	if last.IsZero() || now.Before(last) || now.Sub(last) > burstMessageInterval {
+	if last.IsZero() || now.Before(last) || now.Sub(last) >= burstMessageInterval {
 		return 1
 	}
 	return current + 1
@@ -133,7 +126,7 @@ func (h *Handler) showBurstSettings(c tele.Context) error {
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات پیام مکرر."})
 	}
-	body := "❄️ <b>مدیریت پیام مکرر</b>\n\nبا فعال‌سازی این قابلیت، تعداد پیام‌های پشت‌سرهم اعضا کنترل می‌شود.\n\n• فاصله زمانی بررسی پیام‌ها: ۳ ثانیه\n• اگر فاصله دو پیام بیشتر از ۳ ثانیه باشد، شمارش از پیام جدید آغاز می‌شود.\n• با رسیدن تعداد پیام‌ها به حد تعیین‌شده، مجازات انتخابی اجرا خواهد شد."
+	body := "❄️ <b>مدیریت پیام مکرر</b>\n\nبا فعال‌سازی این قابلیت، تعداد پیام‌های پشت‌سرهم اعضا کنترل می‌شود.\n\n• فاصله زمانی بررسی پیام‌ها: ۳ ثانیه\n• فاصله بین هر دو پیام باید کمتر از ۳ ثانیه باشد؛ در غیر این صورت شمارش از پیام جدید آغاز می‌شود.\n• با رسیدن تعداد پیام‌ها به حد تعیین‌شده، مجازات انتخابی اجرا خواهد شد."
 	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: burstSettingsMarkup(enabled, mode, count, muteMinutes)})
 }
 
@@ -276,7 +269,7 @@ func (h *Handler) nextBurstWindow(groupID, userID int64, messageID, threshold in
 		}
 	}
 	window := h.burstWindows[key]
-	if window.Last.IsZero() || now.Before(window.Last) || now.Sub(window.Last) > burstMessageInterval {
+	if window.Last.IsZero() || now.Before(window.Last) || now.Sub(window.Last) >= burstMessageInterval {
 		window = burstWindow{}
 	}
 	window.Count++
