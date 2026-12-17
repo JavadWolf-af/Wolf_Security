@@ -77,10 +77,10 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		if mode == "temporary_mute" {
 			duration := m.Data(formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
-			minusHour := m.Data("≪", "ga:burst:duration:hour:-", "")
-			minusMinute := m.Data("‹", "ga:burst:duration:minute:-", "")
-			plusMinute := m.Data("›", "ga:burst:duration:minute:+", "")
-			plusHour := m.Data("≫", "ga:burst:duration:hour:+", "")
+			minusHour := m.Data("<<", "ga:burst:duration:hour:-", "")
+			minusMinute := m.Data("<", "ga:burst:duration:minute:-", "")
+			plusMinute := m.Data(">", "ga:burst:duration:minute:+", "")
+			plusHour := m.Data(">>", "ga:burst:duration:hour:+", "")
 			rows = append(rows, m.Row(minusHour, minusMinute, duration, plusMinute, plusHour))
 		}
 		countLabel := m.Data("تعداد پیام مکرر: "+strconv.Itoa(count), "ga:burst:noop", "")
