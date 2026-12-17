@@ -63,7 +63,7 @@ func groupPermissionsMarkup(rights tele.Rights) *tele.ReplyMarkup {
 }
 
 func (h *Handler) loadGroupDefaultPermissions(chatID int64) (tele.Rights, error) {
-	chat, err := h.bot.ChatByID(&tele.Chat{ID: chatID})
+	chat, err := h.bot.ChatByID(chatID)
 	if err != nil {
 		return tele.Rights{}, fmt.Errorf("دریافت تنظیمات مجوزهای گروه ناموفق بود: %w", err)
 	}
