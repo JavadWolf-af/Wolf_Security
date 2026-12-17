@@ -129,7 +129,7 @@ func autoLockScheduleWindow(day time.Time, schedule autoLockSchedule) (time.Time
 }
 
 func autoLockClock(hour, minute int) string {
-	return persianDigits(fmt.Sprintf("%02d:%02d", hour, minute))
+	return fmt.Sprintf("%02d:%02d", hour, minute)
 }
 
 func autoLockSummary(schedule autoLockSchedule) string {
@@ -315,14 +315,14 @@ func autoLockTimeSelectionText(startHour, startMinute, endHour, endMinute int, s
 		if startMinute >= 0 {
 			minute = fmt.Sprintf("%02d", startMinute)
 		}
-		start = persianDigits(fmt.Sprintf("%02d:%s", startHour, minute))
+		start = fmt.Sprintf("%02d:%s", startHour, minute)
 	}
 	if endHour >= 0 {
 		minute := "--"
 		if endMinute >= 0 {
 			minute = fmt.Sprintf("%02d", endMinute)
 		}
-		end = persianDigits(fmt.Sprintf("%02d:%s", endHour, minute))
+		end = fmt.Sprintf("%02d:%s", endHour, minute)
 	}
 	title := "ساعت شروع قفل خودکار را انتخاب نمایید"
 	if stage == "mode" {
