@@ -293,6 +293,20 @@ func (h *Handler) processAutoLockGroup(ctx context.Context, groupID int64, now t
 		case !now.Before(start) && now.Before(end):
 			if state.Phase != "locked" {
 				h.deleteAutoLockMessage(groupID, state.AnnouncementID)
+				if schedule.Mode == "absolute" && state.OriginalRights == nil {
+					rights, rightsErr := h.defaultMemberRights(groupID)
+					if rightsErr != nil {
+						h.log.Error("read group permissions before automatic lock", "group_id", groupID, "error", rightsErr)
+						continue
+					}
+					snapshot := muteSnapshotFromRights(rights)
+					state.OriginalRights = &snapshot
+					states[key] = state
+					if saveErr := saveAutoLockRuntimeStates(ctx, repo, states); saveErr != nil {
+						h.log.Error("persist original group permissions before automatic lock", "group_id", groupID, "error", saveErr)
+						continue
+					}
+				}
 				if err := h.applyAutoLockMode(ctx, groupID, repo, schedule, &state); err != nil {
 					h.log.Error("apply automatic group lock", "group_id", groupID, "mode", schedule.Mode, "error", err)
 					continue
@@ -347,4 +361,28 @@ func (h *Handler) runAutoLockScheduler(ctx context.Context) {
 			cancel()
 		}
 	}
+}
+
+func autoLockSchedulesOverlap(schedules []autoLockSchedule) bool {
+	base := time.Date(2026, time.January, 5, 0, 0, 0, 0, tehranLocation)
+	for i := 0; i < len(schedules); i++ {
+		for j := i + 1; j < len(schedules); j++ {
+			for leftDay := -1; leftDay <= 1; leftDay++ {
+				leftStart, leftEnd, err := autoLockScheduleWindow(base.AddDate(0, 0, leftDay), schedules[i])
+				if err != nil {
+					continue
+				}
+				for rightDay := -1; rightDay <= 1; rightDay++ {
+					rightStart, rightEnd, err := autoLockScheduleWindow(base.AddDate(0, 0, rightDay), schedules[j])
+					if err != nil {
+						continue
+					}
+					if leftStart.Before(rightEnd) && rightStart.Before(leftEnd) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
