@@ -249,6 +249,10 @@ func (h *Handler) processAutoLockGroup(ctx context.Context, groupID int64, now t
 		validKeys[key] = struct{}{}
 	}
 	for key, state := range states {
+		if state.Phase == "locked" && now.Unix() >= state.EndUnix {
+			h.finishAutoLockOccurrence(ctx, groupID, repo, key, state, states, now)
+			continue
+		}
 		if _, ok := validKeys[key]; !ok && state.Phase != "open" {
 			h.cleanupAutoLockOccurrence(ctx, groupID, repo, key, state, states)
 		}
