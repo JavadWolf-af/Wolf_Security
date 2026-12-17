@@ -56,7 +56,7 @@ func groupPermissionsMarkup(rights tele.Rights) *tele.ReplyMarkup {
 		rows = append(rows, m.Row(button))
 	}
 	back := m.Data("◀ بازگشت", "ga:permissions:back", "")
-	back.Style = tele.ButtonStylePrimary
+	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
 	return m
