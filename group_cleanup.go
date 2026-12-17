@@ -206,8 +206,8 @@ func (h *Handler) showGroupCleanupDeleteConfirm(c tele.Context, index int) error
 	if err != nil || index < 0 || index >= len(schedules) {
 		return c.Respond(&tele.CallbackResponse{Text: "این نوبت پاکسازی دیگر وجود ندارد."})
 	}
-	body := fmt.Sprintf("• زمان 【 **%s** 】 از لیست پاکسازی خودکار حذف شود؟", groupCleanupClock(schedules[index].Hour, schedules[index].Minute))
-	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeMarkdown, ReplyMarkup: groupCleanupDeleteMarkup(index)})
+	body := fmt.Sprintf("• زمان 【 <b>%s</b> 】 از لیست پاکسازی خودکار حذف شود؟", groupCleanupClock(schedules[index].Hour, schedules[index].Minute))
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupCleanupDeleteMarkup(index)})
 }
 
 func (h *Handler) handleGroupCleanupCallback(c tele.Context, data string) error {
@@ -355,12 +355,14 @@ func groupCleanupFinishedText(deleted int, schedule groupCleanupSchedule) string
 }
 
 func (h *Handler) sendGroupCleanupNotice(groupID int64, body string, pin bool) error {
-	msg, err := h.bot.Send(&tele.Chat{ID: groupID}, body, &tele.SendOptions{ParseMode: tele.ModeMarkdown})
+	msg, err := h.bot.Send(&tele.Chat{ID: groupID}, body, &tele.SendOptions{ParseMode: tele.ModeHTML})
 	if err != nil { return err }
 	if pin {
-		_, err = h.bot.Raw("pinChatMessage", map[string]interface{}{"chat_id": groupID, "message_id": msg.ID, "disable_notification": true})
+		if _, pinErr := h.bot.Raw("pinChatMessage", map[string]interface{}{"chat_id": groupID, "message_id": msg.ID, "disable_notification": true}); pinErr != nil && h.log != nil {
+			h.log.Warn("pin group cleanup notice", "group_id", groupID, "message_id", msg.ID, "error", pinErr)
+		}
 	}
-	return err
+	return nil
 }
 
 func (h *Handler) executeGroupCleanup(ctx context.Context, groupID int64, repo *ModerationRepository, schedule groupCleanupSchedule, target time.Time) {
@@ -406,9 +408,6 @@ func (h *Handler) executeGroupCleanup(ctx context.Context, groupID int64, repo *
 		} else if h.log != nil {
 			h.log.Warn("delete tracked group cleanup message", "group_id", groupID, "message_id", item.id, "error", err)
 		}
-	}
-	if _, err := repo.db.ExecContext(ctx, `DELETE FROM group_cleanup_messages WHERE message_date_unix<=?`, target.Unix()); err != nil {
-		h.log.Warn("advance group cleanup message cursor", "group_id", groupID, "error", err)
 	}
 	if _, err := h.bot.Send(&tele.Chat{ID: groupID}, groupCleanupFinishedText(deleted, schedule), &tele.SendOptions{ParseMode: tele.ModeMarkdown}); err != nil {
 		h.log.Error("send group cleanup completion notice", "group_id", groupID, "error", err)
