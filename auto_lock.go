@@ -157,10 +157,6 @@ func autoLockPanelMarkup(enabled bool, schedules []autoLockSchedule) *tele.Reply
 		add := m.Data("➕ افزودن قفل خودکار جدید", "ga:auto:add", "")
 		add.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(add))
-	} else if len(schedules) == 0 {
-		add := m.Data("➕ افزودن قفل خودکار جدید", "ga:auto:add", "")
-		add.Style = tele.ButtonStylePrimary
-		rows = append(rows, m.Row(add))
 	}
 	back := m.Data("◀ بازگشت", "ga:auto:back", "")
 	back.Style = tele.ButtonStyleDanger
@@ -215,7 +211,7 @@ func autoLockModeMarkup(startHour, startMinute, endHour, endMinute int) *tele.Re
 		btn.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(btn))
 	}
-	back := m.Data("◀ بازگشت", fmt.Sprintf("ga:auto:end-minute:%d:%d:%d", startHour, startMinute, endHour), "")
+	back := m.Data("◀ بازگشت", fmt.Sprintf("ga:auto:back:end-minute:%d:%d:%d", startHour, startMinute, endHour), "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -280,7 +276,7 @@ func (h *Handler) showAutoLockStartHour(c tele.Context) error {
 
 func (h *Handler) showAutoLockStartMinute(c tele.Context, startHour int) error {
 	body := autoLockTimeSelectionText(startHour, -1, -1, -1, "start-minute")
-	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:start-minute:%d", startHour), "ga:auto:back",)})
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:start-minute:%d", startHour), "ga:auto:back:start-hour")})
 }
 
 func (h *Handler) showAutoLockEndHour(c tele.Context, startHour, startMinute int) error {
@@ -290,7 +286,7 @@ func (h *Handler) showAutoLockEndHour(c tele.Context, startHour, startMinute int
 
 func (h *Handler) showAutoLockEndMinute(c tele.Context, startHour, startMinute, endHour int) error {
 	body := autoLockTimeSelectionText(startHour, startMinute, endHour, -1, "end-minute")
-	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:end-minute:%d:%d:%d", startHour, startMinute, endHour), fmt.Sprintf("ga:auto:end-hour:%d:%d", startHour, startMinute))})
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:end-minute:%d:%d:%d", startHour, startMinute, endHour), fmt.Sprintf("ga:auto:back:end-hour:%d:%d:%d", startHour, startMinute, endHour))})
 }
 
 func (h *Handler) showAutoLockModeSelection(c tele.Context, startHour, startMinute, endHour, endMinute int) error {
@@ -313,6 +309,26 @@ func (h *Handler) handleAutoLockCallback(c tele.Context, data string) error {
 		return h.showAutoLockPanel(c)
 	case data == "ga:auto:back":
 		return h.showAutoLockPanel(c)
+	case data == "ga:auto:back:start-hour":
+		return h.showAutoLockStartHour(c)
+	case strings.HasPrefix(data, "ga:auto:back:start-minute:"):
+		parts := strings.Split(strings.TrimPrefix(data, "ga:auto:back:start-minute:"), ":")
+		if len(parts) != 2 { return c.Respond(&tele.CallbackResponse{Text: "زمان انتخاب‌شده معتبر نیست."}) }
+		sh, e1 := strconv.Atoi(parts[0]); sm, e2 := strconv.Atoi(parts[1])
+		if e1 != nil || e2 != nil || sh < 0 || sh > 23 || sm < 0 || sm > 59 { return c.Respond(&tele.CallbackResponse{Text: "زمان انتخاب‌شده معتبر نیست."}) }
+		return h.showAutoLockStartMinute(c, sh)
+	case strings.HasPrefix(data, "ga:auto:back:end-hour:"):
+		parts := strings.Split(strings.TrimPrefix(data, "ga:auto:back:end-hour:"), ":")
+		if len(parts) != 3 { return c.Respond(&tele.CallbackResponse{Text: "زمان انتخاب‌شده معتبر نیست."}) }
+		sh, e1 := strconv.Atoi(parts[0]); sm, e2 := strconv.Atoi(parts[1]); eh, e3 := strconv.Atoi(parts[2])
+		if e1 != nil || e2 != nil || e3 != nil || sh < 0 || sh > 23 || sm < 0 || sm > 59 || eh < 0 || eh > 23 { return c.Respond(&tele.CallbackResponse{Text: "زمان انتخاب‌شده معتبر نیست."}) }
+		return h.showAutoLockEndHour(c, sh, sm)
+	case strings.HasPrefix(data, "ga:auto:back:end-minute:"):
+		parts := strings.Split(strings.TrimPrefix(data, "ga:auto:back:end-minute:"), ":")
+		if len(parts) != 3 { return c.Respond(&tele.CallbackResponse{Text: "زمان انتخاب‌شده معتبر نیست."}) }
+		sh, e1 := strconv.Atoi(parts[0]); sm, e2 := strconv.Atoi(parts[1]); eh, e3 := strconv.Atoi(parts[2])
+		if e1 != nil || e2 != nil || e3 != nil || sh < 0 || sh > 23 || sm < 0 || sm > 59 || eh < 0 || eh > 23 { return c.Respond(&tele.CallbackResponse{Text: "زمان انتخاب‌شده معتبر نیست."}) }
+		return h.showAutoLockEndMinute(c, sh, sm, eh)
 	case data == "ga:auto:add":
 		return h.showAutoLockStartHour(c)
 	case data == "ga:auto:item":
