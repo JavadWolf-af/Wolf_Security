@@ -116,7 +116,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	warnings.Style = tele.ButtonStylePrimary
 
 	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
-	strict := m.Data("✂️ سختگیرانه", "ga:placeholder:strict", "")
+	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
 	autoLock := m.Data("✅ قفل خودکار", "ga:placeholder:auto-lock", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
@@ -656,6 +656,10 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.showAdvancedSettings(c)
 	case data == "ga:anti-tabchi:open":
 		return h.showAntiTabchi(c)
+	case data == "ga:strict:intro":
+		return h.showStrictIntro(c)
+	case strings.HasPrefix(data, "ga:strict:"):
+		return h.handleStrictCallback(c, data)
 	case strings.HasPrefix(data, "ga:anti-tabchi:"):
 		return h.handleAntiTabchiCallback(c, data)
 	case strings.HasPrefix(data, "ga:placeholder:"):
