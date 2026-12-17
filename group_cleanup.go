@@ -318,7 +318,7 @@ func (h *Handler) trackGroupCleanupMessage(c tele.Context) {
 		return
 	}
 	msg := c.Message()
-	if msg.ID <= 0 || msg.Time.IsZero() {
+	if msg.ID <= 0 || msg.Time().IsZero() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -334,11 +334,11 @@ func (h *Handler) trackGroupCleanupMessage(c tele.Context) {
 		return
 	}
 	since, err := strconv.ParseInt(advancedSetting(ctx, repo, groupCleanupTrackingSince, "0"), 10, 64)
-	if err != nil || since <= 0 || msg.Time.Unix() < since {
+	if err != nil || since <= 0 || msg.Time().Unix() < since {
 		return
 	}
 	_, err = db.ExecContext(ctx, `INSERT IGNORE INTO group_cleanup_messages (message_id, message_date_unix) VALUES (?, ?)`,
-		msg.ID, msg.Time.Unix())
+		msg.ID, msg.Time().Unix())
 	if err != nil && h.log != nil {
 		h.log.Warn("track group cleanup message", "group_id", c.Chat().ID, "message_id", msg.ID, "error", err)
 	}
