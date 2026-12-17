@@ -46,6 +46,8 @@ type Handler struct {
 	forceAddPromptMu       sync.Mutex
 	forceAddPromptAt       map[string]time.Time
 	forceAddRoleCache      map[string]forceAddRoleCacheEntry
+	burstMu               sync.Mutex
+	burstWindows          map[string]burstWindow
 }
 
 func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupStore, logger *slog.Logger) {
@@ -58,6 +60,7 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 		mandatoryLastPrompt:    make(map[int64]time.Time),
 		forceAddPromptAt:       make(map[string]time.Time),
 		forceAddRoleCache:      make(map[string]forceAddRoleCacheEntry),
+		burstWindows:           make(map[string]burstWindow),
 	}
 	b.Handle("/start", h.start)
 	b.Handle("/wolf_register", h.registerPrivateGroupFromGroup)
@@ -597,6 +600,9 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
+	if blocked, err := h.enforceBurstProtection(c); blocked || err != nil {
+		return err
+	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if err := h.handleTemporaryMedia(c); err != nil { return err }
 		return h.cacheGroupSender(c)
@@ -631,6 +637,7 @@ func (h *Handler) handleCreatorDocument(c tele.Context) error {
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
 		if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil { return err }
+		if blocked, err := h.enforceBurstProtection(c); blocked || err != nil { return err }
 	}
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if c.Sender() != nil {

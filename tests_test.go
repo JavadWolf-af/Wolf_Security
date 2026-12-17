@@ -512,3 +512,28 @@ func TestModerationFeedbackDoesNotExposeCodeTags(t *testing.T) {
 		}
 	}
 }
+
+func TestBurstNextCountResetsAfterThreeSecondGap(t *testing.T) {
+	now := time.Unix(100, 0)
+	if got := burstNextCount(0, time.Time{}, now); got != 1 {
+		t.Fatalf("first message count = %d, want 1", got)
+	}
+	if got := burstNextCount(3, now, now.Add(3*time.Second)); got != 4 {
+		t.Fatalf("message at exactly three seconds count = %d, want 4", got)
+	}
+	if got := burstNextCount(3, now, now.Add(3*time.Second+time.Nanosecond)); got != 1 {
+		t.Fatalf("message after three seconds count = %d, want 1", got)
+	}
+	if got := burstNextCount(3, now, now.Add(-time.Second)); got != 1 {
+		t.Fatalf("out-of-order message count = %d, want 1", got)
+	}
+}
+
+func TestBurstSettingsBoundsAndDefaults(t *testing.T) {
+	if defaultBurstCount != 7 || minimumBurstCount != 2 || maximumBurstCount != 100 {
+		t.Fatalf("unexpected burst count defaults or bounds")
+	}
+	if defaultBurstMuteMinutes != 60 || minimumBurstMuteMinutes != 5 {
+		t.Fatalf("unexpected burst mute duration defaults or minimum")
+	}
+}

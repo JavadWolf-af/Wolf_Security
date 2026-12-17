@@ -123,7 +123,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 
 	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
 	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
-	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
+	burst := m.Data("🖊️ پیام رگباری", "ga:burst:open", "")
 	autoLock := m.Data("🔒 قفل خودکار", "ga:auto:open", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
 	limitLock := m.Data("♻️ قفل لیمیت", "ga:placeholder:limit-lock", "")
@@ -670,6 +670,28 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.handleAntiTabchiCallback(c, data)
 	case strings.HasPrefix(data, "ga:auto:"):
 		return h.handleAutoLockCallback(c, data)
+	case data == "ga:burst:open":
+		return h.showBurstSettings(c)
+	case data == "ga:burst:toggle":
+		return h.toggleBurstProtection(c)
+	case strings.HasPrefix(data, "ga:burst:mode:"):
+		mode := strings.TrimPrefix(data, "ga:burst:mode:")
+		if mode != "ban" && mode != "permanent_mute" && mode != "temporary_mute" {
+			return c.Respond(&tele.CallbackResponse{Text: "حالت انتخاب‌شده معتبر نیست."})
+		}
+		return h.setBurstMode(c, mode)
+	case data == "ga:burst:count:+", data == "ga:burst:count:-":
+		delta := 1
+		if strings.HasSuffix(data, ":-") { delta = -1 }
+		return h.adjustBurstCount(c, delta)
+	case data == "ga:burst:duration:+", data == "ga:burst:duration:-":
+		delta := 60
+		if strings.HasSuffix(data, ":-") { delta = -1 }
+		return h.adjustBurstDuration(c, delta)
+	case data == "ga:burst:noop":
+		return c.Respond()
+	case data == "ga:burst:back":
+		return h.showAdvancedSettings(c)
 	case strings.HasPrefix(data, "ga:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
 	case data == "ga:back":
