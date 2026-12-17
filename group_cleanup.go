@@ -226,7 +226,12 @@ func (h *Handler) handleGroupCleanupCallback(c tele.Context, data string) error 
 			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 		}
 		switch {
-		case data == "ga:cleanup:back", data == "ga:cleanup:back:panel":
+		case data == "ga:cleanup:back":
+			if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+				return err
+			}
+			return h.showAdvancedSettings(c)
+		case data == "ga:cleanup:back:panel":
 			if err := c.Respond(&tele.CallbackResponse{}); err != nil {
 				return err
 			}
