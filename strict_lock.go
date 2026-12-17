@@ -113,10 +113,10 @@ func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, warni
 		minus := m.Data("➖", "ga:strict:warning-count:-1", "")
 		rows = append(rows, m.Row(plus, value, minus))
 	} else if punishment == "temporary_mute" {
-		plus := m.Data("➕", "ga:strict:mute-time:5", "")
+		plus := m.Data("➕", "ga:strict:mute-time:1", "")
 		value := m.Data("مدت سکوت: "+formatWarningMuteDuration(muteMinutes), "ga:strict:noop", "")
 		value.Style = tele.ButtonStylePrimary
-		minus := m.Data("➖", "ga:strict:mute-time:-5", "")
+		minus := m.Data("➖", "ga:strict:mute-time:-1", "")
 		rows = append(rows, m.Row(plus, value, minus))
 	}
 
@@ -480,7 +480,7 @@ func (h *Handler) handleStrictCallback(c tele.Context, data string) error {
 		return h.showStrictSettings(c)
 	case strings.HasPrefix(data, "ga:strict:mute-time:"):
 		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:strict:mute-time:"))
-		if err != nil || (delta != -5 && delta != 5) {
+		if err != nil || (delta != -1 && delta != 1) {
 			return c.Respond(&tele.CallbackResponse{Text: "تغییر مدت سکوت نامعتبر است."})
 		}
 		ctx, cancel, repo, err := h.strictSettings(c)
