@@ -77,7 +77,7 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		temp.Style = tempStyle
 		rows = append(rows, m.Row(ban), m.Row(mute), m.Row(temp))
 		if mode == "temporary_mute" {
-			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
+			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes)+"⠀⠀⠀⠀⠀⠀", "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
 			minusHour := m.Data("<<", "ga:burst:duration:hour:-", "")
 			minusMinute := m.Data("<", "ga:burst:duration:minute:-", "")
@@ -311,19 +311,22 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
 	repo, enabled, mode, threshold, muteMinutes, err := h.burstSettings(ctx, c.Chat().ID)
 	if err != nil || !enabled {
+		cancel()
 		return false, nil
 	}
 	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
+		cancel()
 		return false, nil
 	}
 	if owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID); ownerErr == nil && owner.TelegramID == c.Sender().ID {
+		cancel()
 		return false, nil
 	}
 	telegramMember, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender())
 	if memberErr != nil || telegramMember == nil || telegramMember.Role == tele.Creator || telegramMember.Role == tele.Administrator {
+		cancel()
 		return false, nil
 	}
 	var exemptCount int
@@ -331,46 +334,62 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 		"(SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix>UNIX_TIMESTAMP())) + " +
 		"(SELECT COUNT(*) FROM exempt_members WHERE telegram_id=?)"
 	if err := repo.db.QueryRowContext(ctx, query, c.Sender().ID, c.Sender().ID, c.Sender().ID).Scan(&exemptCount); err != nil || exemptCount > 0 {
+		cancel()
 		return false, nil
 	}
 	_, shouldModerate := h.nextBurstWindow(c.Chat().ID, c.Sender().ID, msg.ID, threshold, time.Now())
+	cancel()
 	if !shouldModerate {
 		return false, nil
 	}
-	// Wait for the complete burst to become quiet. Messages arriving while
-	// this handler waits are appended to the same window and cannot trigger
-	// another moderation notice.
-	burstMessageIDs := h.waitForBurstWindowQuiet(c.Chat().ID, c.Sender().ID)
-	if len(burstMessageIDs) == 0 {
-		return false, nil
-	}
+
+	// Do not block the Telegram update handler while waiting for the burst to
+	// become quiet. Blocking here prevents later updates from being counted on
+	// sequential pollers and makes long bursts appear as separate windows.
+	chatCopy := *c.Chat()
 	target := Member{
 		TelegramID: c.Sender().ID,
 		Username: c.Sender().Username,
 		Name: strings.TrimSpace(c.Sender().FirstName + " " + c.Sender().LastName),
 	}
+	go h.finishBurstModeration(&chatCopy, target, mode, muteMinutes)
+	return false, nil
+}
+
+func (h *Handler) finishBurstModeration(chat *tele.Chat, target Member, mode string, muteMinutes int) {
+	burstMessageIDs := h.waitForBurstWindowQuiet(chat.ID, target.TelegramID)
+	if len(burstMessageIDs) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := h.groups.Open(ctx, chat.ID)
+	if err != nil {
+		h.log.Warn("open group database for burst moderation", "group_id", chat.ID, "error", err)
+		return
+	}
+	repo := NewModerationRepository(db)
 	var actionErr error
 	switch mode {
 	case "ban":
-		_, actionErr = h.applyBan(ctx, c.Chat().ID, repo, 0, "automatic", target, 0)
+		_, actionErr = h.applyBan(ctx, chat.ID, repo, 0, "automatic", target, 0)
 	case "permanent_mute":
-		_, actionErr = h.applyMute(ctx, c.Chat().ID, repo, 0, "automatic", target, 0)
+		_, actionErr = h.applyMute(ctx, chat.ID, repo, 0, "automatic", target, 0)
 	case "temporary_mute":
-		_, actionErr = h.applyMute(ctx, c.Chat().ID, repo, 0, "automatic", target, int64(muteMinutes))
+		_, actionErr = h.applyMute(ctx, chat.ID, repo, 0, "automatic", target, int64(muteMinutes))
+	default:
+		return
 	}
 	if actionErr != nil {
-		h.log.Warn("automatic burst moderation failed", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "mode", mode, "error", actionErr)
-		return false, nil
+		h.log.Warn("automatic burst moderation failed", "group_id", chat.ID, "user_id", target.TelegramID, "mode", mode, "error", actionErr)
+		return
 	}
-	// Remove every message in the triggering burst before posting the moderation notice.
-	// The bot must have the group's can_delete_messages permission.
 	for _, messageID := range burstMessageIDs {
-		message := &tele.Message{ID: messageID, Chat: c.Chat()}
+		message := &tele.Message{ID: messageID, Chat: chat}
 		if deleteErr := h.bot.Delete(message); deleteErr != nil {
-			h.log.Warn("delete burst message failed", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "message_id", messageID, "error", deleteErr)
+			h.log.Warn("delete burst message failed", "group_id", chat.ID, "user_id", target.TelegramID, "message_id", messageID, "error", deleteErr)
 		}
 	}
-
 	name := memberDisplay(target)
 	var notice string
 	switch mode {
@@ -381,16 +400,15 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 	case "temporary_mute":
 		notice = fmt.Sprintf("🌨️ طوفان برفی؛ سکوت موقت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، موقتاً از ارسال پیام محروم شد.\n\n🔇 مجازات: سکوت موقت\n⏳ مدت محرومیت: %s\n🐺 WOLF SECURITY", name, formatWarningMuteDuration(muteMinutes))
 	}
-	sent, sendErr := h.bot.Send(c.Chat(), notice)
+	sent, sendErr := h.bot.Send(chat, notice)
 	if sendErr == nil && sent != nil {
 		go func(message *tele.Message) {
 			time.Sleep(30 * time.Second)
 			if err := h.bot.Delete(message); err != nil {
-				h.log.Debug("delete burst moderation notice", "group_id", c.Chat().ID, "message_id", message.ID, "error", err)
+				h.log.Debug("delete burst moderation notice", "group_id", chat.ID, "message_id", message.ID, "error", err)
 			}
 		}(sent)
 	} else if sendErr != nil {
-		h.log.Warn("send burst moderation notice", "group_id", c.Chat().ID, "user_id", c.Sender().ID, "error", sendErr)
+		h.log.Warn("send burst moderation notice", "group_id", chat.ID, "user_id", target.TelegramID, "error", sendErr)
 	}
-	return true, nil
 }
