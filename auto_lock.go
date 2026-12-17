@@ -335,9 +335,9 @@ func autoLockTimeSelectionText(startHour, startMinute, endHour, endMinute int, s
 		title = "دقیقه پایان قفل خودکار را انتخاب نمایید"
 	}
 	if title == "" {
-		return fmt.Sprintf("شروع قفل %s و پایان قفل %s", start, end)
+		return fmt.Sprintf("شروع قفل: %s\nپایان قفل: %s", start, end)
 	}
-	return fmt.Sprintf("• %s\n\nشروع قفل %s و پایان قفل %s", title, start, end)
+	return fmt.Sprintf("• %s\n\nشروع قفل: %s\nپایان قفل: %s", title, start, end)
 }
 
 func (h *Handler) showAutoLockStartHour(c tele.Context) error {
