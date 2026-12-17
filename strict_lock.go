@@ -460,7 +460,7 @@ func (h *Handler) handleStrictCallback(c tele.Context, data string) error {
 			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 		}
 		defer cancel()
-		value, err := strconv.Atoi(advancedSetting(ctx, repo, strictWarningCountKey, strconv.Itoa(defaultStrictWarningCount)))
+		value, err := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultStrictWarningCount)))
 		if err != nil || value < 1 {
 			value = defaultStrictWarningCount
 		}
