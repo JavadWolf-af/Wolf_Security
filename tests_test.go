@@ -518,8 +518,8 @@ func TestBurstNextCountResetsAfterThreeSecondGap(t *testing.T) {
 	if got := burstNextCount(0, time.Time{}, now); got != 1 {
 		t.Fatalf("first message count = %d, want 1", got)
 	}
-	if got := burstNextCount(3, now, now.Add(3*time.Second)); got != 4 {
-		t.Fatalf("message at exactly three seconds count = %d, want 4", got)
+	if got := burstNextCount(3, now, now.Add(3*time.Second)); got != 1 {
+		t.Fatalf("message at exactly three seconds count = %d, want 1", got)
 	}
 	if got := burstNextCount(3, now, now.Add(3*time.Second+time.Nanosecond)); got != 1 {
 		t.Fatalf("message after three seconds count = %d, want 1", got)
@@ -559,9 +559,7 @@ func TestFormatBurstMuteDuration(t *testing.T) {
 	}{
 		{5, "5 دقیقه"},
 		{23, "23 دقیقه"},
-		{60, "1 ساعت"},
-		{90, "1:30 ساعت"},
-		{120, "2 ساعت"},
+		{60, "60 دقیقه"},
 	}
 	for _, tt := range tests {
 		if got := formatBurstMuteDuration(tt.minutes); got != tt.want {
@@ -574,7 +572,19 @@ func TestBurstSettingsBoundsAndDefaults(t *testing.T) {
 	if defaultBurstCount != 7 || minimumBurstCount != 2 || maximumBurstCount != 100 {
 		t.Fatalf("unexpected burst count defaults or bounds")
 	}
-	if defaultBurstMuteMinutes != 5 || minimumBurstMuteMinutes != 5 {
-		t.Fatalf("unexpected burst mute duration defaults or minimum")
+	if defaultBurstMuteMinutes != 5 || minimumBurstMuteMinutes != 1 || maximumBurstMuteMinutes != 60 {
+		t.Fatalf("unexpected burst mute duration defaults or bounds")
+	}
+}
+
+
+func TestBurstMuteDurationStep(t *testing.T) {
+	tests := []struct { current, direction, want int }{
+		{1, 1, 2}, {9, 1, 10}, {10, 1, 15}, {55, 1, 60}, {60, 1, 60},
+		{60, -1, 55}, {15, -1, 10}, {10, -1, 9}, {2, -1, 1}, {1, -1, 1},
+	}
+	for _, tt := range tests {
+		got := nextBurstMuteDuration(tt.current, tt.direction)
+		if got != tt.want { t.Errorf("nextBurstMuteDuration(%d, %d) = %d, want %d", tt.current, tt.direction, got, tt.want) }
 	}
 }
