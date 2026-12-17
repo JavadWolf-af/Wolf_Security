@@ -273,7 +273,7 @@ func (h *Handler) nextBurstWindow(groupID, userID int64, now time.Time) int {
 
 func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 	msg := c.Message()
-	if msg == nil || !isGroupChat(c.Chat()) || c.Sender() == nil || c.Sender().IsBot || strings.TrimSpace(msg.Text) == "" {
+	if msg == nil || !isGroupChat(c.Chat()) || c.Sender() == nil || c.Sender().IsBot {
 		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
