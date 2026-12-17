@@ -364,6 +364,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
 		return nil
 	}
+	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
+		return err
+	}
 	if blocked, err := h.enforceForceAdd(c, false); blocked || err != nil {
 		return err
 	}
@@ -388,10 +391,6 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 			return h.replyGroup(c, "⚠️ این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید.")
 		}
 		return c.Send(panelWidthText("• لطفاً بخش مورد نظر را انتخاب کنید:"), &tele.SendOptions{ReplyMarkup: groupPanelInline()})
-	}
-	blocked, err := h.enforceGroupContentLock(c)
-	if blocked || err != nil {
-		return err
 	}
 	return nil
 }
