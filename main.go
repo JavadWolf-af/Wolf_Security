@@ -1220,6 +1220,11 @@ func migrateGroup(ctx context.Context, db *sql.DB) error {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			INDEX idx_moderation_logs_created (created_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS group_cleanup_messages (
+			message_id BIGINT NOT NULL PRIMARY KEY,
+			message_date_unix BIGINT NOT NULL,
+			INDEX idx_group_cleanup_date (message_date_unix)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	}
 	for _, query := range queries {
 		if _, err := db.ExecContext(ctx, query); err != nil {
