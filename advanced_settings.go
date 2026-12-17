@@ -121,7 +121,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
 	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
-	autoLock := m.Data("✅ قفل خودکار", "ga:placeholder:auto-lock", "")
+	autoLock := m.Data("🔒 قفل خودکار", "ga:placeholder:auto-lock", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
 	limitLock := m.Data("♻️ قفل لیمیت", "ga:placeholder:limit-lock", "")
 	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
