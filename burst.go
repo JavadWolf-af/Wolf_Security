@@ -29,6 +29,17 @@ type burstWindow struct {
 	Last  time.Time
 }
 
+func formatBurstMuteDuration(minutes int) string {
+	if minutes >= 60 {
+		hours, remainder := minutes/60, minutes%60
+		if remainder > 0 {
+			return fmt.Sprintf("%d:%02d ساعت", hours, remainder)
+		}
+		return fmt.Sprintf("%d ساعت", hours)
+	}
+	return fmt.Sprintf("%d دقیقه", minutes)
+}
+
 func burstNextCount(current int, last, now time.Time) int {
 	if last.IsZero() || now.Before(last) || now.Sub(last) > burstMessageInterval {
 		return 1
@@ -64,12 +75,12 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		temp.Style = tempStyle
 		rows = append(rows, m.Row(ban), m.Row(mute), m.Row(temp))
 		if mode == "temporary_mute" {
-			duration := m.Data(formatWarningMuteDuration(muteMinutes), "ga:burst:noop", "")
+			duration := m.Data(formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
-			minusHour := m.Data("<<", "ga:burst:duration:hour:-", "")
-			minusMinute := m.Data("<", "ga:burst:duration:minute:-", "")
-			plusMinute := m.Data(">", "ga:burst:duration:minute:+", "")
-			plusHour := m.Data(">>", "ga:burst:duration:hour:+", "")
+			minusHour := m.Data("≪", "ga:burst:duration:hour:-", "")
+			minusMinute := m.Data("‹", "ga:burst:duration:minute:-", "")
+			plusMinute := m.Data("›", "ga:burst:duration:minute:+", "")
+			plusHour := m.Data("≫", "ga:burst:duration:hour:+", "")
 			rows = append(rows, m.Row(minusHour, minusMinute, duration, plusMinute, plusHour))
 		}
 		countLabel := m.Data("تعداد پیام مکرر: "+strconv.Itoa(count), "ga:burst:noop", "")

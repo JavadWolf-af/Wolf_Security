@@ -529,6 +529,24 @@ func TestBurstNextCountResetsAfterThreeSecondGap(t *testing.T) {
 	}
 }
 
+func TestFormatBurstMuteDuration(t *testing.T) {
+	tests := []struct {
+		minutes int
+		want    string
+	}{
+		{5, "5 دقیقه"},
+		{23, "23 دقیقه"},
+		{60, "1 ساعت"},
+		{90, "1:30 ساعت"},
+		{120, "2 ساعت"},
+	}
+	for _, tt := range tests {
+		if got := formatBurstMuteDuration(tt.minutes); got != tt.want {
+			t.Errorf("formatBurstMuteDuration(%d) = %q, want %q", tt.minutes, got, tt.want)
+		}
+	}
+}
+
 func TestBurstSettingsBoundsAndDefaults(t *testing.T) {
 	if defaultBurstCount != 7 || minimumBurstCount != 2 || maximumBurstCount != 100 {
 		t.Fatalf("unexpected burst count defaults or bounds")
