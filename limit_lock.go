@@ -240,6 +240,7 @@ func (h *Handler) toggleLimitLock(c tele.Context) error {
 	value := "on"
 	if advancedSettingOn(ctx, repo, limitEnabledKey) { value = "off" }
 	if err := repo.setGroupSetting(ctx, limitEnabledKey, value); err != nil { return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات قفل لیمیت ناموفق بود."}) }
+	if value == "off" { clearLimitLockGroup(c.Chat().ID) }
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
 	return h.showLimitLock(c)
 }
@@ -305,6 +306,15 @@ func (h *Handler) adjustLimitReport(c tele.Context, deltaSeconds int) error {
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }; return h.showLimitLock(c)
 }
 
+func clearLimitLockGroup(groupID int64) {
+	prefix := fmt.Sprintf("%d:", groupID)
+	limitLockRuntime.Lock()
+	for key := range limitLockRuntime.users {
+		if strings.HasPrefix(key, prefix) { delete(limitLockRuntime.users, key) }
+	}
+	limitLockRuntime.Unlock()
+}
+
 func isLimitLockMediaMessage(msg *tele.Message) bool {
 	return msg != nil && (msg.Photo != nil || msg.Video != nil || msg.Animation != nil ||
 		msg.Sticker != nil || msg.Document != nil || msg.Audio != nil || msg.Voice != nil ||
@@ -324,6 +334,11 @@ func (h *Handler) enforceLimitLock(ctx context.Context, repo *ModerationReposito
 	now := time.Now()
 	key := limitLockUserKey(c.Chat().ID, c.Sender().ID)
 	limitLockRuntime.Lock()
+	for staleKey, stale := range limitLockRuntime.users {
+		if !stale.ActiveUntil.IsZero() && !now.Before(stale.ActiveUntil) && len(stale.Events) == 0 {
+			delete(limitLockRuntime.users, staleKey)
+		}
+	}
 	state := limitLockRuntime.users[key]
 	if !state.ActiveUntil.IsZero() && !now.Before(state.ActiveUntil) {
 		state = limitLockRuntimeState{}
