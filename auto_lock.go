@@ -147,18 +147,16 @@ func autoLockPanelMarkup(enabled bool, schedules []autoLockSchedule) *tele.Reply
 	toggle := m.Data(toggleLabel, "ga:auto:toggle", "")
 	toggle.Style = toggleStyle
 	rows := []tele.Row{m.Row(toggle)}
-	for _, schedule := range schedules {
+	for index, schedule := range schedules {
 		label := fmt.Sprintf("%s 🔒 %s", autoLockModeLabel(schedule.Mode), autoLockSummary(schedule))
-		item := m.Data(label, "ga:auto:item", "")
+		item := m.Data(label, fmt.Sprintf("ga:auto:item:%d", index), "")
 		item.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(item))
 	}
-	if enabled {
-		add := m.Data("➕ افزودن قفل خودکار جدید", "ga:auto:add", "")
-		add.Style = tele.ButtonStylePrimary
-		rows = append(rows, m.Row(add))
-	}
-	back := m.Data("◀ بازگشت", "ga:auto:back", "")
+	add := m.Data("➕ افزودن قفل خودکار جدید", "ga:auto:add", "")
+	add.Style = tele.ButtonStylePrimary
+	rows = append(rows, m.Row(add))
+	back := m.Data("◀ بازگشت", "ga:auto:back:panel", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -216,6 +214,74 @@ func autoLockModeMarkup(startHour, startMinute, endHour, endMinute int) *tele.Re
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
 	return m
+}
+
+
+func autoLockManageMarkup(index int) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	mode := m.Data("🔄 تغییر نوع قفل", fmt.Sprintf("ga:auto:item:mode:%d", index), "")
+	mode.Style = tele.ButtonStylePrimary
+	times := m.Data("🕒 ویرایش ساعت شروع و پایان", fmt.Sprintf("ga:auto:item:time:%d", index), "")
+	times.Style = tele.ButtonStylePrimary
+	remove := m.Data("🗑 حذف برنامه", fmt.Sprintf("ga:auto:delete:%d", index), "")
+	remove.Style = tele.ButtonStylePrimary
+	back := m.Data("◀ بازگشت", "ga:auto:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(mode), m.Row(times), m.Row(remove), m.Row(back))
+	return m
+}
+
+func autoLockEditModeMarkup(index int) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	var rows []tele.Row
+	for _, item := range autoLockModes {
+		btn := m.Data(item.Label, fmt.Sprintf("ga:auto:item:set-mode:%d:%s", index, item.Key), "")
+		btn.Style = tele.ButtonStylePrimary
+		rows = append(rows, m.Row(btn))
+	}
+	back := m.Data("◀ بازگشت", fmt.Sprintf("ga:auto:item:%d", index), "")
+	back.Style = tele.ButtonStyleDanger
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
+	return m
+}
+
+func autoLockDeleteMarkup(index int) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	confirm := m.Data("بله، حذف شود", fmt.Sprintf("ga:auto:delete:confirm:%d", index), "")
+	confirm.Style = tele.ButtonStyleDanger
+	cancel := m.Data("انصراف", fmt.Sprintf("ga:auto:item:%d", index), "")
+	cancel.Style = tele.ButtonStylePrimary
+	m.Inline(m.Row(confirm), m.Row(cancel))
+	return m
+}
+
+func (h *Handler) showAutoLockManage(c tele.Context, index int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."}) }
+	schedules, err := loadAutoLockSchedules(ctx, NewModerationRepository(db))
+	if err != nil || index < 0 || index >= len(schedules) { return c.Respond(&tele.CallbackResponse{Text: "این برنامه دیگر در دسترس نیست."}) }
+	s := schedules[index]
+	body := fmt.Sprintf("🔒 مدیریت برنامه قفل خودکار\n\nنوع قفل: %s\nشروع قفل: %s\nپایان قفل: %s", autoLockModeLabel(s.Mode), autoLockClock(s.StartHour, s.StartMinute), autoLockClock(s.EndHour, s.EndMinute))
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockManageMarkup(index)})
+}
+
+func (h *Handler) showAutoLockEditStartHour(c tele.Context, index int) error {
+	return c.Edit(panelWidthText("• ساعت شروع قفل خودکار را انتخاب نمایید"), &tele.SendOptions{ReplyMarkup: autoLockHourMarkup(fmt.Sprintf("ga:auto:edit:start-hour:%d", index), fmt.Sprintf("ga:auto:item:%d", index), 4)})
+}
+
+func (h *Handler) showAutoLockEditStartMinute(c tele.Context, index, hour int) error {
+	return c.Edit(panelWidthText(fmt.Sprintf("• دقیقه شروع قفل خودکار را انتخاب نمایید\n\nساعت انتخاب‌شده: %s", autoLockClock(hour, 0))), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:edit:start-minute:%d:%d", index, hour), fmt.Sprintf("ga:auto:edit:start-hour:%d", index))})
+}
+
+func (h *Handler) showAutoLockEditEndHour(c tele.Context, index, sh, sm int) error {
+	return c.Edit(panelWidthText(fmt.Sprintf("• ساعت پایان قفل خودکار را انتخاب نمایید\n\nشروع قفل: %s", autoLockClock(sh, sm))), &tele.SendOptions{ReplyMarkup: autoLockHourMarkup(fmt.Sprintf("ga:auto:edit:end-hour:%d:%d:%d", index, sh, sm), fmt.Sprintf("ga:auto:edit:start-minute:%d:%d:%d", index, sh, sm), 4)})
+}
+
+func (h *Handler) showAutoLockEditEndMinute(c tele.Context, index, sh, sm, eh int) error {
+	return c.Edit(panelWidthText(fmt.Sprintf("• دقیقه پایان قفل خودکار را انتخاب نمایید\n\nشروع قفل: %s\nساعت پایان: %s", autoLockClock(sh, sm), autoLockClock(eh, 0))), &tele.SendOptions{ReplyMarkup: autoLockMinuteMarkup(fmt.Sprintf("ga:auto:edit:end-minute:%d:%d:%d:%d", index, sh, sm, eh), fmt.Sprintf("ga:auto:edit:end-hour:%d:%d:%d:%d", index, sh, sm, eh))})
 }
 
 func (h *Handler) showAutoLockPanel(c tele.Context) error {
@@ -295,7 +361,7 @@ func (h *Handler) showAutoLockEndMinute(c tele.Context, startHour, startMinute, 
 }
 
 func (h *Handler) showAutoLockModeSelection(c tele.Context, startHour, startMinute, endHour, endMinute int) error {
-	body := "• لطفاً نوع قفل خودکار را انتخاب نمایید\n\n" + autoLockTimeSelectionText(startHour, startMinute, endHour, endMinute, "mode")
+	body := fmt.Sprintf("• لطفاً نوع قفل خودکار را انتخاب نمایید\n\nشروع قفل: %s\nپایان قفل: %s", autoLockClock(startHour, startMinute), autoLockClock(endHour, endMinute))
 	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: autoLockModeMarkup(startHour, startMinute, endHour, endMinute)})
 }
 
@@ -314,6 +380,8 @@ func (h *Handler) handleAutoLockCallback(c tele.Context, data string) error {
 		return h.showAutoLockPanel(c)
 	case data == "ga:auto:back":
 		return h.showAutoLockPanel(c)
+	case data == "ga:auto:back:panel":
+		if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }; return h.showAdvancedSettings(c)
 	case data == "ga:auto:back:start-hour":
 		return h.showAutoLockStartHour(c)
 	case strings.HasPrefix(data, "ga:auto:back:start-minute:"):
@@ -336,8 +404,26 @@ func (h *Handler) handleAutoLockCallback(c tele.Context, data string) error {
 		return h.showAutoLockEndMinute(c, sh, sm, eh)
 	case data == "ga:auto:add":
 		return h.showAutoLockStartHour(c)
-	case data == "ga:auto:item":
-		return c.Respond(&tele.CallbackResponse{})
+	case strings.HasPrefix(data, "ga:auto:item:set-mode:"):
+		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:item:set-mode:"),":"); if len(p)!=2{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; i,e:=strconv.Atoi(p[0]); if e!=nil||i<0||!validAutoLockMode(p[1]){return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; db,err:=h.groups.Open(ctx,c.Chat().ID); if err!=nil{return c.Respond(&tele.CallbackResponse{Text:"خطا در ذخیره تنظیمات."})}; repo:=NewModerationRepository(db); schedules,err:=loadAutoLockSchedules(ctx,repo); if err!=nil||i>=len(schedules){return c.Respond(&tele.CallbackResponse{Text:"این برنامه دیگر در دسترس نیست."})}; schedules[i].Mode=p[1]; if err:=saveAutoLockSchedules(ctx,repo,schedules);err!=nil{return c.Respond(&tele.CallbackResponse{Text:"تغییر نوع قفل ذخیره نشد."})}; if err:=c.Respond(&tele.CallbackResponse{Text:"نوع قفل برنامه تغییر کرد."});err!=nil{return err}; return h.showAutoLockManage(c,i)
+	case strings.HasPrefix(data, "ga:auto:item:mode:"):
+		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:item:mode:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; return c.Edit(panelWidthText("• لطفاً نوع جدید قفل خودکار را انتخاب نمایید"),&tele.SendOptions{ReplyMarkup:autoLockEditModeMarkup(i)})
+	case strings.HasPrefix(data, "ga:auto:item:time:"):
+		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:item:time:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; return h.showAutoLockEditStartHour(c,i)
+	case strings.HasPrefix(data, "ga:auto:item:"):
+		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:item:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; return h.showAutoLockManage(c,i)
+	case strings.HasPrefix(data, "ga:auto:delete:confirm:"):
+		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:delete:confirm:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; db,err:=h.groups.Open(ctx,c.Chat().ID); if err!=nil{return c.Respond(&tele.CallbackResponse{Text:"خطا در حذف برنامه."})}; repo:=NewModerationRepository(db); schedules,err:=loadAutoLockSchedules(ctx,repo); if err!=nil||i>=len(schedules){return c.Respond(&tele.CallbackResponse{Text:"این برنامه دیگر در دسترس نیست."})}; schedules=append(schedules[:i],schedules[i+1:]...); if err:=saveAutoLockSchedules(ctx,repo,schedules);err!=nil{return c.Respond(&tele.CallbackResponse{Text:"حذف برنامه ناموفق بود."})}; if err:=c.Respond(&tele.CallbackResponse{Text:"برنامه قفل خودکار حذف شد."});err!=nil{return err}; return h.showAutoLockPanel(c)
+	case strings.HasPrefix(data, "ga:auto:delete:"):
+		i,e:=strconv.Atoi(strings.TrimPrefix(data,"ga:auto:delete:")); if e!=nil||i<0{return c.Respond(&tele.CallbackResponse{Text:"برنامه معتبر نیست."})}; return c.Edit(panelWidthText("⚠️ آیا از حذف این برنامه قفل خودکار مطمئن هستید؟"),&tele.SendOptions{ReplyMarkup:autoLockDeleteMarkup(i)})
+	case strings.HasPrefix(data, "ga:auto:edit:start-hour:"):
+		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:edit:start-hour:"),":"); if len(p)!=2{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; i,e1:=strconv.Atoi(p[0]); hr,e2:=strconv.Atoi(p[1]); if e1!=nil||e2!=nil||i<0||hr<0||hr>23{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; return h.showAutoLockEditStartMinute(c,i,hr)
+	case strings.HasPrefix(data, "ga:auto:edit:start-minute:"):
+		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:edit:start-minute:"),":"); if len(p)!=3{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; i,e1:=strconv.Atoi(p[0]); sh,e2:=strconv.Atoi(p[1]); sm,e3:=strconv.Atoi(p[2]); if e1!=nil||e2!=nil||e3!=nil||i<0||sh<0||sh>23||sm<0||sm>59{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; return h.showAutoLockEditEndHour(c,i,sh,sm)
+	case strings.HasPrefix(data, "ga:auto:edit:end-hour:"):
+		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:edit:end-hour:"),":"); if len(p)!=4{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; i,e1:=strconv.Atoi(p[0]); sh,e2:=strconv.Atoi(p[1]); sm,e3:=strconv.Atoi(p[2]); eh,e4:=strconv.Atoi(p[3]); if e1!=nil||e2!=nil||e3!=nil||e4!=nil||i<0||sh<0||sh>23||sm<0||sm>59||eh<0||eh>23{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; return h.showAutoLockEditEndMinute(c,i,sh,sm,eh)
+	case strings.HasPrefix(data, "ga:auto:edit:end-minute:"):
+		p:=strings.Split(strings.TrimPrefix(data,"ga:auto:edit:end-minute:"),":"); if len(p)!=5{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; i,e1:=strconv.Atoi(p[0]); sh,e2:=strconv.Atoi(p[1]); sm,e3:=strconv.Atoi(p[2]); eh,e4:=strconv.Atoi(p[3]); em,e5:=strconv.Atoi(p[4]); if e1!=nil||e2!=nil||e3!=nil||e4!=nil||e5!=nil||i<0||sh<0||sh>23||sm<0||sm>59||eh<0||eh>23||em<0||em>59{return c.Respond(&tele.CallbackResponse{Text:"زمان معتبر نیست."})}; db,err:=h.groups.Open(ctx,c.Chat().ID); if err!=nil{return c.Respond(&tele.CallbackResponse{Text:"خطا در ذخیره زمان."})}; repo:=NewModerationRepository(db); schedules,err:=loadAutoLockSchedules(ctx,repo); if err!=nil||i>=len(schedules){return c.Respond(&tele.CallbackResponse{Text:"این برنامه دیگر در دسترس نیست."})}; schedules[i].StartHour=sh; schedules[i].StartMinute=sm; schedules[i].EndHour=eh; schedules[i].EndMinute=em; if err:=saveAutoLockSchedules(ctx,repo,schedules);err!=nil{return c.Respond(&tele.CallbackResponse{Text:"ذخیره زمان جدید ناموفق بود."})}; if err:=c.Respond(&tele.CallbackResponse{Text:"زمان برنامه به‌روزرسانی شد."});err!=nil{return err}; return h.showAutoLockManage(c,i)
 	case data == "ga:auto:toggle":
 		db, err := h.groups.Open(ctx, c.Chat().ID)
 		if err != nil {
