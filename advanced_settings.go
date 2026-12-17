@@ -121,7 +121,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
 	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
-	autoLock := m.Data("🔒 قفل خودکار", "ga:placeholder:auto-lock", "")
+	autoLock := m.Data("🔒 قفل خودکار", "ga:auto:open", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
 	limitLock := m.Data("♻️ قفل لیمیت", "ga:placeholder:limit-lock", "")
 	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
@@ -665,6 +665,8 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.handleStrictCallback(c, data)
 	case strings.HasPrefix(data, "ga:anti-tabchi:"):
 		return h.handleAntiTabchiCallback(c, data)
+	case strings.HasPrefix(data, "ga:auto:"):
+		return h.handleAutoLockCallback(c, data)
 	case strings.HasPrefix(data, "ga:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
 	case data == "ga:back":
