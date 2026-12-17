@@ -70,19 +70,17 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		temp.Style = tempStyle
 		rows = append(rows, m.Row(ban), m.Row(mute), m.Row(temp))
 		if mode == "temporary_mute" {
-			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
+			duration := m.Data(formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
 			minus := m.Data("-", "ga:burst:duration:-", "")
 			plus := m.Data("+", "ga:burst:duration:+", "")
-			minus.Style = tele.ButtonStylePrimary
-			plus.Style = tele.ButtonStylePrimary
 			rows = append(rows, m.Row(minus, duration, plus))
 		}
-		countLabel := m.Data("تعداد پیام مکرر: "+strconv.Itoa(count), "ga:burst:noop", "")
+		countLabel := m.Data(strconv.Itoa(count)+" پیام", "ga:burst:noop", "")
 		countLabel.Style = tele.ButtonStylePrimary
-		increase := m.Data("➕", "ga:burst:count:+", "")
-		decrease := m.Data("➖", "ga:burst:count:-", "")
-		rows = append(rows, m.Row(countLabel), m.Row(increase, decrease))
+		decrease := m.Data("-", "ga:burst:count:-", "")
+		increase := m.Data("+", "ga:burst:count:+", "")
+		rows = append(rows, m.Row(decrease, countLabel, increase))
 	}
 	back := m.Data("◀ بازگشت", "ga:burst:back", "")
 	back.Style = tele.ButtonStyleDanger
