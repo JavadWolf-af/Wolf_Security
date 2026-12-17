@@ -45,7 +45,7 @@ var strictMessageTypes = []struct {
 	{"photo", "عکس"},
 }
 
-var strictPunishmentModes = []string{"warning", "temporary_mute", "permanent_mute", "ban"}
+var strictPunishmentModes = []string{"ban", "permanent_mute", "temporary_mute", "warning"}
 
 func strictTypeSettingKey(key string) string { return "strict_type_" + key }
 
@@ -54,9 +54,9 @@ func strictPunishmentLabel(mode string) string {
 	case "temporary_mute":
 		return "سکوت موقت"
 	case "permanent_mute":
-		return "سکوت دائم"
+		return "سکوت"
 	case "ban":
-		return "بن"
+		return "اخراج"
 	default:
 		return "اخطار"
 	}
