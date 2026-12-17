@@ -216,11 +216,37 @@ func (h *Handler) handleGroupCleanupCallback(c tele.Context, data string) error 
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
 	}
-	// Acknowledge navigation callbacks before database access so Telegram
-	// does not leave the Back button spinning while the group DB is opened.
+	// Handle every Back navigation before opening the group database.
+	// Hour/minute screens are presentation-only and must remain navigable even
+	// when the group's settings database is slow or temporarily unavailable.
 	if strings.HasPrefix(data, "ga:cleanup:back") {
-		if err := c.Respond(&tele.CallbackResponse{}); err != nil {
-			return err
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+		}
+		switch {
+		case data == "ga:cleanup:back", data == "ga:cleanup:back:panel":
+			if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+				return err
+			}
+			return h.showGroupCleanupPanel(c)
+		case data == "ga:cleanup:back:hour":
+			if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+				return err
+			}
+			return h.showGroupCleanupStartHour(c)
+		case strings.HasPrefix(data, "ga:cleanup:back:minute:"):
+			hour, err := strconv.Atoi(strings.TrimPrefix(data, "ga:cleanup:back:minute:"))
+			if err != nil || hour < 0 || hour > 23 {
+				return c.Respond(&tele.CallbackResponse{Text: "ساعت انتخاب‌شده معتبر نیست."})
+			}
+			if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+				return err
+			}
+			return h.showGroupCleanupStartMinute(c, hour)
+		default:
+			return c.Respond(&tele.CallbackResponse{Text: "مسیر بازگشت معتبر نیست."})
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
