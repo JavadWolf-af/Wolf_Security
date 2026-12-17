@@ -76,6 +76,9 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 			plus := m.Data("+", "ga:burst:duration:+", "")
 			rows = append(rows, m.Row(minus, duration, plus))
 		}
+		countHeading := m.Data(fmt.Sprintf("تعداد پیام‌های مکرر (%d)", count), "ga:burst:noop", "")
+		countHeading.Style = tele.ButtonStylePrimary
+		rows = append(rows, m.Row(countHeading))
 		countLabel := m.Data(strconv.Itoa(count)+" پیام", "ga:burst:noop", "")
 		countLabel.Style = tele.ButtonStylePrimary
 		decrease := m.Data("-", "ga:burst:count:-", "")
