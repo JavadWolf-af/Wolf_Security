@@ -76,3 +76,20 @@ func TestAutoLockOccurrenceFindsOvernightWindow(t *testing.T) {
 		t.Fatalf("unexpected overnight window: %s - %s", start, end)
 	}
 }
+
+func TestAutoLockSchedulesRejectOverlapsButAllowAdjacentWindows(t *testing.T) {
+	overlapping := []autoLockSchedule{
+		{StartHour: 10, StartMinute: 0, EndHour: 11, EndMinute: 0, Mode: "text"},
+		{StartHour: 10, StartMinute: 30, EndHour: 12, EndMinute: 0, Mode: "media"},
+	}
+	if !autoLockSchedulesOverlap(overlapping) {
+		t.Fatal("overlapping daily schedules should be rejected")
+	}
+	adjacent := []autoLockSchedule{
+		{StartHour: 10, StartMinute: 0, EndHour: 11, EndMinute: 0, Mode: "text"},
+		{StartHour: 11, StartMinute: 0, EndHour: 12, EndMinute: 0, Mode: "media"},
+	}
+	if autoLockSchedulesOverlap(adjacent) {
+		t.Fatal("adjacent schedules should be allowed")
+	}
+}
