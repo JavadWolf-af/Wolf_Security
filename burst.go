@@ -70,19 +70,17 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		temp.Style = tempStyle
 		rows = append(rows, m.Row(ban), m.Row(mute), m.Row(temp))
 		if mode == "temporary_mute" {
-			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
+			duration := m.Data(formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
 			minus := m.Data("-", "ga:burst:duration:-", "")
 			plus := m.Data("+", "ga:burst:duration:+", "")
-			minus.Style = tele.ButtonStylePrimary
-			plus.Style = tele.ButtonStylePrimary
 			rows = append(rows, m.Row(minus, duration, plus))
 		}
-		countLabel := m.Data("تعداد پیام مکرر: "+strconv.Itoa(count), "ga:burst:noop", "")
+		countLabel := m.Data(strconv.Itoa(count)+" پیام", "ga:burst:noop", "")
 		countLabel.Style = tele.ButtonStylePrimary
-		increase := m.Data("➕", "ga:burst:count:+", "")
-		decrease := m.Data("➖", "ga:burst:count:-", "")
-		rows = append(rows, m.Row(countLabel), m.Row(increase, decrease))
+		decrease := m.Data("-", "ga:burst:count:-", "")
+		increase := m.Data("+", "ga:burst:count:+", "")
+		rows = append(rows, m.Row(decrease, countLabel, increase))
 	}
 	back := m.Data("◀ بازگشت", "ga:burst:back", "")
 	back.Style = tele.ButtonStyleDanger
@@ -113,6 +111,11 @@ func (h *Handler) burstSettings(ctx context.Context, groupID int64) (*Moderation
 	return repo, enabled, mode, count, muteMinutes, nil
 }
 
+func editBurstSettings(c tele.Context, enabled bool, mode string, count, muteMinutes int) error {
+	body := "❄️ <b>مدیریت پیام مکرر</b>\n\nبا فعال‌سازی این قابلیت، تعداد پیام‌های پشت‌سرهم اعضا کنترل می‌شود.\n\n• فاصله زمانی بررسی پیام‌ها: ۳ ثانیه\n• فاصله بین هر دو پیام باید کمتر از ۳ ثانیه باشد؛ در غیر این صورت شمارش از پیام جدید آغاز می‌شود.\n• با رسیدن تعداد پیام‌ها به حد تعیین‌شده، مجازات انتخابی اجرا خواهد شد."
+	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: burstSettingsMarkup(enabled, mode, count, muteMinutes)})
+}
+
 func (h *Handler) showBurstSettings(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil {
 		return nil
@@ -126,8 +129,7 @@ func (h *Handler) showBurstSettings(c tele.Context) error {
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات پیام مکرر."})
 	}
-	body := "❄️ <b>مدیریت پیام مکرر</b>\n\nبا فعال‌سازی این قابلیت، تعداد پیام‌های پشت‌سرهم اعضا کنترل می‌شود.\n\n• فاصله زمانی بررسی پیام‌ها: ۳ ثانیه\n• فاصله بین هر دو پیام باید کمتر از ۳ ثانیه باشد؛ در غیر این صورت شمارش از پیام جدید آغاز می‌شود.\n• با رسیدن تعداد پیام‌ها به حد تعیین‌شده، مجازات انتخابی اجرا خواهد شد."
-	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: burstSettingsMarkup(enabled, mode, count, muteMinutes)})
+	return editBurstSettings(c, enabled, mode, count, muteMinutes)
 }
 
 func (h *Handler) toggleBurstProtection(c tele.Context) error {
@@ -197,6 +199,15 @@ func (h *Handler) adjustBurstCount(c tele.Context, delta int) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."})
 	}
 	repo := NewModerationRepository(db)
+	enabled := advancedSettingOn(ctx, repo, burstEnabledKey)
+	mode := advancedSetting(ctx, repo, burstModeKey, "ban")
+	if mode != "ban" && mode != "permanent_mute" && mode != "temporary_mute" {
+		mode = "ban"
+	}
+	muteMinutes, err := strconv.Atoi(advancedSetting(ctx, repo, burstMuteMinutesKey, strconv.Itoa(defaultBurstMuteMinutes)))
+	if err != nil || muteMinutes < minimumBurstMuteMinutes || muteMinutes > maximumBurstMuteMinutes {
+		muteMinutes = defaultBurstMuteMinutes
+	}
 	count, err := strconv.Atoi(advancedSetting(ctx, repo, burstCountKey, strconv.Itoa(defaultBurstCount)))
 	if err != nil || count < minimumBurstCount || count > maximumBurstCount {
 		count = defaultBurstCount
@@ -211,7 +222,7 @@ func (h *Handler) adjustBurstCount(c tele.Context, delta int) error {
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
 		return err
 	}
-	return h.showBurstSettings(c)
+	return editBurstSettings(c, enabled, mode, count, muteMinutes)
 }
 
 func nextBurstMuteDuration(minutes, direction int) int {
@@ -242,6 +253,15 @@ func (h *Handler) adjustBurstDuration(c tele.Context, delta int) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در ذخیره تنظیمات."})
 	}
 	repo := NewModerationRepository(db)
+	enabled := advancedSettingOn(ctx, repo, burstEnabledKey)
+	mode := advancedSetting(ctx, repo, burstModeKey, "ban")
+	if mode != "ban" && mode != "permanent_mute" && mode != "temporary_mute" {
+		mode = "ban"
+	}
+	count, err := strconv.Atoi(advancedSetting(ctx, repo, burstCountKey, strconv.Itoa(defaultBurstCount)))
+	if err != nil || count < minimumBurstCount || count > maximumBurstCount {
+		count = defaultBurstCount
+	}
 	minutes, err := strconv.Atoi(advancedSetting(ctx, repo, burstMuteMinutesKey, strconv.Itoa(defaultBurstMuteMinutes)))
 	if err != nil || minutes < minimumBurstMuteMinutes || minutes > maximumBurstMuteMinutes {
 		minutes = defaultBurstMuteMinutes
@@ -253,7 +273,7 @@ func (h *Handler) adjustBurstDuration(c tele.Context, delta int) error {
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
 		return err
 	}
-	return h.showBurstSettings(c)
+	return editBurstSettings(c, enabled, mode, count, minutes)
 }
 
 func (h *Handler) nextBurstWindow(groupID, userID int64, messageID, threshold int, now time.Time) (int, bool) {
