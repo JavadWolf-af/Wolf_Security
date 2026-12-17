@@ -684,10 +684,14 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		delta := 1
 		if strings.HasSuffix(data, ":-") { delta = -1 }
 		return h.adjustBurstCount(c, delta)
-	case data == "ga:burst:duration:+", data == "ga:burst:duration:-":
-		delta := 60
-		if strings.HasSuffix(data, ":-") { delta = -1 }
-		return h.adjustBurstDuration(c, delta)
+	case data == "ga:burst:duration:minute:+":
+		return h.adjustBurstDuration(c, 1)
+	case data == "ga:burst:duration:minute:-":
+		return h.adjustBurstDuration(c, -1)
+	case data == "ga:burst:duration:hour:+":
+		return h.adjustBurstDuration(c, 60)
+	case data == "ga:burst:duration:hour:-":
+		return h.adjustBurstDuration(c, -60)
 	case data == "ga:burst:noop":
 		return c.Respond()
 	case data == "ga:burst:back":
