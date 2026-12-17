@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -35,8 +36,11 @@ func autoLockScheduleKey(s autoLockSchedule) string {
 
 func autoLockRuntimeStates(ctx context.Context, repo *ModerationRepository) (map[string]autoLockRuntimeState, error) {
 	raw, err := repo.groupSetting(ctx, autoLockRuntimeStateKey)
-	if err != nil || strings.TrimSpace(raw) == "" {
+	if err == sql.ErrNoRows || (err == nil && strings.TrimSpace(raw) == "") {
 		return map[string]autoLockRuntimeState{}, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	var states map[string]autoLockRuntimeState
 	if err := json.Unmarshal([]byte(raw), &states); err != nil {
@@ -163,7 +167,13 @@ func (h *Handler) applyAutoLockMode(ctx context.Context, groupID int64, repo *Mo
 			return fmt.Errorf("restrict group permissions: %w", err)
 		}
 	}
-	return repo.setGroupSetting(ctx, autoLockRuntimeModeKey, schedule.Mode)
+	if err := repo.setGroupSetting(ctx, autoLockRuntimeModeKey, schedule.Mode); err != nil {
+		if schedule.Mode == "absolute" && state.OriginalRights != nil {
+			_ = h.setAutoLockDefaultPermissions(groupID, rightsFromMuteSnapshot(*state.OriginalRights))
+		}
+		return err
+	}
+	return nil
 }
 
 func (h *Handler) restoreAutoLockMode(ctx context.Context, groupID int64, repo *ModerationRepository, state autoLockRuntimeState) error {
