@@ -333,7 +333,7 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 	if err := repo.db.QueryRowContext(ctx, query, c.Sender().ID, c.Sender().ID, c.Sender().ID).Scan(&exemptCount); err != nil || exemptCount > 0 {
 		return false, nil
 	}
-	count, shouldModerate := h.nextBurstWindow(c.Chat().ID, c.Sender().ID, msg.ID, threshold, time.Now())
+	_, shouldModerate := h.nextBurstWindow(c.Chat().ID, c.Sender().ID, msg.ID, threshold, time.Now())
 	if !shouldModerate {
 		return false, nil
 	}
