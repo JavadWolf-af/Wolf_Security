@@ -574,7 +574,19 @@ func TestBurstSettingsBoundsAndDefaults(t *testing.T) {
 	if defaultBurstCount != 7 || minimumBurstCount != 2 || maximumBurstCount != 100 {
 		t.Fatalf("unexpected burst count defaults or bounds")
 	}
-	if defaultBurstMuteMinutes != 5 || minimumBurstMuteMinutes != 5 {
-		t.Fatalf("unexpected burst mute duration defaults or minimum")
+	if defaultBurstMuteMinutes != 5 || minimumBurstMuteMinutes != 1 || maximumBurstMuteMinutes != 60 {
+		t.Fatalf("unexpected burst mute duration defaults or bounds")
+	}
+}
+
+
+func TestBurstMuteDurationStep(t *testing.T) {
+	tests := []struct { current, direction, want int }{
+		{1, 1, 2}, {9, 1, 10}, {10, 1, 15}, {55, 1, 60}, {60, 1, 60},
+		{60, -1, 55}, {15, -1, 10}, {10, -1, 9}, {2, -1, 1}, {1, -1, 1},
+	}
+	for _, tt := range tests {
+		got := nextBurstMuteDuration(tt.current, tt.direction)
+		if got != tt.want { t.Errorf("nextBurstMuteDuration(%d, %d) = %d, want %d", tt.current, tt.direction, got, tt.want) }
 	}
 }
