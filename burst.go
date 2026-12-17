@@ -25,9 +25,10 @@ const (
 )
 
 type burstWindow struct {
-	Count     int
-	Last      time.Time
+	Count      int
+	Last       time.Time
 	MessageIDs []int
+	Triggered  bool
 }
 
 func formatBurstMuteDuration(minutes int) string {
@@ -76,12 +77,12 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		temp.Style = tempStyle
 		rows = append(rows, m.Row(ban), m.Row(mute), m.Row(temp))
 		if mode == "temporary_mute" {
-			duration := m.Data(formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
+			duration := m.Data("مدت: "+formatBurstMuteDuration(muteMinutes), "ga:burst:noop", "")
 			duration.Style = tele.ButtonStylePrimary
-			minusHour := m.Data("≪", "ga:burst:duration:hour:-", "")
-			minusMinute := m.Data("‹", "ga:burst:duration:minute:-", "")
-			plusMinute := m.Data("›", "ga:burst:duration:minute:+", "")
-			plusHour := m.Data("≫", "ga:burst:duration:hour:+", "")
+			minusHour := m.Data("<<", "ga:burst:duration:hour:-", "")
+			minusMinute := m.Data("<", "ga:burst:duration:minute:-", "")
+			plusMinute := m.Data(">", "ga:burst:duration:minute:+", "")
+			plusHour := m.Data(">>", "ga:burst:duration:hour:+", "")
 			rows = append(rows, m.Row(minusHour, minusMinute, duration, plusMinute, plusHour))
 		}
 		countLabel := m.Data("تعداد پیام مکرر: "+strconv.Itoa(count), "ga:burst:noop", "")
@@ -254,7 +255,7 @@ func (h *Handler) adjustBurstDuration(c tele.Context, delta int) error {
 	return h.showBurstSettings(c)
 }
 
-func (h *Handler) nextBurstWindow(groupID, userID int64, messageID int, now time.Time) (int, []int) {
+func (h *Handler) nextBurstWindow(groupID, userID int64, messageID, threshold int, now time.Time) (int, bool) {
 	key := fmt.Sprintf("%d:%d", groupID, userID)
 	h.burstMu.Lock()
 	defer h.burstMu.Unlock()
@@ -267,15 +268,41 @@ func (h *Handler) nextBurstWindow(groupID, userID int64, messageID int, now time
 		}
 	}
 	window := h.burstWindows[key]
-	window.Count = burstNextCount(window.Count, window.Last, now)
-	if window.Count == 1 {
-		window.MessageIDs = nil
+	if window.Last.IsZero() || now.Before(window.Last) || now.Sub(window.Last) > burstMessageInterval {
+		window = burstWindow{}
 	}
+	window.Count++
 	window.Last = now
 	window.MessageIDs = append(window.MessageIDs, messageID)
+	trigger := window.Count >= threshold && !window.Triggered
+	if trigger {
+		window.Triggered = true
+	}
 	h.burstWindows[key] = window
-	messageIDs := append([]int(nil), window.MessageIDs...)
-	return window.Count, messageIDs
+	return window.Count, trigger
+}
+
+// waitForBurstWindowQuiet waits until no more messages arrive within the
+// configured three-second burst interval, then atomically takes every ID.
+func (h *Handler) waitForBurstWindowQuiet(groupID, userID int64) []int {
+	key := fmt.Sprintf("%d:%d", groupID, userID)
+	for {
+		h.burstMu.Lock()
+		window, ok := h.burstWindows[key]
+		if !ok {
+			h.burstMu.Unlock()
+			return nil
+		}
+		remaining := burstMessageInterval - time.Since(window.Last)
+		if remaining <= 0 {
+			ids := append([]int(nil), window.MessageIDs...)
+			delete(h.burstWindows, key)
+			h.burstMu.Unlock()
+			return ids
+		}
+		h.burstMu.Unlock()
+		time.Sleep(remaining + time.Millisecond)
+	}
 }
 
 func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
@@ -306,13 +333,17 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 	if err := repo.db.QueryRowContext(ctx, query, c.Sender().ID, c.Sender().ID, c.Sender().ID).Scan(&exemptCount); err != nil || exemptCount > 0 {
 		return false, nil
 	}
-	count, burstMessageIDs := h.nextBurstWindow(c.Chat().ID, c.Sender().ID, msg.ID, time.Now())
-	if count < threshold {
+	_, shouldModerate := h.nextBurstWindow(c.Chat().ID, c.Sender().ID, msg.ID, threshold, time.Now())
+	if !shouldModerate {
 		return false, nil
 	}
-	h.burstMu.Lock()
-	delete(h.burstWindows, fmt.Sprintf("%d:%d", c.Chat().ID, c.Sender().ID))
-	h.burstMu.Unlock()
+	// Wait for the complete burst to become quiet. Messages arriving while
+	// this handler waits are appended to the same window and cannot trigger
+	// another moderation notice.
+	burstMessageIDs := h.waitForBurstWindowQuiet(c.Chat().ID, c.Sender().ID)
+	if len(burstMessageIDs) == 0 {
+		return false, nil
+	}
 	target := Member{
 		TelegramID: c.Sender().ID,
 		Username: c.Sender().Username,

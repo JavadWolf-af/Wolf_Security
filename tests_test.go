@@ -529,17 +529,26 @@ func TestBurstNextCountResetsAfterThreeSecondGap(t *testing.T) {
 	}
 }
 
-func TestNextBurstWindowTracksAndResetsMessageIDs(t *testing.T) {
+func TestNextBurstWindowTriggersOnlyOnceAndTracksTrailingMessages(t *testing.T) {
 	h := &Handler{}
 	now := time.Unix(100, 0)
-	if count, ids := h.nextBurstWindow(-100, 42, 11, now); count != 1 || len(ids) != 1 || ids[0] != 11 {
-		t.Fatalf("first burst = (%d, %v), want (1, [11])", count, ids)
+	if count, trigger := h.nextBurstWindow(-100, 42, 11, 3, now); count != 1 || trigger {
+		t.Fatalf("first message = (%d, %v), want (1, false)", count, trigger)
 	}
-	if count, ids := h.nextBurstWindow(-100, 42, 12, now.Add(2*time.Second)); count != 2 || len(ids) != 2 || ids[1] != 12 {
-		t.Fatalf("second burst = (%d, %v), want (2, [11 12])", count, ids)
+	if count, trigger := h.nextBurstWindow(-100, 42, 12, 3, now.Add(time.Second)); count != 2 || trigger {
+		t.Fatalf("second message = (%d, %v), want (2, false)", count, trigger)
 	}
-	if count, ids := h.nextBurstWindow(-100, 42, 13, now.Add(5*time.Second+time.Nanosecond)); count != 1 || len(ids) != 1 || ids[0] != 13 {
-		t.Fatalf("new burst = (%d, %v), want (1, [13])", count, ids)
+	if count, trigger := h.nextBurstWindow(-100, 42, 13, 3, now.Add(2*time.Second)); count != 3 || !trigger {
+		t.Fatalf("threshold message = (%d, %v), want (3, true)", count, trigger)
+	}
+	if count, trigger := h.nextBurstWindow(-100, 42, 14, 3, now.Add(2500*time.Millisecond)); count != 4 || trigger {
+		t.Fatalf("trailing message = (%d, %v), want (4, false)", count, trigger)
+	}
+	if got := h.burstWindows["-100:42"].MessageIDs; len(got) != 4 || got[3] != 14 {
+		t.Fatalf("tracked message IDs = %v, want [11 12 13 14]", got)
+	}
+	if count, trigger := h.nextBurstWindow(-100, 42, 15, 3, now.Add(6*time.Second)); count != 1 || trigger {
+		t.Fatalf("new burst = (%d, %v), want (1, false)", count, trigger)
 	}
 }
 
