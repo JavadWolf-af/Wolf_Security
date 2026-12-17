@@ -547,8 +547,8 @@ func TestNextBurstWindowTriggersOnlyOnceAndTracksTrailingMessages(t *testing.T) 
 	if got := h.burstWindows["-100:42"].MessageIDs; len(got) != 4 || got[3] != 14 {
 		t.Fatalf("tracked message IDs = %v, want [11 12 13 14]", got)
 	}
-	if count, trigger := h.nextBurstWindow(-100, 42, 15, 3, now.Add(6*time.Second)); count != 1 || !trigger {
-		t.Fatalf("new burst = (%d, %v), want (1, true) for threshold 3 only if reset count? got count", count, trigger)
+	if count, trigger := h.nextBurstWindow(-100, 42, 15, 3, now.Add(6*time.Second)); count != 1 || trigger {
+		t.Fatalf("new burst = (%d, %v), want (1, false)", count, trigger)
 	}
 }
 
