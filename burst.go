@@ -417,11 +417,11 @@ func (h *Handler) finishBurstModeration(chat *tele.Chat, target Member, mode str
 	var notice string
 	switch mode {
 	case "ban":
-		notice = fmt.Sprintf("❄️ سرمای زمستان؛ پایان حضور!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر و پشت‌سرهم، از گروه اخراج و مسدود شد.\n\n🔒 مجازات: بن\n🐺 WOLF SECURITY", name)
+		notice = fmt.Sprintf("❄️ سرمای زمستان؛ پایان حضور!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر و پشت‌سرهم، از گروه اخراج و مسدود شد.\n\n🔒 مجازات: بن\n\n🐺 WOLF SECURITY", name)
 	case "permanent_mute":
-		notice = fmt.Sprintf("🥶 سرمای زمستان؛ سکوت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، از ارسال پیام در گروه محروم شد.\n\n🔇 مجازات: سکوت\n🐺 WOLF SECURITY", name)
+		notice = fmt.Sprintf("🥶 سرمای زمستان؛ سکوت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، از ارسال پیام در گروه محروم شد.\n\n🔇 مجازات: سکوت\n\n🐺 WOLF SECURITY", name)
 	case "temporary_mute":
-		notice = fmt.Sprintf("🌨️ طوفان برفی؛ سکوت موقت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، موقتاً از ارسال پیام محروم شد.\n\n🔇 مجازات: سکوت موقت\n⏳ مدت محرومیت: %s\n🐺 WOLF SECURITY", name, formatWarningMuteDuration(muteMinutes))
+		notice = fmt.Sprintf("🌨️ طوفان برفی؛ سکوت موقت!\n\nکاربر «%s» به دلیل ارسال پیام‌های مکرر، موقتاً از ارسال پیام محروم شد.\n\n🔇 مجازات: سکوت موقت\n⏳ مدت محرومیت: %s\n\n🐺 WOLF SECURITY", name, formatWarningMuteDuration(muteMinutes))
 	}
 	sent, sendErr := h.bot.Send(chat, notice)
 	if sendErr == nil && sent != nil {
