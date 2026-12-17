@@ -67,6 +67,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	}
 	repo := NewModerationRepository(db)
 	var lines []string
+	if advancedSettingOn(ctx, repo, burstEnabledKey) {
+		lines = append(lines, "├ پیام رگباری : فعال")
+	}
 	if enabled, e := groupGreetingEnabled(ctx, repo, "welcome_enabled"); e == nil && enabled {
 		lines = append(lines, "├ خوش‌آمدگویی : فعال")
 	}
@@ -96,9 +99,6 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	}
 	if advancedSettingOn(ctx, repo, forceAddEnabledKey) {
 		lines = append(lines, "├ ادد اجباری : فعال")
-	}
-	if advancedSettingOn(ctx, repo, burstEnabledKey) {
-		lines = append(lines, "├ پیام رگباری : فعال")
 	}
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
