@@ -131,7 +131,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:burst:open", "")
 	autoLock := m.Data("🔒 قفل خودکار", "ga:auto:open", "")
-	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
+	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:permissions:open", "")
 	limitLock := m.Data("♻️ قفل لیمیت", "ga:limit:open", "")
 	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
 	groupCleanup := m.Data("🎚️ پاکسازی گروه", "ga:placeholder:group-cleanup", "")
@@ -716,6 +716,12 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:limit:report:"))
 		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "مقدار گزارش معتبر نیست."}) }
 		return h.adjustLimitReport(c, delta)
+	case data == "ga:permissions:open":
+		return h.showGroupPermissions(c)
+	case strings.HasPrefix(data, "ga:permissions:toggle:"):
+		return h.toggleGroupPermission(c, strings.TrimPrefix(data, "ga:permissions:toggle:"))
+	case data == "ga:permissions:back":
+		return h.showAdvancedSettings(c)
 	case data == "ga:burst:open":
 		return h.showBurstSettings(c)
 	case data == "ga:burst:toggle":
