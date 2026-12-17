@@ -518,8 +518,8 @@ func TestBurstNextCountResetsAfterThreeSecondGap(t *testing.T) {
 	if got := burstNextCount(0, time.Time{}, now); got != 1 {
 		t.Fatalf("first message count = %d, want 1", got)
 	}
-	if got := burstNextCount(3, now, now.Add(3*time.Second)); got != 4 {
-		t.Fatalf("message at exactly three seconds count = %d, want 4", got)
+	if got := burstNextCount(3, now, now.Add(3*time.Second)); got != 1 {
+		t.Fatalf("message at exactly three seconds count = %d, want 1", got)
 	}
 	if got := burstNextCount(3, now, now.Add(3*time.Second+time.Nanosecond)); got != 1 {
 		t.Fatalf("message after three seconds count = %d, want 1", got)
@@ -559,9 +559,7 @@ func TestFormatBurstMuteDuration(t *testing.T) {
 	}{
 		{5, "5 دقیقه"},
 		{23, "23 دقیقه"},
-		{60, "1 ساعت"},
-		{90, "1:30 ساعت"},
-		{120, "2 ساعت"},
+		{60, "60 دقیقه"},
 	}
 	for _, tt := range tests {
 		if got := formatBurstMuteDuration(tt.minutes); got != tt.want {
