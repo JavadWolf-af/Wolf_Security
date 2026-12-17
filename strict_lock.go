@@ -15,11 +15,10 @@ import (
 const (
 	strictEnabledKey             = "strict_enabled"
 	strictPunishmentKey          = "strict_punishment_mode"
-	strictWarningCountKey        = "strict_warning_count"
 	strictTemporaryMuteMinutesKey = "strict_temporary_mute_minutes"
 	strictReportDeleteMinutesKey = "strict_report_delete_minutes"
 
-	defaultStrictWarningCount         = 3
+	defaultStrictWarningCount         = defaultWarningCount
 	defaultStrictTemporaryMuteMinutes = 5
 	defaultStrictReportDeleteMinutes  = 1
 	maxStrictWarningCount             = 100
@@ -171,7 +170,7 @@ func strictSettingsValues(ctx context.Context, repo *ModerationRepository) (map[
 	if mode != "warning" && mode != "temporary_mute" && mode != "permanent_mute" && mode != "ban" {
 		mode = "warning"
 	}
-	warningCount, err := strconv.Atoi(advancedSetting(ctx, repo, strictWarningCountKey, strconv.Itoa(defaultStrictWarningCount)))
+	warningCount, err := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultStrictWarningCount)))
 	if err != nil || warningCount < 1 || warningCount > maxStrictWarningCount {
 		warningCount = defaultStrictWarningCount
 	}
@@ -472,7 +471,7 @@ func (h *Handler) handleStrictCallback(c tele.Context, data string) error {
 		if value > maxStrictWarningCount {
 			value = maxStrictWarningCount
 		}
-		if err := repo.setGroupSetting(ctx, strictWarningCountKey, strconv.Itoa(value)); err != nil {
+		if err := repo.setGroupSetting(ctx, warningCountSettingKey, strconv.Itoa(value)); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "ذخیره تعداد اخطار ناموفق بود."})
 		}
 		if err := c.Respond(&tele.CallbackResponse{}); err != nil {
