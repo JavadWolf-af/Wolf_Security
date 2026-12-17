@@ -116,7 +116,13 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	warnings.Style = tele.ButtonStylePrimary
 
 	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
-	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
+	strictLabel := "✂️ سختگیرانه"
+	strictStyle := tele.ButtonStylePrimary
+	if advancedSettingOn(ctx, repo, strictEnabledKey) {
+		strictLabel = "✓ ✂️ سختگیرانه"
+		strictStyle = tele.ButtonStyleSuccess
+	}
+	strict := m.Data(strictLabel, "ga:strict:intro", "")
 	burst := m.Data("🖊️ پیام رگباری", "ga:placeholder:burst", "")
 	autoLock := m.Data("✅ قفل خودکار", "ga:placeholder:auto-lock", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:placeholder:group-permissions", "")
@@ -126,7 +132,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	timeZone := m.Data("🧭 Time Zone", "ga:placeholder:timezone", "")
 	reports := m.Data("📬 گزارشات", "ga:placeholder:reports", "")
 	antiTabchi.Style = tele.ButtonStylePrimary
-	strict.Style = tele.ButtonStylePrimary
+	strict.Style = strictStyle
 	burst.Style = tele.ButtonStylePrimary
 	autoLock.Style = tele.ButtonStylePrimary
 	groupPermissions.Style = tele.ButtonStylePrimary
@@ -657,7 +663,7 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	case data == "ga:anti-tabchi:open":
 		return h.showAntiTabchi(c)
 	case data == "ga:strict:intro":
-		return h.showStrictIntro(c)
+		return h.showStrictEntry(c)
 	case strings.HasPrefix(data, "ga:strict:"):
 		return h.handleStrictCallback(c, data)
 	case strings.HasPrefix(data, "ga:anti-tabchi:"):
