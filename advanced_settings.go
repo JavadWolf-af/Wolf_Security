@@ -82,6 +82,9 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, autoLockEnabledKey) {
 		lines = append(lines, "├ قفل خودکار : فعاله")
 	}
+	if advancedSettingOn(ctx, repo, groupCleanupEnabledKey) {
+		lines = append(lines, "├ پاکسازی خودکار گروه : فعال")
+	}
 	if advancedSettingOn(ctx, repo, "anti_tabchi_enabled") {
 		lines = append(lines, "├ ضد تبچی : فعال")
 	}
@@ -134,7 +137,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:permissions:open", "")
 	limitLock := m.Data("♻️ قفل لیمیت", "ga:limit:open", "")
 	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
-	groupCleanup := m.Data("🎚️ پاکسازی گروه", "ga:placeholder:group-cleanup", "")
+	groupCleanup := m.Data("🧹 پاکسازی گروه", "ga:cleanup:open", "")
 	timeZone := m.Data("🧭 Time Zone", "ga:placeholder:timezone", "")
 	reports := m.Data("📬 گزارشات", "ga:placeholder:reports", "")
 	antiTabchi.Style = tele.ButtonStylePrimary
@@ -674,6 +677,8 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.handleStrictCallback(c, data)
 	case strings.HasPrefix(data, "ga:anti-tabchi:"):
 		return h.handleAntiTabchiCallback(c, data)
+	case strings.HasPrefix(data, "ga:cleanup:"):
+		return h.handleGroupCleanupCallback(c, data)
 	case strings.HasPrefix(data, "ga:auto:"):
 		return h.handleAutoLockCallback(c, data)
 	case data == "ga:limit:open":
