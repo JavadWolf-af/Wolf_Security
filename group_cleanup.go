@@ -133,6 +133,7 @@ func groupCleanupMinuteMarkup(hour int) *tele.ReplyMarkup {
 
 func groupCleanupReportMarkup(hour, minute int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
+	rows := make([]tele.Row, 0, 4)
 	for _, item := range []struct{ label, key string }{
 		{"📌 بصورت سنجاق", "pin"},
 		{"📝 بصورت متن", "text"},
@@ -140,11 +141,12 @@ func groupCleanupReportMarkup(hour, minute int) *tele.ReplyMarkup {
 	} {
 		btn := m.Data(item.label, fmt.Sprintf("ga:cleanup:report:%d:%d:%s", hour, minute, item.key), "")
 		btn.Style = tele.ButtonStylePrimary
-		m.Inline(m.Row(btn))
+		rows = append(rows, m.Row(btn))
 	}
 	back := m.Data("◀ بازگشت", "ga:cleanup:back:minute:"+strconv.Itoa(hour), "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(back))
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
 	return m
 }
 
