@@ -45,7 +45,7 @@ var strictMessageTypes = []struct {
 	{"photo", "عکس"},
 }
 
-var strictPunishmentModes = []string{"ban", "permanent_mute", "temporary_mute", "warning"}
+var strictPunishmentModes = []string{"ban", "permanent_mute", "temporary_mute"}
 
 func strictTypeSettingKey(key string) string { return "strict_type_" + key }
 
@@ -58,11 +58,11 @@ func strictPunishmentLabel(mode string) string {
 	case "ban":
 		return "اخراج"
 	default:
-		return "اخطار"
+		return "سکوت موقت"
 	}
 }
 
-func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, warningCount, muteMinutes, reportMinutes int) *tele.ReplyMarkup {
+func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, muteMinutes, reportMinutes int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	lock := m.Data("✅ قفل سخت‌گیرانه", "ga:strict:close", "")
 	lock.Style = tele.ButtonStylePrimary
@@ -106,20 +106,13 @@ func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, warni
 		m.Row(file, photo),
 		m.Row(mode),
 	}
-	if punishment == "warning" {
-		plus := m.Data("➕", "ga:strict:warning-count:1", "")
-		value := m.Data("تعداد اخطار: "+persianDigits(strconv.Itoa(warningCount)), "ga:strict:noop", "")
-		value.Style = tele.ButtonStylePrimary
-		minus := m.Data("➖", "ga:strict:warning-count:-1", "")
-		rows = append(rows, m.Row(plus, value, minus))
-	} else if punishment == "temporary_mute" {
+	if punishment == "temporary_mute" {
 		plus := m.Data("➕", "ga:strict:mute-time:1", "")
 		value := m.Data("مدت سکوت: "+formatWarningMuteDuration(muteMinutes), "ga:strict:noop", "")
 		value.Style = tele.ButtonStylePrimary
 		minus := m.Data("➖", "ga:strict:mute-time:-1", "")
 		rows = append(rows, m.Row(plus, value, minus))
 	}
-
 	report := m.Data("زمان حذف پیام گزارش ربات: "+persianDigits(strconv.Itoa(reportMinutes))+" دقیقه", "ga:strict:noop", "")
 	report.Style = tele.ButtonStylePrimary
 	minusMore := m.Data("<<", "ga:strict:report-time:-10", "")
@@ -161,18 +154,15 @@ func (h *Handler) strictSettings(c tele.Context) (context.Context, context.Cance
 	return ctx, cancel, NewModerationRepository(db), nil
 }
 
-func strictSettingsValues(ctx context.Context, repo *ModerationRepository) (map[string]bool, string, int, int, int) {
+func strictSettingsValues(ctx context.Context, repo *ModerationRepository) (map[string]bool, string, int, int) {
 	enabled := make(map[string]bool, len(strictMessageTypes))
 	for _, item := range strictMessageTypes {
 		enabled[item.Key] = advancedSettingOn(ctx, repo, strictTypeSettingKey(item.Key))
 	}
-	mode := advancedSetting(ctx, repo, strictPunishmentKey, "warning")
-	if mode != "warning" && mode != "temporary_mute" && mode != "permanent_mute" && mode != "ban" {
-		mode = "warning"
-	}
-	warningCount, err := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultStrictWarningCount)))
-	if err != nil || warningCount < 1 || warningCount > maxStrictWarningCount {
-		warningCount = defaultStrictWarningCount
+	mode := advancedSetting(ctx, repo, strictPunishmentKey, "temporary_mute")
+	if mode != "temporary_mute" && mode != "permanent_mute" && mode != "ban" {
+		// تنظیم قدیمی «اخطار» به سکوت موقت تبدیل می‌شود تا قفل فعال بی‌مجازات نماند.
+		mode = "temporary_mute"
 	}
 	muteMinutes, err := strconv.Atoi(advancedSetting(ctx, repo, strictTemporaryMuteMinutesKey, strconv.Itoa(defaultStrictTemporaryMuteMinutes)))
 	if err != nil || muteMinutes < 1 || muteMinutes > maxStrictDurationMinutes {
@@ -182,7 +172,7 @@ func strictSettingsValues(ctx context.Context, repo *ModerationRepository) (map[
 	if err != nil || reportMinutes < 1 || reportMinutes > maxStrictReportDeleteMinutes {
 		reportMinutes = defaultStrictReportDeleteMinutes
 	}
-	return enabled, mode, warningCount, muteMinutes, reportMinutes
+	return enabled, mode, muteMinutes, reportMinutes
 }
 
 func (h *Handler) showStrictEntry(c tele.Context) error {
@@ -213,9 +203,9 @@ func (h *Handler) showStrictSettings(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "دریافت تنظیمات سخت‌گیرانه ناموفق بود."})
 	}
 	defer cancel()
-	enabled, mode, warningCount, muteMinutes, reportMinutes := strictSettingsValues(ctx, repo)
+	enabled, mode, muteMinutes, reportMinutes := strictSettingsValues(ctx, repo)
 	return c.Edit("در این بخش شما قادر هستید برای ارسال انواع پیام مجازات تعیین کنید.", &tele.SendOptions{
-		ReplyMarkup: strictSettingsMarkup(enabled, mode, warningCount, muteMinutes, reportMinutes),
+		ReplyMarkup: strictSettingsMarkup(enabled, mode, muteMinutes, reportMinutes),
 	})
 }
 
@@ -343,15 +333,6 @@ func (h *Handler) enforceStrictContent(c tele.Context) (bool, error) {
 	}
 	var response string
 	switch mode {
-	case "warning":
-		count, addErr := repo.AddWarning(ctx, member, actorID, "قفل سخت‌گیرانه: "+matched)
-		if addErr != nil {
-			return true, addErr
-		}
-		response = fmt.Sprintf("⚠️ پیام %s به دلیل ارسال %s حذف شد و یک اخطار ثبت شد.\nتعداد اخطارهای ثبت‌شده: %s از %s", memberDisplay(member), matched, persianDigits(strconv.Itoa(count)), persianDigits(strconv.Itoa(warningLimit)))
-		if count >= warningLimit {
-			response += "\n⚠️ سقف اخطار تعیین‌شده رسیده است؛ اخطارها حفظ شدند تا مدیر گروه رسیدگی کند."
-		}
 	case "temporary_mute":
 		response, err = h.applyMute(ctx, c.Chat().ID, repo, actorID, "strict", member, int64(muteMinutes))
 	case "permanent_mute":
@@ -448,8 +429,8 @@ func (h *Handler) handleStrictCallback(c tele.Context, data string) error {
 			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
 		}
 		defer cancel()
-		current := advancedSetting(ctx, repo, strictPunishmentKey, "warning")
-		next := "warning"
+		current := advancedSetting(ctx, repo, strictPunishmentKey, "temporary_mute")
+		next := "temporary_mute"
 		for i, mode := range strictPunishmentModes {
 			if mode == current {
 				next = strictPunishmentModes[(i+1)%len(strictPunishmentModes)]
@@ -458,34 +439,6 @@ func (h *Handler) handleStrictCallback(c tele.Context, data string) error {
 		}
 		if err := repo.setGroupSetting(ctx, strictPunishmentKey, next); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "ذخیره حالت مجازات ناموفق بود."})
-		}
-		if err := c.Respond(&tele.CallbackResponse{}); err != nil {
-			return err
-		}
-		return h.showStrictSettings(c)
-	case strings.HasPrefix(data, "ga:strict:warning-count:"):
-		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:strict:warning-count:"))
-		if err != nil || (delta != -1 && delta != 1) {
-			return c.Respond(&tele.CallbackResponse{Text: "تغییر تعداد اخطار نامعتبر است."})
-		}
-		ctx, cancel, repo, err := h.strictSettings(c)
-		if err != nil {
-			return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
-		}
-		defer cancel()
-		value, err := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultStrictWarningCount)))
-		if err != nil || value < 1 {
-			value = defaultStrictWarningCount
-		}
-		value += delta
-		if value < 1 {
-			return c.Respond(&tele.CallbackResponse{Text: "تعداد اخطار نمی‌تواند کمتر از یک باشد.", ShowAlert: true})
-		}
-		if value > maxStrictWarningCount {
-			value = maxStrictWarningCount
-		}
-		if err := repo.setGroupSetting(ctx, warningCountSettingKey, strconv.Itoa(value)); err != nil {
-			return c.Respond(&tele.CallbackResponse{Text: "ذخیره تعداد اخطار ناموفق بود."})
 		}
 		if err := c.Respond(&tele.CallbackResponse{}); err != nil {
 			return err
