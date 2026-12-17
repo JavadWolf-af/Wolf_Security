@@ -216,6 +216,7 @@ func (h *Handler) panelButton(c tele.Context) error {
 		return nil
 	}
 	if c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup {
+		h.trackGroupCleanupMessage(c)
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
 		return h.handleGroupText(c)
