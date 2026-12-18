@@ -192,7 +192,7 @@ func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) 
 				_, _ = db.ExecContext(ctx, `DELETE FROM identity_verification_sessions WHERE user_id=?`, c.Sender().ID)
 				_ = h.bot.Delete(msg)
 				if promptID > 0 { _ = h.bot.Delete(&tele.Message{ID:int(promptID), Chat:c.Chat()}) }
-				notice, sendErr := h.bot.Send(c.Chat(), "✅ هویت شما تأیید شد. اکنون می‌توانید طبق دسترسی‌های قبلی خود در گروه فعالیت کنید.")
+				notice, sendErr := h.bot.Send(c.Chat(), " هویت شما تأیید شد. اکنون می‌توانید طبق دسترسی‌های قبلی خود در گروه فعالیت کنید. ✅")
 				if sendErr == nil { h.scheduleGroupMessageDeletion(notice, 30*time.Second) }
 				return true, nil
 			}
@@ -342,7 +342,7 @@ func (h *Handler) handleIdentityGateAnswer(c tele.Context) (bool, error) {
 		return true, c.Send("⚠️ ثبت لینک ورود ناموفق بود.")
 	}
 	_, _ = h.owners.db.Exec(`DELETE FROM identity_gate_challenges WHERE user_id=?`, c.Sender().ID)
-	return true, c.Send("✅ هویت شما تأیید شد. برای ارسال درخواست ورود به گروه، روی لینک زیر بزنید:\n"+link.InviteLink)
+	return true, c.Send(" هویت شما تأیید شد. برای ارسال درخواست ورود به گروه، روی لینک زیر بزنید: ✅\n"+link.InviteLink)
 }
 
 func (h *Handler) handleIdentityGateJoinRequest(c tele.Context) error {
