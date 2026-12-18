@@ -106,6 +106,9 @@ func (h *Handler) handleGroupMembershipEvent(c tele.Context) error {
 	}
 	repo := NewModerationRepository(db)
 	if msg.UserLeft != nil && !msg.UserLeft.IsBot {
+		if err := repo.DeleteDepartedGroupRoles(ctx, msg.UserLeft.ID); err != nil {
+			h.log.Warn("remove departed member roles", "group_id", c.Chat().ID, "user_id", msg.UserLeft.ID, "error", err)
+		}
 		if err := h.sendGoodbyeForMember(ctx, c.Chat(), msg.UserLeft); err != nil {
 			h.log.Warn("send group goodbye message", "group_id", c.Chat().ID, "user_id", msg.UserLeft.ID, "error", err)
 		}
@@ -367,6 +370,12 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	msg := c.Message()
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
 		return nil
+	}
+	if blocked, err := h.enforceGroupOwnerSilence(c); blocked || err != nil {
+		return err
+	}
+	if handled, err := h.handleBotOwnerCommand(c); handled || err != nil {
+		return err
 	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
