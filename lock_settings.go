@@ -21,7 +21,7 @@ const (
 	groupPanelLocks    = "قفل‌ها"
 	groupPanelAdvanced = "تنظیمات پیشرفته"
 	groupPanelHelp     = "راهنما"
-	groupPanelClose    = "✖️ بستن"
+	groupPanelClose    = "✘ بستن"
 )
 
 type lockOption struct{ Key, Label string }
@@ -106,7 +106,7 @@ func groupListsMarkup() *tele.ReplyMarkup {
 			rows = append(rows, m.Row(leftButton))
 		}
 	}
-	back := m.Data("◀ بازگشت به پنل", "gp:panel", "")
+	back := m.Data("⮜ بازگشت به پنل", "gp:panel", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -115,7 +115,7 @@ func groupListsMarkup() *tele.ReplyMarkup {
 
 func groupListContentMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back := m.Data("⮜ بازگشت", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(back))
 	return m
@@ -137,7 +137,7 @@ func groupListActionMarkup(action string) *tele.ReplyMarkup {
 	}
 	add := m.Data(label, "gla:"+action, "")
 	add.Style = tele.ButtonStyleSuccess
-	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back := m.Data("⮜ بازگشت", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(add), m.Row(back))
 	return m
@@ -147,7 +147,7 @@ func groupAdminListMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	clear := m.Data("🧹 پاکسازی لیست", "gla:clear_admins", "")
 	clear.Style = tele.ButtonStyleDanger
-	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back := m.Data("⮜ بازگشت", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(clear), m.Row(back))
 	return m
@@ -181,7 +181,7 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 	}
 	nav := make([]tele.Btn, 0, 2)
 	if page > 1 {
-		btn := m.Data("◀ صفحه قبل", "lock:"+strconv.Itoa(page-1)+":page", "open")
+		btn := m.Data("⮜ صفحه قبل", "lock:"+strconv.Itoa(page-1)+":page", "open")
 		btn.Style = tele.ButtonStyleDanger
 		nav = append(nav, btn)
 	}
@@ -193,7 +193,7 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 	if len(nav) > 0 {
 		rows = append(rows, m.Row(nav...))
 	}
-	back := m.Data("◀ بازگشت به پنل", "gp:panel", "")
+	back := m.Data("⮜ بازگشت به پنل", "gp:panel", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)

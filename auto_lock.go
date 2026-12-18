@@ -159,7 +159,7 @@ func autoLockPanelMarkup(enabled bool, schedules []autoLockSchedule) *tele.Reply
 	add := m.Data("➕ افزودن قفل خودکار جدید", "ga:auto:add", "")
 	add.Style = tele.ButtonStylePrimary
 	rows = append(rows, m.Row(add))
-	back := m.Data("◀ بازگشت", "ga:auto:back:panel", "")
+	back := m.Data("⮜ بازگشت", "ga:auto:back:panel", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -178,7 +178,7 @@ func autoLockHourMarkup(callbackPrefix, backData string, columns int) *tele.Repl
 		}
 		rows = append(rows, m.Row(row...))
 	}
-	back := m.Data("◀ بازگشت", backData, "")
+	back := m.Data("⮜ بازگشت", backData, "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -197,7 +197,7 @@ func autoLockMinuteMarkup(callbackPrefix, backData string) *tele.ReplyMarkup {
 		}
 		rows = append(rows, m.Row(row...))
 	}
-	back := m.Data("◀ بازگشت", backData, "")
+	back := m.Data("⮜ بازگشت", backData, "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -212,7 +212,7 @@ func autoLockModeMarkup(startHour, startMinute, endHour, endMinute int) *tele.Re
 		btn.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(btn))
 	}
-	back := m.Data("◀ بازگشت", fmt.Sprintf("ga:auto:back:end-minute:%d:%d:%d", startHour, startMinute, endHour), "")
+	back := m.Data("⮜ بازگشت", fmt.Sprintf("ga:auto:back:end-minute:%d:%d:%d", startHour, startMinute, endHour), "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -228,7 +228,7 @@ func autoLockManageMarkup(index int) *tele.ReplyMarkup {
 	times.Style = tele.ButtonStylePrimary
 	remove := m.Data("🗑 حذف برنامه", fmt.Sprintf("ga:auto:delete:%d", index), "")
 	remove.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:auto:back", "")
+	back := m.Data("⮜ بازگشت", "ga:auto:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(mode), m.Row(times), m.Row(remove), m.Row(back))
 	return m
@@ -242,7 +242,7 @@ func autoLockEditModeMarkup(index int) *tele.ReplyMarkup {
 		btn.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(btn))
 	}
-	back := m.Data("◀ بازگشت", fmt.Sprintf("ga:auto:item:%d", index), "")
+	back := m.Data("⮜ بازگشت", fmt.Sprintf("ga:auto:item:%d", index), "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)

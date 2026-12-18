@@ -74,7 +74,7 @@ func goodbyeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	} else {
 		add.Style = tele.ButtonStylePrimary
 	}
-	back := m.Data("◀ بازگشت", "ga:goodbye:media:settings:back", "")
+	back := m.Data("⮜ بازگشت", "ga:goodbye:media:settings:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(add), m.Row(back))
 	return m
@@ -84,7 +84,7 @@ func goodbyeMediaPromptMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	cancel := m.Data("لغو", "ga:goodbye:media:cancel", "")
 	cancel.Style = tele.ButtonStyleDanger
-	back := m.Data("◀ بازگشت", "ga:goodbye:media:back", "")
+	back := m.Data("⮜ بازگشت", "ga:goodbye:media:back", "")
 	back.Style = tele.ButtonStylePrimary
 	m.Inline(m.Row(cancel, back))
 	return m
@@ -346,7 +346,7 @@ func (h *Handler) previewGoodbyeMessage(c tele.Context) error {
 
 func goodbyeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	button := m.Data("✖ خداحافظی", "ga:goodbye:intro:enable", "")
+	button := m.Data("✘ خداحافظی", "ga:goodbye:intro:enable", "")
 	button.Style = tele.ButtonStylePrimary
 	back := m.Data("بازگشت", "ga:goodbye:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
@@ -411,19 +411,19 @@ func goodbyeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds 
 	edit.Style = editStyle
 	preview := m.Data("👁 مشاهده پیام خداحافظی", "ga:goodbye:preview", "")
 	preview.Style = tele.ButtonStylePrimary
-	autoLabel, autoStyle := "✖ حذف خودکار خداحافظی: غیرفعال", tele.ButtonStylePrimary
+	autoLabel, autoStyle := "✘ حذف خودکار خداحافظی: غیرفعال", tele.ButtonStylePrimary
 	if autoDeleteEnabled { autoLabel, autoStyle = "✅ حذف خودکار خداحافظی: فعال", tele.ButtonStyleSuccess }
 	auto := m.Data(autoLabel, "ga:goodbye:auto-delete:toggle", "")
 	auto.Style = autoStyle
-	back := m.Data("◀ بازگشت", "ga:goodbye:intro:back", "")
+	back := m.Data("⮜ بازگشت", "ga:goodbye:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
 	if autoDeleteEnabled {
 		timeButton := m.Data("⏱ زمان حذف: "+formatGoodbyeAutoDeleteDuration(autoDeleteSeconds), "ga:goodbye:auto-delete:noop", "")
 		timeButton.Style = tele.ButtonStylePrimary
-		minusMinute := m.Data("<<", "ga:goodbye:auto-delete:time:-60", "")
-		minusSecond := m.Data("<", "ga:goodbye:auto-delete:time:-1", "")
-		plusSecond := m.Data(">", "ga:goodbye:auto-delete:time:1", "")
-		plusMinute := m.Data(">>", "ga:goodbye:auto-delete:time:60", "")
+		minusMinute := m.Data("❮❮", "ga:goodbye:auto-delete:time:-60", "")
+		minusSecond := m.Data("❮", "ga:goodbye:auto-delete:time:-1", "")
+		plusSecond := m.Data("❯", "ga:goodbye:auto-delete:time:1", "")
+		plusMinute := m.Data("❯❯", "ga:goodbye:auto-delete:time:60", "")
 		for _, button := range []tele.Btn{minusMinute, minusSecond, plusSecond, plusMinute} { button.Style = tele.ButtonStylePrimary }
 		m.Inline(m.Row(toggle), m.Row(edit), m.Row(preview), m.Row(auto), m.Row(timeButton), m.Row(minusMinute, minusSecond, plusSecond, plusMinute), m.Row(back))
 	} else {

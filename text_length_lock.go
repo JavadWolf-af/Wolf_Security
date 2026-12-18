@@ -71,7 +71,7 @@ func textLengthSettingsMarkup(settings textLengthSettings) *tele.ReplyMarkup {
 		count.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(count), textLengthAdjustRow(m, "min"))
 	}
-	back := m.Data("◀ بازگشت", "ga:text-length:back", "")
+	back := m.Data("⮜ بازگشت", "ga:text-length:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -79,10 +79,10 @@ func textLengthSettingsMarkup(settings textLengthSettings) *tele.ReplyMarkup {
 }
 
 func textLengthAdjustRow(m *tele.ReplyMarkup, kind string) tele.Row {
-	minus20 := m.Data("−20", "ga:text-length:"+kind+":delta:-20", "")
-	minus5 := m.Data("−5", "ga:text-length:"+kind+":delta:-5", "")
-	plus5 := m.Data("+5", "ga:text-length:"+kind+":delta:5", "")
-	plus20 := m.Data("+20", "ga:text-length:"+kind+":delta:20", "")
+	minus20 := m.Data("━20", "ga:text-length:"+kind+":delta:-20", "")
+	minus5 := m.Data("━5", "ga:text-length:"+kind+":delta:-5", "")
+	plus5 := m.Data("✚5", "ga:text-length:"+kind+":delta:5", "")
+	plus20 := m.Data("✚20", "ga:text-length:"+kind+":delta:20", "")
 	return m.Row(minus20, minus5, plus5, plus20)
 }
 

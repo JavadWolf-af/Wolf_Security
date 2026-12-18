@@ -56,7 +56,7 @@ func filterModeMarkup() *tele.ReplyMarkup {
 		b.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(b))
 	}
-	back := m.Data("◀ بازگشت", "gfw:back", "")
+	back := m.Data("⮜ بازگشت", "gfw:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -65,15 +65,15 @@ func filterModeMarkup() *tele.ReplyMarkup {
 
 func filterDurationMarkup(minutes int64) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	minus := m.Data("−", "gfw:duration:minus", "")
+	minus := m.Data("━", "gfw:duration:minus", "")
 	minus.Style = tele.ButtonStylePrimary
 	value := m.Data(fmt.Sprintf("%d دقیقه", minutes), "gfw:duration:noop", "")
 	value.Style = tele.ButtonStylePrimary
-	plus := m.Data("+", "gfw:duration:plus", "")
+	plus := m.Data("✚", "gfw:duration:plus", "")
 	plus.Style = tele.ButtonStylePrimary
 	confirm := m.Data("تأیید و ادامه", "gfw:duration:confirm", "")
 	confirm.Style = tele.ButtonStyleSuccess
-	back := m.Data("◀ بازگشت", "gfw:choose", "")
+	back := m.Data("⮜ بازگشت", "gfw:choose", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(minus, value, plus), m.Row(confirm), m.Row(back))
 	return m
@@ -83,13 +83,13 @@ func filterWordsManagementMarkup(hasWords ...bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	add := m.Data("➕ افزودن کلمه به لیست فیلتر", "gfw:add", "")
 	add.Style = tele.ButtonStyleSuccess
-	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back := m.Data("⮜ بازگشت", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
 	rows := make([]tele.Row, 0, 4)
 	if len(hasWords) > 0 && hasWords[0] {
 		clear := m.Data("🧹 پاکسازی لیست فیلتر", "gfw:clear", "")
 		clear.Style = tele.ButtonStyleDanger
-		remove := m.Data("✖ حذف کلمه از لیست فیلتر", "gfw:remove", "")
+		remove := m.Data("✘ حذف کلمه از لیست فیلتر", "gfw:remove", "")
 		remove.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(clear), m.Row(remove))
 	}
@@ -100,7 +100,7 @@ func filterWordsManagementMarkup(hasWords ...bool) *tele.ReplyMarkup {
 
 func filterWordsCollectMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	close := m.Data("✖ بستن", "gfw:cancel", "")
+	close := m.Data("✘ بستن", "gfw:cancel", "")
 	close.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(close))
 	return m
@@ -108,7 +108,7 @@ func filterWordsCollectMarkup() *tele.ReplyMarkup {
 
 func filterWordsBackMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	back := m.Data("◀ بازگشت", "gp:lists", "")
+	back := m.Data("⮜ بازگشت", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(back))
 	return m

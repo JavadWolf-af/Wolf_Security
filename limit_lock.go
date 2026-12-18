@@ -140,7 +140,7 @@ func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
 	if settings.Enabled { toggleLabel, toggleStyle = "قفل لیمیت ✅", tele.ButtonStyleSuccess }
 	toggle := m.Data(toggleLabel, "ga:limit:toggle", "")
 	toggle.Style = toggleStyle
-	back := m.Data("◀ بازگشت", "ga:limit:back", "")
+	back := m.Data("⮜ بازگشت", "ga:limit:back", "")
 	back.Style = tele.ButtonStyleDanger
 	if !settings.Enabled {
 		m.Inline(m.Row(toggle), m.Row(back))
@@ -149,18 +149,18 @@ func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
 
 	countHeading := m.Data(fmt.Sprintf("تعداد پست‌های مجاز «%s» عدد", persianDigits(strconv.Itoa(settings.Count))), "ga:limit:noop", "")
 	countHeading.Style = tele.ButtonStylePrimary
-	countMinusFive := m.Data("<<", "ga:limit:count:-5", "")
-	countMinusOne := m.Data("<", "ga:limit:count:-1", "")
-	countPlusOne := m.Data(">", "ga:limit:count:1", "")
-	countPlusFive := m.Data(">>", "ga:limit:count:5", "")
+	countMinusFive := m.Data("❮❮", "ga:limit:count:-5", "")
+	countMinusOne := m.Data("❮", "ga:limit:count:-1", "")
+	countPlusOne := m.Data("❯", "ga:limit:count:1", "")
+	countPlusFive := m.Data("❯❯", "ga:limit:count:5", "")
 
 	amount, unitLabel := limitDurationParts(settings.Duration, settings.Unit)
 	durationHeading := m.Data(fmt.Sprintf("بر مبنای زمان «%s» %s", persianDigits(strconv.Itoa(amount)), unitLabel), "ga:limit:noop", "")
 	durationHeading.Style = tele.ButtonStylePrimary
-	timeMinusFive := m.Data("<<", "ga:limit:time:-5", "")
-	timeMinusOne := m.Data("<", "ga:limit:time:-1", "")
-	timePlusOne := m.Data(">", "ga:limit:time:1", "")
-	timePlusFive := m.Data(">>", "ga:limit:time:5", "")
+	timeMinusFive := m.Data("❮❮", "ga:limit:time:-5", "")
+	timeMinusOne := m.Data("❮", "ga:limit:time:-1", "")
+	timePlusOne := m.Data("❯", "ga:limit:time:1", "")
+	timePlusFive := m.Data("❯❯", "ga:limit:time:5", "")
 	reset := m.Data("⟲", "ga:limit:time:reset", "")
 	minutes := m.Data("m", "ga:limit:unit:m", "")
 	hours := m.Data("h", "ga:limit:unit:h", "")
@@ -176,10 +176,10 @@ func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
 
 	report := m.Data("ارسال گزارش در گروه : "+formatLimitDuration(settings.ReportEvery), "ga:limit:noop", "")
 	report.Style = tele.ButtonStylePrimary
-	reportMinusMinute := m.Data("<<", "ga:limit:report:-60", "")
-	reportMinusTen := m.Data("<", "ga:limit:report:-10", "")
-	reportPlusTen := m.Data(">", "ga:limit:report:10", "")
-	reportPlusMinute := m.Data(">>", "ga:limit:report:60", "")
+	reportMinusMinute := m.Data("❮❮", "ga:limit:report:-60", "")
+	reportMinusTen := m.Data("❮", "ga:limit:report:-10", "")
+	reportPlusTen := m.Data("❯", "ga:limit:report:10", "")
+	reportPlusMinute := m.Data("❯❯", "ga:limit:report:60", "")
 
 	m.Inline(
 		m.Row(toggle),
