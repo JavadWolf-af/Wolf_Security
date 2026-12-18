@@ -136,7 +136,7 @@ func readLimitLockSettings(ctx context.Context, repo *ModerationRepository) limi
 
 func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	toggleLabel, toggleStyle := "قفل لیمیت ❌", tele.ButtonStyleDanger
+	toggleLabel, toggleStyle := "قفل لیمیت ✘", tele.ButtonStyleDanger
 	if settings.Enabled { toggleLabel, toggleStyle = "قفل لیمیت ✅", tele.ButtonStyleSuccess }
 	toggle := m.Data(toggleLabel, "ga:limit:toggle", "")
 	toggle.Style = toggleStyle
@@ -166,7 +166,7 @@ func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
 	hours := m.Data("h", "ga:limit:unit:h", "")
 	days := m.Data("d", "ga:limit:unit:d", "")
 	for _, item := range []struct{ button tele.Btn; unit string }{{minutes,"m"},{hours,"h"},{days,"d"}} {
-		if settings.Unit == item.unit { item.button.Text = "✓ "+item.button.Text }
+		if settings.Unit == item.unit { item.button.Text = "✅ "+item.button.Text }
 	}
 
 	modeLabel := "حالت لیمیت : همه‌ی پیام‌ها"
