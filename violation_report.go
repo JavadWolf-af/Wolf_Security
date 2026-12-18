@@ -327,11 +327,6 @@ func (h *Handler) handleViolationReportCommand(c tele.Context) (bool, error) {
 	if owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID); ownerErr == nil && owner.TelegramID == c.Sender().ID {
 		return true, nil
 	}
-	var privileged int
-	if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM admins WHERE telegram_id=?) + (SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix>UNIX_TIMESTAMP()))`, c.Sender().ID, c.Sender().ID).Scan(&privileged); err == nil && privileged > 0 {
-		return true, nil
-	}
-
 	chosen, err := h.selectedViolationReportRecipients(ctx, repo, c.Chat().ID)
 	if err != nil {
 		return true, err
