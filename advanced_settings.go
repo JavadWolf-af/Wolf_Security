@@ -207,11 +207,11 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	kickStyle, permanentMuteStyle, temporaryMuteStyle := tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
 	switch mode {
 	case "kick":
-		kickLabel, kickStyle = "✓ "+kickLabel, tele.ButtonStyleSuccess
+		kickLabel, kickStyle = "✅ "+kickLabel, tele.ButtonStyleSuccess
 	case "permanent_mute":
-		permanentMuteLabel, permanentMuteStyle = "✓ "+permanentMuteLabel, tele.ButtonStyleSuccess
+		permanentMuteLabel, permanentMuteStyle = "✅ "+permanentMuteLabel, tele.ButtonStyleSuccess
 	case "temporary_mute":
-		temporaryMuteLabel, temporaryMuteStyle = "✓ "+temporaryMuteLabel, tele.ButtonStyleSuccess
+		temporaryMuteLabel, temporaryMuteStyle = "✅ "+temporaryMuteLabel, tele.ButtonStyleSuccess
 	}
 	kick := m.Data(kickLabel, "ga:warnings:mode:kick", "")
 	kick.Style = kickStyle
@@ -235,7 +235,7 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	muteAfterEachLabel := "سکوت بعد از هر اخطار"
 	muteAfterEachStyle := tele.ButtonStylePrimary
 	if muteAfterEach {
-		muteAfterEachLabel = "✓ سکوت بعد از هر اخطار"
+		muteAfterEachLabel = "✅ سکوت بعد از هر اخطار"
 		muteAfterEachStyle = tele.ButtonStyleSuccess
 	}
 	muteAfterEachButton := m.Data(muteAfterEachLabel, "ga:warnings:mute-after-each:toggle", "")
@@ -433,7 +433,7 @@ func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
 	active := advancedSettingOn(ctx, NewModerationRepository(db), temporaryMediaEnabledKey)
 	label := "✖ رسانه موقت"
 	if active {
-		label = "✓ رسانه موقت"
+		label = "✅ رسانه موقت"
 	}
 	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label, active)})
 }
@@ -504,7 +504,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	toggleLabel := "✖ رسانه موقت"
 	toggleStyle := tele.ButtonStylePrimary
 	if active {
-		toggleLabel = "✓ رسانه موقت"
+		toggleLabel = "✅ رسانه موقت"
 		toggleStyle = tele.ButtonStyleSuccess
 	}
 	toggle := m.Data(toggleLabel, "ga:toggle", "")
@@ -514,7 +514,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	all := advancedSettingOn(ctx, repo, temporaryMediaAllKey)
 	allLabel := "هر نوع پیام غیر متنی"
 	if all {
-		allLabel = "✓ هر نوع پیام غیر متنی"
+		allLabel = "✅ هر نوع پیام غیر متنی"
 	}
 	allButton := m.Data(allLabel, "ga:all", "")
 	if all { allButton.Style = tele.ButtonStyleSuccess } else { allButton.Style = tele.ButtonStylePrimary }
@@ -1257,13 +1257,13 @@ func (h *Handler) showWelcomeSettingsEntry(c tele.Context) error {
 
 func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	welcome := m.Data("✓ خوش‌آمدگویی", "ga:welcome:toggle", "")
+	welcome := m.Data("✅ خوش‌آمدگویی", "ga:welcome:toggle", "")
 	welcome.Style = tele.ButtonStyleSuccess
 
 	editLabel := "✏️ تنظیم پیام خوش‌آمدگویی"
 	editStyle := tele.ButtonStylePrimary
 	if hasMedia {
-		editLabel = "✓ تنظیم پیام خوش‌آمدگویی"
+		editLabel = "✅ تنظیم پیام خوش‌آمدگویی"
 		editStyle = tele.ButtonStyleSuccess
 	}
 	editMessage := m.Data(editLabel, "ga:welcome:media:open", "")
@@ -1274,7 +1274,7 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	autoDeleteLabel := "✖ حذف خودکار خوش‌آمدگویی: غیرفعال"
 	autoDeleteStyle := tele.ButtonStylePrimary
 	if autoDeleteEnabled {
-		autoDeleteLabel = "✓ حذف خودکار خوش‌آمدگویی: فعال"
+		autoDeleteLabel = "✅ حذف خودکار خوش‌آمدگویی: فعال"
 		autoDeleteStyle = tele.ButtonStyleSuccess
 	}
 	autoDelete := m.Data(autoDeleteLabel, "ga:welcome:auto-delete:toggle", "")
