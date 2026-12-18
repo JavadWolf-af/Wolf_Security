@@ -183,6 +183,14 @@ func (h *Handler) groupRole(ctx context.Context, groupID, userID int64) (string,
 	if specialCount > 0 {
 		return groupRoleSpecial, nil
 	}
+	if member, memberErr := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: userID}); memberErr == nil {
+		if member.Role == tele.Creator {
+			return groupRoleGroupOwner, nil
+		}
+		if member.Role == tele.Administrator {
+			return groupRoleAdmin, nil
+		}
+	}
 	return groupRoleMember, nil
 }
 
