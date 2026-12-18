@@ -113,31 +113,39 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup(ctx, repo)})
 }
 
+// advancedSettingsButtonLabel adds invisible horizontal spacing so Telegram
+// lays out the inline keyboard closer to the available message width. Telegram
+// does not expose a native button-width or padding setting in InlineKeyboardButton.
+func advancedSettingsButtonLabel(label string) string {
+	const horizontalPad = "\u200A\u200A\u200A\u200A\u200A\u200A\u200A\u200A"
+	return horizontalPad + label + horizontalPad
+}
+
 func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	media := m.Data("🕒 رسانه موقت", "ga:info", "")
+	media := m.Data(advancedSettingsButtonLabel("🕒 رسانه موقت"), "ga:info", "")
 	media.Style = tele.ButtonStylePrimary
-	identity := m.Data("🔎 تأیید هویت", "ga:id:open", "")
+	identity := m.Data(advancedSettingsButtonLabel("🔎 تأیید هویت"), "ga:id:open", "")
 	identity.Style = tele.ButtonStylePrimary
-	treason := m.Data("🛡️ ضد خیانت", "ga:treason:open", "")
+	treason := m.Data(advancedSettingsButtonLabel("🛡️ ضد خیانت"), "ga:treason:open", "")
 	treason.Style = tele.ButtonStylePrimary
-	mandatory := m.Data("📮 عضویت اجباری", "ga:membership:open", "")
+	mandatory := m.Data(advancedSettingsButtonLabel("📮 عضویت اجباری"), "ga:membership:open", "")
 	mandatory.Style = tele.ButtonStylePrimary
-	forceAdd := m.Data("👥 ادد اجباری", "ga:forceadd:open", "")
+	forceAdd := m.Data(advancedSettingsButtonLabel("👥 ادد اجباری"), "ga:forceadd:open", "")
 	forceAdd.Style = tele.ButtonStylePrimary
-	welcome := m.Data("👋 خوش‌آمدگویی", "ga:welcome:open", "")
+	welcome := m.Data(advancedSettingsButtonLabel("👋 خوش‌آمدگویی"), "ga:welcome:open", "")
 	welcome.Style = tele.ButtonStylePrimary
-	warnings := m.Data("⚠️ تنظیم اخطار", "ga:warnings:open", "")
+	warnings := m.Data(advancedSettingsButtonLabel("⚠️ تنظیم اخطار"), "ga:warnings:open", "")
 	warnings.Style = tele.ButtonStylePrimary
 
-	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
-	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
-	burst := m.Data("🖊️ پیام رگباری", "ga:burst:open", "")
-	autoLock := m.Data("🔒 قفل خودکار", "ga:auto:open", "")
-	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:permissions:open", "")
-	limitLock := m.Data("♻️ قفل لیمیت", "ga:limit:open", "")
-	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
-	groupCleanup := m.Data("🧹 پاکسازی گروه", "ga:cleanup:open", "")
+	antiTabchi := m.Data(advancedSettingsButtonLabel("📚 ضد تبچی"), "ga:anti-tabchi:open", "")
+	strict := m.Data(advancedSettingsButtonLabel("✂️ سختگیرانه"), "ga:strict:intro", "")
+	burst := m.Data(advancedSettingsButtonLabel("🖊️ پیام رگباری"), "ga:burst:open", "")
+	autoLock := m.Data(advancedSettingsButtonLabel("🔒 قفل خودکار"), "ga:auto:open", "")
+	groupPermissions := m.Data(advancedSettingsButtonLabel("⚙️ اختیارات گروه"), "ga:permissions:open", "")
+	limitLock := m.Data(advancedSettingsButtonLabel("♻️ قفل لیمیت"), "ga:limit:open", "")
+	featureLock := m.Data(advancedSettingsButtonLabel("🔒 قفل امکانات"), "ga:placeholder:feature-lock", "")
+	groupCleanup := m.Data(advancedSettingsButtonLabel("🧹 پاکسازی گروه"), "ga:cleanup:open", "")
 	antiTabchi.Style = tele.ButtonStylePrimary
 	strict.Style = tele.ButtonStylePrimary
 	burst.Style = tele.ButtonStylePrimary
@@ -146,13 +154,13 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	limitLock.Style = tele.ButtonStylePrimary
 	featureLock.Style = tele.ButtonStylePrimary
 	groupCleanup.Style = tele.ButtonStylePrimary
-	goodbye := m.Data("👋 خداحافظی", "ga:goodbye:open", "")
-	textLimit := m.Data("🔠 قفل طول متن (کاراکتر)", "ga:text-length:open", "")
-	violationReport := m.Data("🚨 گزارش تخلف", "ga:violation-report:open", "")
+	goodbye := m.Data(advancedSettingsButtonLabel("👋 خداحافظی"), "ga:goodbye:open", "")
+	textLimit := m.Data(advancedSettingsButtonLabel("🔠 قفل طول متن (کاراکتر)"), "ga:text-length:open", "")
+	violationReport := m.Data(advancedSettingsButtonLabel("🚨 گزارش تخلف"), "ga:violation-report:open", "")
 	goodbye.Style = tele.ButtonStylePrimary
 	textLimit.Style = tele.ButtonStylePrimary
 	violationReport.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:back", "")
+	back := m.Data(advancedSettingsButtonLabel("◀ بازگشت"), "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(
 		m.Row(welcome, goodbye),
