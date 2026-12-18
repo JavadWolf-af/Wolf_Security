@@ -161,7 +161,7 @@ func advancedSettingsSecondPageMarkup() *tele.ReplyMarkup {
 	goodbye := m.Data("👋 خداحافظی", "ga:goodbye:open", "")
 	textLimit := m.Data("🔠 قفل طول متن (کاراکتر)", "ga:text-length:open", "")
 	duplicate := m.Data("🔁 پیام تکراری", "ga:placeholder:duplicate", "")
-	violationReport := m.Data("🚨 گزارش تخلف", "ga:placeholder:violation-report", "")
+	violationReport := m.Data("🚨 گزارش تخلف", "ga:violation-report:open", "")
 	eventChannel := m.Data("🔎 کانال رویداد", "ga:placeholder:event-channel", "")
 	channelMessage := m.Data("📣 پیام کانال", "ga:placeholder:channel-message", "")
 	goodbye.Style = tele.ButtonStylePrimary
@@ -903,6 +903,18 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.showAdvancedSettings(c)
 	case strings.HasPrefix(data, "ga:feature-lock:toggle:"):
 		return h.toggleManagerRestrictionOption(c, strings.TrimPrefix(data, "ga:feature-lock:toggle:"))
+	case data == "ga:violation-report:open":
+		return h.showViolationReport(c)
+	case data == "ga:violation-report:back":
+		return h.showAdvancedSettings(c)
+	case data == "ga:violation-report:toggle":
+		return h.toggleViolationReport(c)
+	case data == "ga:violation-report:recipients":
+		return h.showViolationReportRecipients(c)
+	case data == "ga:violation-report:recipients:back":
+		return h.showViolationReport(c)
+	case strings.HasPrefix(data, "ga:violation-report:recipient:"):
+		return h.toggleViolationReportRecipient(c, strings.TrimPrefix(data, "ga:violation-report:recipient:"))
 	case data == "ga:text-length:open":
 		return h.showTextLengthSettings(c)
 	case data == "ga:text-length:back":
