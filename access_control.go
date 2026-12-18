@@ -246,14 +246,22 @@ func (h *Handler) authorizeBotOwnerManagement(ctx context.Context, groupID, acto
 }
 
 func (h *Handler) authorizeModerationTarget(ctx context.Context, groupID, actorID, targetID int64) error {
-	if actorID <= 0 || targetID <= 0 || actorID == targetID {
+	if targetID <= 0 || actorID == targetID {
 		return errors.New("invalid moderation target")
 	}
-	actorRole, err := h.groupRole(ctx, groupID, actorID)
+	targetRole, err := h.groupRole(ctx, groupID, targetID)
 	if err != nil {
 		return err
 	}
-	targetRole, err := h.groupRole(ctx, groupID, targetID)
+	// Automated protections use actorID=0. They may act only on ordinary
+	// members; all registered office-holders are protected from automation.
+	if actorID <= 0 {
+		if targetRole != groupRoleMember {
+			return errors.New("automatic moderation cannot target a group office-holder")
+		}
+		return nil
+	}
+	actorRole, err := h.groupRole(ctx, groupID, actorID)
 	if err != nil {
 		return err
 	}
