@@ -184,11 +184,11 @@ func (h *Handler) sendFilterWordsManagement(c tele.Context) error {
 	}
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil {
-		return c.Send("❌ دریافت فهرست کلمات ناموفق بود.")
+		return c.Send("✘ دریافت فهرست کلمات ناموفق بود.")
 	}
 	var count int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`).Scan(&count); err != nil {
-		return c.Send("❌ خواندن تعداد کلمات فیلتر ناموفق بود.")
+		return c.Send("✘ خواندن تعداد کلمات فیلتر ناموفق بود.")
 	}
 	menuText := fmt.Sprintf("📋 مدیریت کلمات فیلتر\n\n✅ تعداد عبارت‌های ثبت‌شده: %d", count)
 	return c.Send(menuText, &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup(count > 0)})
@@ -219,11 +219,11 @@ func (h *Handler) handleFilterWordRemoveInput(c tele.Context, flow ownerActionFl
 	}
 	db, err := h.groups.Open(ctx, flow.GroupID)
 	if err != nil {
-		return h.replyGroup(c, "❌ دسترسی به پایگاه داده گروه ممکن نشد.")
+		return h.replyGroup(c, "✘ دسترسی به پایگاه داده گروه ممکن نشد.")
 	}
 	result, err := db.ExecContext(ctx, `DELETE FROM group_filter_words WHERE word=?`, normalizeFilterText(value))
 	if err != nil {
-		return h.replyGroup(c, "❌ حذف عبارت ناموفق بود.")
+		return h.replyGroup(c, "✘ حذف عبارت ناموفق بود.")
 	}
 	affected, _ := result.RowsAffected()
 	if affected == 0 {
@@ -355,11 +355,11 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 	}
 	db, err := h.groups.Open(ctx, flow.GroupID)
 	if err != nil {
-		return h.replyGroup(c, "❌ دسترسی به پایگاه داده گروه ممکن نشد.")
+		return h.replyGroup(c, "✘ دسترسی به پایگاه داده گروه ممکن نشد.")
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO group_filter_words (word, created_by) VALUES (?, ?) ON DUPLICATE KEY UPDATE is_active=1`, normalizeFilterText(value), c.Sender().ID)
 	if err != nil {
-		return h.replyGroup(c, "❌ ذخیره عبارت ناموفق بود.")
+		return h.replyGroup(c, "✘ ذخیره عبارت ناموفق بود.")
 	}
 	return h.replyGroup(c, "✅ عبارت «"+value+"» به فهرست فیلتر اضافه شد.\nبرای افزودن مورد بعدی ارسال کنید یا /done را بفرستید.")
 }
@@ -532,7 +532,7 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 		return true, nil
 	}
 	if err != nil {
-		response = "❌ اجرای مجازات ناموفق بود: " + err.Error()
+		response = "✘ اجرای مجازات ناموفق بود: " + err.Error()
 	}
 	if deleteErr != nil && response != "" {
 		response += "\n⚠️ ربات نتوانست پیام را حذف کند؛ مجوز حذف پیام‌ها را بررسی کنید."
@@ -559,7 +559,7 @@ func (h *Handler) handleExemptMemberInput(c tele.Context, flow ownerActionFlow, 
 	}
 	db, err := h.groups.Open(ctx, flow.GroupID)
 	if err != nil {
-		return h.replyGroup(c, "❌ خطا در پایگاه داده گروه.")
+		return h.replyGroup(c, "✘ خطا در پایگاه داده گروه.")
 	}
 	value := strings.TrimSpace(input)
 	if strings.HasPrefix(value, "/remove ") {
@@ -592,7 +592,7 @@ func (h *Handler) handleExemptMemberInput(c tele.Context, flow ownerActionFlow, 
 		return h.replyGroup(c, "برای افزودن، روی پیام کاربر ریپلای کنید یا شناسه عددی/@username بفرستید. برای حذف: /remove شناسه و برای پایان: /done")
 	}
 	if err := addExemptMember(ctx, db, member, c.Sender().ID); err != nil {
-		return h.replyGroup(c, "❌ ثبت کاربر معاف ناموفق بود.")
+		return h.replyGroup(c, "✘ ثبت کاربر معاف ناموفق بود.")
 	}
 	return h.replyGroup(c, "✅ "+memberDisplay(member)+" به فهرست معاف اضافه شد.")
 }
