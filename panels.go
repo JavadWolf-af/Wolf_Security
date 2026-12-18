@@ -1827,7 +1827,7 @@ func CreatorMandatoryMenu() *tele.ReplyMarkup {
 		m.Row(styled(m, MandatoryAddChannel, tele.ButtonStyleSuccess), styled(m, MandatoryAddGroup, tele.ButtonStylePrimary)),
 		m.Row(styled(m, MandatoryEdit, tele.ButtonStylePrimary), styled(m, MandatoryDelete, tele.ButtonStyleDanger)),
 		m.Row(styled(m, MandatoryCheck, tele.ButtonStyleSuccess), styled(m, MandatoryStatus, tele.ButtonStylePrimary)),
-		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)),
+		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStyleDanger)),
 	)
 	return m
 }
@@ -1842,7 +1842,7 @@ func CreatorBroadcastKeyboard() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(
 		m.Row(styled(m, CreatorBroadcastSend, tele.ButtonStyleSuccess), styled(m, CreatorBroadcastCancel, tele.ButtonStylePrimary)),
-		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)),
+		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStyleDanger)),
 	)
 	return m
 }
@@ -1850,16 +1850,16 @@ func CreatorBroadcastKeyboard() *tele.ReplyMarkup {
 func CreatorSettingsKeyboard(maintenance bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	if maintenance {
-		m.Reply(m.Row(styled(m, CreatorMaintenanceOff, tele.ButtonStyleSuccess)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+		m.Reply(m.Row(styled(m, CreatorMaintenanceOff, tele.ButtonStyleSuccess)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStyleDanger)))
 	} else {
-		m.Reply(m.Row(styled(m, CreatorMaintenanceOn, tele.ButtonStylePrimary)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+		m.Reply(m.Row(styled(m, CreatorMaintenanceOn, tele.ButtonStylePrimary)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStyleDanger)))
 	}
 	return m
 }
 
 func CreatorFeatureBack() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
-	m.Reply(m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+	m.Reply(m.Row(styled(m, CreatorBackToPanel, tele.ButtonStyleDanger)))
 	return m
 }
 
@@ -1867,7 +1867,7 @@ func CreatorBackupMenu() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(
 		m.Row(styled(m, CreatorBackupNow, tele.ButtonStyleSuccess), styled(m, CreatorRestoreFile, tele.ButtonStylePrimary)),
-		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)),
+		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStyleDanger)),
 	)
 	return m
 }
