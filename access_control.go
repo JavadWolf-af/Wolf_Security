@@ -8,10 +8,13 @@ import (
 	"html"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tele "gopkg.in/telebot.v4"
 )
+
+var groupAccessSchemaReady sync.Map
 
 const (
 	groupRoleMember      = "member"
@@ -25,6 +28,9 @@ const (
 func ensureGroupAccessTables(ctx context.Context, db *sql.DB) error {
 	if db == nil {
 		return errors.New("group database is unavailable")
+	}
+	if _, ok := groupAccessSchemaReady.Load(db); ok {
+		return nil
 	}
 	queries := []string{
 		`CREATE TABLE IF NOT EXISTS group_bot_owners (
@@ -48,6 +54,7 @@ func ensureGroupAccessTables(ctx context.Context, db *sql.DB) error {
 			return fmt.Errorf("ensure group access schema: %w", err)
 		}
 	}
+	groupAccessSchemaReady.Store(db, struct{}{})
 	return nil
 }
 
