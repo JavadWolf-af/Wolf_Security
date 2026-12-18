@@ -130,6 +130,14 @@ func (r *ModerationRepository) SetGroupOwnerSilence(ctx context.Context, userID,
 	return err
 }
 
+func (r *ModerationRepository) ClearGroupOwnerSilence(ctx context.Context, userID int64) error {
+	if err := ensureGroupAccessTables(ctx, r.db); err != nil {
+		return err
+	}
+	_, err := r.db.ExecContext(ctx, `DELETE FROM group_owner_silences WHERE telegram_id=?`, userID)
+	return err
+}
+
 func (r *ModerationRepository) IsGroupOwnerSilenced(ctx context.Context, userID int64) (bool, error) {
 	if err := ensureGroupAccessTables(ctx, r.db); err != nil {
 		return false, err
