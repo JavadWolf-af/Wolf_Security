@@ -152,7 +152,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	goodbye.Style = tele.ButtonStylePrimary
 	textLimit.Style = tele.ButtonStylePrimary
 	violationReport.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:back", "")
+	back := m.Data("⮜ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(
 		m.Row(welcome, goodbye),
@@ -219,17 +219,17 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	permanentMute.Style = permanentMuteStyle
 	temporaryMute := m.Data(temporaryMuteLabel, "ga:warnings:mode:temporary_mute", "")
 	temporaryMute.Style = temporaryMuteStyle
-	back := m.Data("◀ بازگشت", "ga:warnings:back", "")
+	back := m.Data("⮜ بازگشت", "ga:warnings:back", "")
 	back.Style = tele.ButtonStyleDanger
 
 	rows := []tele.Row{m.Row(countButton), m.Row(increase, decrease), m.Row(kick), m.Row(permanentMute), m.Row(temporaryMute)}
 	if mode == "temporary_mute" {
 		duration := m.Data("⏱ مدت سکوت: "+formatWarningMuteDuration(temporaryMuteMinutes), "ga:warnings:mute-time:noop", "")
 		duration.Style = tele.ButtonStylePrimary
-		minusHour := m.Data("<<", "ga:warnings:mute-time:-60", "")
-		minusTen := m.Data("<", "ga:warnings:mute-time:-10", "")
-		plusTen := m.Data(">", "ga:warnings:mute-time:10", "")
-		plusHour := m.Data(">>", "ga:warnings:mute-time:60", "")
+		minusHour := m.Data("❮❮", "ga:warnings:mute-time:-60", "")
+		minusTen := m.Data("❮", "ga:warnings:mute-time:-10", "")
+		plusTen := m.Data("❯", "ga:warnings:mute-time:10", "")
+		plusHour := m.Data("❯❯", "ga:warnings:mute-time:60", "")
 		rows = append(rows, m.Row(duration), m.Row(minusHour, minusTen, plusTen, plusHour))
 	}
 	muteAfterEachLabel := "سکوت بعد از هر اخطار"
@@ -244,10 +244,10 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	if muteAfterEach {
 		duration := m.Data("⏱ مدت سکوت بعد از اخطار: "+formatWarningMuteDuration(muteAfterEachMinutes), "ga:warnings:mute-after-each:time:noop", "")
 		duration.Style = tele.ButtonStylePrimary
-		minusThirty := m.Data("<<", "ga:warnings:mute-after-each:time:-30", "")
-		minusFive := m.Data("<", "ga:warnings:mute-after-each:time:-5", "")
-		plusFive := m.Data(">", "ga:warnings:mute-after-each:time:5", "")
-		plusThirty := m.Data(">>", "ga:warnings:mute-after-each:time:30", "")
+		minusThirty := m.Data("❮❮", "ga:warnings:mute-after-each:time:-30", "")
+		minusFive := m.Data("❮", "ga:warnings:mute-after-each:time:-5", "")
+		plusFive := m.Data("❯", "ga:warnings:mute-after-each:time:5", "")
+		plusThirty := m.Data("❯❯", "ga:warnings:mute-after-each:time:30", "")
 		rows = append(rows, m.Row(duration), m.Row(minusThirty, minusFive, plusFive, plusThirty))
 	}
 	rows = append(rows, m.Row(back))
@@ -431,7 +431,7 @@ func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
 		return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."})
 	}
 	active := advancedSettingOn(ctx, NewModerationRepository(db), temporaryMediaEnabledKey)
-	label := "✖ رسانه موقت"
+	label := "✘ رسانه موقت"
 	if active {
 		label = "✅ رسانه موقت"
 	}
@@ -446,7 +446,7 @@ func temporaryMediaInfoMarkup(label string, active bool) *tele.ReplyMarkup {
 	} else {
 		toggle.Style = tele.ButtonStylePrimary
 	}
-	back := m.Data("◀ بازگشت", "ga:back", "")
+	back := m.Data("⮜ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(toggle), m.Row(back))
 	return m
@@ -501,7 +501,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	m := &tele.ReplyMarkup{}
 	rows := make([]tele.Row, 0, 7)
 	active := advancedSettingOn(ctx, repo, temporaryMediaEnabledKey)
-	toggleLabel := "✖ رسانه موقت"
+	toggleLabel := "✘ رسانه موقت"
 	toggleStyle := tele.ButtonStylePrimary
 	if active {
 		toggleLabel = "✅ رسانه موقت"
@@ -540,10 +540,10 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	timeButton := m.Data(fmt.Sprintf("زمان حذف رسانه: %d دقیقه", minutes), "ga:noop", "")
 	timeButton.Style = tele.ButtonStylePrimary
 	rows = append(rows, m.Row(timeButton))
-	minusFive := m.Data("<<", "ga:time:-5", "")
-	minusOne := m.Data("<", "ga:time:-1", "")
-	plusOne := m.Data(">", "ga:time:1", "")
-	plusFive := m.Data(">>", "ga:time:5", "")
+	minusFive := m.Data("❮❮", "ga:time:-5", "")
+	minusOne := m.Data("❮", "ga:time:-1", "")
+	plusOne := m.Data("❯", "ga:time:1", "")
+	plusFive := m.Data("❯❯", "ga:time:5", "")
 	for _, b := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { b.Style = tele.ButtonStylePrimary }
 	rows = append(rows, m.Row(minusFive, minusOne, plusOne, plusFive))
 
@@ -553,7 +553,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	userButton := m.Data(userLabel, "ga:user:toggle", "")
 	userButton.Style = tele.ButtonStyleSuccess
 	rows = append(rows, m.Row(userButton))
-	back := m.Data("◀ بازگشت", "ga:info", "")
+	back := m.Data("⮜ بازگشت", "ga:info", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -1211,7 +1211,7 @@ var _ = sql.ErrNoRows
 
 func advancedWelcomeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	welcome := m.Data("✖ خوش‌آمدگویی", "ga:welcome:normal", "")
+	welcome := m.Data("✘ خوش‌آمدگویی", "ga:welcome:normal", "")
 	welcome.Style = tele.ButtonStylePrimary
 	back := m.Data("بازگشت", "ga:advanced:welcome:back", "")
 	back.Style = tele.ButtonStyleDanger
@@ -1271,7 +1271,7 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	preview := m.Data("👁 مشاهده پیام خوش‌آمد", "ga:welcome:preview", "")
 	preview.Style = tele.ButtonStylePrimary
 
-	autoDeleteLabel := "✖ حذف خودکار خوش‌آمدگویی: غیرفعال"
+	autoDeleteLabel := "✘ حذف خودکار خوش‌آمدگویی: غیرفعال"
 	autoDeleteStyle := tele.ButtonStylePrimary
 	if autoDeleteEnabled {
 		autoDeleteLabel = "✅ حذف خودکار خوش‌آمدگویی: فعال"
@@ -1279,16 +1279,16 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	}
 	autoDelete := m.Data(autoDeleteLabel, "ga:welcome:auto-delete:toggle", "")
 	autoDelete.Style = autoDeleteStyle
-	back := m.Data("◀ بازگشت", "ga:welcome:intro:back", "")
+	back := m.Data("⮜ بازگشت", "ga:welcome:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
 
 	if autoDeleteEnabled {
 		timeButton := m.Data("⏱ زمان حذف: "+formatWelcomeAutoDeleteDuration(autoDeleteSeconds), "ga:welcome:auto-delete:noop", "")
 		timeButton.Style = tele.ButtonStylePrimary
-		minusMinute := m.Data("<<", "ga:welcome:auto-delete:time:-60", "")
-		minusSecond := m.Data("<", "ga:welcome:auto-delete:time:-1", "")
-		plusSecond := m.Data(">", "ga:welcome:auto-delete:time:1", "")
-		plusMinute := m.Data(">>", "ga:welcome:auto-delete:time:60", "")
+		minusMinute := m.Data("❮❮", "ga:welcome:auto-delete:time:-60", "")
+		minusSecond := m.Data("❮", "ga:welcome:auto-delete:time:-1", "")
+		plusSecond := m.Data("❯", "ga:welcome:auto-delete:time:1", "")
+		plusMinute := m.Data("❯❯", "ga:welcome:auto-delete:time:60", "")
 		for _, button := range []tele.Btn{minusMinute, minusSecond, plusSecond, plusMinute} {
 			button.Style = tele.ButtonStylePrimary
 		}
