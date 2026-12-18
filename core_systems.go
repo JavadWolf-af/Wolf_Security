@@ -129,8 +129,7 @@ func (s *BanSystem) Ban(ctx context.Context, req CoreRequest) (string, error) {
 	return s.handler.applyBan(ctx, req.GroupID, repo, req.ActorID, coreActorRole(req.ActorRole), req.Target, 0)
 }
 
-// Kick removes a member without retaining a ban. Telegram implements this as
-// a ban followed immediately by an unban, allowing the user to rejoin.
+// Kick removes a member and retains the group-local block until UnKick.
 func (s *BanSystem) Kick(ctx context.Context, req CoreRequest) error {
 	if err := validateCoreRequest(req); err != nil {
 		return err
@@ -149,9 +148,8 @@ func (s *BanSystem) Kick(ctx context.Context, req CoreRequest) error {
 	if err := s.handler.bot.Ban(chat, &tele.ChatMember{User: user, RestrictedUntil: tele.Forever()}); err != nil {
 		return fmt.Errorf("kick member: ban request failed: %w", err)
 	}
-	if err := s.handler.bot.Unban(chat, user, true); err != nil {
-		return fmt.Errorf("member was banned but could not be immediately unbanned: %w", err)
-	}
+	// The guide defines Kick as a group block-list operation: the user is
+	// removed and cannot rejoin until UnKick. Do not immediately unban here.
 	repo, err := (coreService{s.handler}).repository(ctx, req.GroupID)
 	if err != nil {
 		return err
