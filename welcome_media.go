@@ -83,7 +83,7 @@ func welcomeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 func welcomeMediaPromptMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	cancel := m.Data("لغو", "ga:welcome:media:cancel", "")
-	cancel.Style = tele.ButtonStyleDanger
+	cancel.Style = tele.ButtonStylePrimary
 	back := m.Data("بازگشت ⤷", "ga:welcome:media:back", "")
 	back.Style = tele.ButtonStylePrimary
 	m.Inline(m.Row(cancel, back))
