@@ -386,7 +386,7 @@ func (h *Handler) selectedViolationReportRecipients(ctx context.Context, repo *M
 
 func violationReportActionMarkup(reportedMessageID int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	review := m.Data("✓ بررسی شد", fmt.Sprintf("vr:review:%d", reportedMessageID), "")
+	review := m.Data("✅ بررسی شد", fmt.Sprintf("vr:review:%d", reportedMessageID), "")
 	review.Style = tele.ButtonStyleSuccess
 	remove := m.Data("✕ حذف", fmt.Sprintf("vr:delete:%d", reportedMessageID), "")
 	remove.Style = tele.ButtonStyleDanger
@@ -423,7 +423,7 @@ func (h *Handler) handleViolationReportAction(c tele.Context, action string, rep
 	}
 	switch action {
 	case "review":
-		if err := c.Edit("✓ این گزارش بررسی شد.", &tele.SendOptions{ReplyMarkup: nil}); err != nil {
+		if err := c.Edit("✅ این گزارش بررسی شد.", &tele.SendOptions{ReplyMarkup: nil}); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "ثبت وضعیت گزارش ناموفق بود.", ShowAlert: true})
 		}
 		return c.Respond()

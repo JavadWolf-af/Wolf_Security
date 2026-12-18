@@ -167,7 +167,7 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 			value, err := repo.groupSetting(ctx, "lock_"+item.Key)
 			label := item.Label
 			if err == nil && value == "on" {
-				label = "✓ " + label
+				label = "✅ " + label
 			}
 			btn := m.Data(label, "lock:"+strconv.Itoa(page)+":"+item.Key, "toggle")
 			if err == nil && value == "on" {

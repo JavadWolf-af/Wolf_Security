@@ -69,7 +69,7 @@ func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, muteM
 
 	button := func(key, label string) tele.Btn {
 		if enabledTypes[key] {
-			label = "✓ " + label
+			label = "✅ " + label
 		}
 		b := m.Data(label, "ga:strict:type:"+key, "")
 		if enabledTypes[key] {
@@ -341,7 +341,7 @@ func (h *Handler) enforceStrictContent(c tele.Context) (bool, error) {
 		response, err = h.applyBan(ctx, c.Chat().ID, repo, actorID, "strict", member, 0)
 	}
 	if err != nil {
-		response = "❌ اجرای مجازات سخت‌گیرانه ناموفق بود: " + err.Error()
+		response = "✘ اجرای مجازات سخت‌گیرانه ناموفق بود: " + err.Error()
 	}
 	if deleteErr != nil {
 		response += "\n⚠️ ربات نتوانست پیام متخلف را حذف کند؛ مجوز حذف پیام‌ها را بررسی کنید."
