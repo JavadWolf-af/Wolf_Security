@@ -38,3 +38,42 @@ func TestGroupGuideCommandsAreCopyable(t *testing.T) {
 		t.Fatalf("command section heading must not be formatted as a command")
 	}
 }
+
+
+func TestGroupGuideButtonRowsByLabelLength(t *testing.T) {
+	children := []groupGuideEntry{
+		{ID: 1, Path: []string{"کوتاه۱"}},
+		{ID: 2, Path: []string{"کوتاه۲"}},
+		{ID: 3, Path: []string{"کوتاه۳"}},
+		{ID: 4, Path: []string{"کوتاه۴"}},
+		{ID: 5, Path: []string{"دکمه‌ای با متن طولانی‌تر از پانزده کاراکتر"}},
+		{ID: 6, Path: []string{"کوتاه۵"}},
+	}
+	rows := groupGuideButtonRows(children)
+	if len(rows) != 4 {
+		t.Fatalf("expected 4 rows, got %d", len(rows))
+	}
+	wantSizes := []int{2, 2, 1, 1}
+	for i, want := range wantSizes {
+		if len(rows[i]) != want {
+			t.Errorf("row %d: expected %d buttons, got %d", i+1, want, len(rows[i]))
+		}
+	}
+	if len([]rune(rows[3][0].Path[0])) <= 15 {
+		t.Fatalf("long label should occupy its own full-width row")
+	}
+}
+
+func TestGroupGuideFifteenCharacterLabelCanPair(t *testing.T) {
+	label := "123456789012345"
+	if len([]rune(label)) != 15 {
+		t.Fatal("test label must contain exactly 15 runes")
+	}
+	rows := groupGuideButtonRows([]groupGuideEntry{
+		{ID: 1, Path: []string{label}},
+		{ID: 2, Path: []string{"کوتاه"}},
+	})
+	if len(rows) != 1 || len(rows[0]) != 2 {
+		t.Fatalf("15-character labels should be paired, got %#v", rows)
+	}
+}
