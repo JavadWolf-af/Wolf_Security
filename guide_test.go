@@ -31,14 +31,13 @@ func TestGroupGuideExcludesDigiAntiBrandPage(t *testing.T) {
 
 func TestGroupGuideCommandsAreCopyable(t *testing.T) {
 	got := groupGuideHTML("❯ Lock Link\n❯❯ دستورات فارسی:\n‎❯ قفل لینک")
-	if !strings.Contains(got, "❯ <code>\u200eLock Link</code>") || !strings.Contains(got, "❯ <code>\u200eقفل لینک</code>") {
+	if !strings.Contains(got, "❯ <code>\\u200eLock Link</code>") || !strings.Contains(got, "❯ <code>\\u200eقفل لینک</code>") {
 		t.Fatalf("commands must be wrapped in copyable code formatting: %s", got)
 	}
 	if strings.Contains(got, "<code>دستورات فارسی") {
 		t.Fatalf("command section heading must not be formatted as a command")
 	}
 }
-
 
 func TestGroupGuideButtonRowsByLabelLength(t *testing.T) {
 	children := []groupGuideEntry{
@@ -59,8 +58,11 @@ func TestGroupGuideButtonRowsByLabelLength(t *testing.T) {
 			t.Errorf("row %d: expected %d buttons, got %d", i+1, want, len(rows[i]))
 		}
 	}
-	if len([]rune(rows[3][0].Path[0])) <= 15 {
-		t.Fatalf("long label should occupy its own full-width row")
+	if len([]rune(rows[2][0].Path[0])) <= 15 {
+		t.Fatalf("long label should occupy its own full-width row at row 3")
+	}
+	if len([]rune(rows[3][0].Path[0])) > 15 {
+		t.Fatalf("last short label should occupy its own row after the long label")
 	}
 }
 
@@ -77,7 +79,6 @@ func TestGroupGuideFifteenCharacterLabelCanPair(t *testing.T) {
 		t.Fatalf("15-character labels should be paired, got %#v", rows)
 	}
 }
-
 
 func TestGroupGuideHomeButtonRowsMatchReferenceLayout(t *testing.T) {
 	children := groupGuideChildren(nil)
