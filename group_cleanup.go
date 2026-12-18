@@ -105,7 +105,7 @@ func groupCleanupPanelMarkup(enabled bool, schedules []groupCleanupSchedule) *te
 	rows := []tele.Row{m.Row(toggle)}
 	if enabled {
 		for i, schedule := range schedules {
-			item := m.Data(fmt.Sprintf("🕒 نوبت %s پاکسازی >> %s", persianDigits(strconv.Itoa(i+1)), groupCleanupClock(schedule.Hour, schedule.Minute)),
+			item := m.Data(fmt.Sprintf("🕒 نوبت %s پاکسازی ❯❯ %s", persianDigits(strconv.Itoa(i+1)), groupCleanupClock(schedule.Hour, schedule.Minute)),
 				fmt.Sprintf("ga:cleanup:item:%d", i), "")
 			item.Style = tele.ButtonStylePrimary
 			rows = append(rows, m.Row(item))
@@ -116,7 +116,7 @@ func groupCleanupPanelMarkup(enabled bool, schedules []groupCleanupSchedule) *te
 			rows = append(rows, m.Row(add))
 		}
 	}
-	back := m.Data("◀ بازگشت", "ga:cleanup:back", "")
+	back := m.Data("⮜ بازگشت", "ga:cleanup:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -143,7 +143,7 @@ func groupCleanupReportMarkup(hour, minute int) *tele.ReplyMarkup {
 		btn.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(btn))
 	}
-	back := m.Data("◀ بازگشت", "ga:cleanup:back:minute:"+strconv.Itoa(hour), "")
+	back := m.Data("⮜ بازگشت", "ga:cleanup:back:minute:"+strconv.Itoa(hour), "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
