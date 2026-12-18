@@ -336,9 +336,6 @@ func (h *Handler) handleBotOwnerCommand(c tele.Context) (bool, error) {
 			if err != nil {
 				target = Member{TelegramID: id}
 			}
-			if member, memberErr := h.bot.ChatMemberOf(c.Chat(), &tele.User{ID: id}); memberErr != nil || member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
-				return true, h.replyGroup(c, "⚠️ این کاربر عضو گروه نیست؛ ابتدا باید وارد گروه شود.")
-			}
 			if target.TelegramID == 0 {
 				target.TelegramID = id
 			}
@@ -360,8 +357,9 @@ func (h *Handler) handleBotOwnerCommand(c tele.Context) (bool, error) {
 	if owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID); ownerErr == nil && owner.TelegramID == target.TelegramID {
 		return true, h.replyGroup(c, "⛔ مالک گروه نیازی به ثبت مجدد به‌عنوان مالک ربات ندارد.")
 	}
-	if c.Message().ReplyTo != nil && c.Message().ReplyTo.Sender != nil {
-		if member, memberErr := h.bot.ChatMemberOf(c.Chat(), &tele.User{ID: target.TelegramID}); memberErr != nil || member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
+	if fields[0] == "تنظیم" {
+		member, memberErr := h.bot.ChatMemberOf(c.Chat(), &tele.User{ID: target.TelegramID})
+		if memberErr != nil || member == nil || member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
 			return true, h.replyGroup(c, "⚠️ این کاربر عضو گروه نیست؛ ابتدا باید وارد گروه شود.")
 		}
 	}
