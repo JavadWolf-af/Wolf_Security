@@ -166,7 +166,7 @@ func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
 	hours := m.Data("h", "ga:limit:unit:h", "")
 	days := m.Data("d", "ga:limit:unit:d", "")
 	for _, item := range []struct{ button tele.Btn; unit string }{{minutes,"m"},{hours,"h"},{days,"d"}} {
-		if settings.Unit == item.unit { item.button.Text = item.button.Text + " ✅" }
+		if settings.Unit == item.unit { item.button.Text = item.button.Text + "✅" }
 	}
 
 	modeLabel := "حالت لیمیت : همه‌ی پیام‌ها"
