@@ -69,7 +69,7 @@ func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, muteM
 
 	button := func(key, label string) tele.Btn {
 		if enabledTypes[key] {
-			label = label + "✅"
+			label = label + " ✅"
 		}
 		b := m.Data(label, "ga:strict:type:"+key, "")
 		if enabledTypes[key] {
