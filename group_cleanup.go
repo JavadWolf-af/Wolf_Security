@@ -389,7 +389,7 @@ func groupCleanupNoticeText(schedule groupCleanupSchedule) string {
 const groupCleanupStartedText = "🌨️ <b>عملیات پاکسازی گروه آغاز شد!</b>\n\n🧹 پاکسازی پیام‌های گروه در حال انجام است.\n\n❄️ پیام‌های ارسالی در محدوده مجاز ۴۸ ساعت گذشته بررسی و حذف می‌شوند.\n\n⏳ لطفاً تا پایان عملیات منتظر بمانید.\n\n🐺 <b>WOLF SECURITY</b>"
 
 func groupCleanupFinishedText(deleted int, schedule groupCleanupSchedule) string {
-	return fmt.Sprintf("☃️ <b>پاکسازی گروه با موفقیت انجام شد!</b>\n\n عملیات پاکسازی به پایان رسید. ✅\n\n🗑️ <b>تعداد پیام‌های حذف‌شده:</b> <code>%s</code>\n\n🕒 <b>زمان پاکسازی:</b> <code>%s</code>\n\n❄️ گروه اکنون آماده ادامه فعالیت است.\n\n🐺 <b>WOLF SECURITY</b>", persianDigits(strconv.Itoa(deleted)), groupCleanupClock(schedule.Hour, schedule.Minute))
+	return fmt.Sprintf("☃️ <b>پاکسازی گروه با موفقیت انجام شد!</b>\n\nعملیات پاکسازی به پایان رسید. ✅\n\n🗑️ <b>تعداد پیام‌های حذف‌شده:</b> <code>%s</code>\n\n🕒 <b>زمان پاکسازی:</b> <code>%s</code>\n\n❄️ گروه اکنون آماده ادامه فعالیت است.\n\n🐺 <b>WOLF SECURITY</b>", persianDigits(strconv.Itoa(deleted)), groupCleanupClock(schedule.Hour, schedule.Minute))
 }
 
 func (h *Handler) sendGroupCleanupNotice(groupID int64, body string, pin bool) (*tele.Message, error) {
