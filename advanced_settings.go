@@ -544,7 +544,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	minusOne := m.Data("❮", "ga:time:-1", "")
 	plusOne := m.Data("❯", "ga:time:1", "")
 	plusFive := m.Data("❯❯", "ga:time:5", "")
-	for _, b := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { b.Style = tele.ButtonStylePrimary }
+	
 	rows = append(rows, m.Row(minusFive, minusOne, plusOne, plusFive))
 
 	mode := advancedSetting(ctx, repo, temporaryMediaUserModeKey, "ordinary")
