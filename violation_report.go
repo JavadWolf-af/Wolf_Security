@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"html"
 	"strconv"
 	"strings"
 	"time"
@@ -340,10 +339,12 @@ func (h *Handler) handleViolationReportCommand(c tele.Context) (bool, error) {
 	}
 	mentions := make([]string, 0, len(chosen))
 	for _, recipient := range chosen {
-		mentions = append(mentions, fmt.Sprintf(`<a href="tg://user?id=%d">%s</a>`, recipient.ID, html.EscapeString(recipient.Name)))
+		// A single dot is the visible text of a user mention link, keeping
+		// the notification unobtrusive while still targeting the selected admin.
+		mentions = append(mentions, fmt.Sprintf(`<a href="tg://user?id=%d">.</a>`, recipient.ID))
 	}
-	body := "• گزارش شما برای مدیران گروه ارسال شد!\n" + strings.Join(mentions, " ")
-	_, err = h.bot.Send(c.Chat(), body, &tele.SendOptions{ReplyTo: msg.ReplyTo, ParseMode: tele.ModeHTML, ReplyMarkup: violationReportActionMarkup()})
+	body := "• گزارش شما برای مدیران گروه ارسال شد!\\n" + strings.Join(mentions, " ")
+	_, err = h.bot.Send(c.Chat(), body, &tele.SendOptions{ReplyTo: msg, ParseMode: tele.ModeHTML, ReplyMarkup: violationReportActionMarkup(msg.ReplyTo.ID)})
 	if err != nil {
 		return true, err
 	}
@@ -381,11 +382,11 @@ func (h *Handler) selectedViolationReportRecipients(ctx context.Context, repo *M
 	return chosen, nil
 }
 
-func violationReportActionMarkup() *tele.ReplyMarkup {
+func violationReportActionMarkup(reportedMessageID int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	review := m.Data("✓ بررسی شد", "vr:review", "")
+	review := m.Data("✓ بررسی شد", fmt.Sprintf("vr:review:%d", reportedMessageID), "")
 	review.Style = tele.ButtonStyleSuccess
-	remove := m.Data("✕ حذف", "vr:delete", "")
+	remove := m.Data("✕ حذف", fmt.Sprintf("vr:delete:%d", reportedMessageID), "")
 	remove.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(remove, review))
 	return m
@@ -393,8 +394,8 @@ func violationReportActionMarkup() *tele.ReplyMarkup {
 
 // handleViolationReportAction lets only the configured report recipients
 // acknowledge a report or delete the message it refers to.
-func (h *Handler) handleViolationReportAction(c tele.Context, action string) error {
-	if c.Message() == nil || c.Message().ReplyTo == nil || c.Chat() == nil || c.Sender() == nil || !isGroupChat(c.Chat()) {
+func (h *Handler) handleViolationReportAction(c tele.Context, action string, reportedMessageID int) error {
+	if c.Message() == nil || c.Chat() == nil || c.Sender() == nil || reportedMessageID <= 0 || !isGroupChat(c.Chat()) {
 		return c.Respond(&tele.CallbackResponse{Text: "گزارش معتبر نیست.", ShowAlert: true})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -425,7 +426,8 @@ func (h *Handler) handleViolationReportAction(c tele.Context, action string) err
 		}
 		return c.Respond()
 	case "delete":
-		if err := h.bot.Delete(c.Message().ReplyTo); err != nil {
+		reportedMessage := &tele.Message{ID: reportedMessageID, Chat: c.Chat()}
+		if err := h.bot.Delete(reportedMessage); err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "حذف پیام گزارش‌شده ناموفق بود. دسترسی حذف پیام را بررسی کنید.", ShowAlert: true})
 		}
 		if err := c.Edit("🗑 پیام گزارش‌شده حذف شد.", &tele.SendOptions{ReplyMarkup: nil}); err != nil {
