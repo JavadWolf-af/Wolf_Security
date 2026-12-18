@@ -64,7 +64,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute") ||
 			strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip"):
 			matched = true
-		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns") || strings.EqualFold(fields[0], "ban+"):
+		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns") || strings.EqualFold(fields[0], "ban+") || fields[0] == "بن+":
 			matched = true
 		case fields[0] == "بن" || fields[0] == "اخراج" || fields[0] == "سیک" || fields[0] == "سکوت":
 			matched = true
@@ -72,7 +72,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	}
 	switch command {
 	case "بن", "اخراج", "سیک", "سکوت", "اخطار", "ban", "kick", "mute", "silent", "warn",
-		"unban", "unkick", "unmute", "unsilent", "remwarn", "remwarns", "ban+", "banlist", "silentlist", "warnlist", "modlist", "viplist":
+		"unban", "unkick", "unmute", "unsilent", "remwarn", "remwarns", "ban+", "بن+", "banlist", "silentlist", "warnlist", "modlist", "viplist":
 		matched = true
 	}
 	if !matched {
@@ -365,7 +365,7 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 
 func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, repo *ModerationRepository, fields []string) (bool, error) {
 	cmd := fields[0]
-	if strings.EqualFold(cmd, "ban+") {
+	if strings.EqualFold(cmd, "ban+") || cmd == "بن+" {
 		if c.Message().ReplyTo == nil || c.Message().ReplyTo.Sender == nil {
 			return true, h.replyGroup(c, "⚠️ دستور بن+ فقط با ریپلای روی پیام کاربر قابل اجراست.")
 		}
