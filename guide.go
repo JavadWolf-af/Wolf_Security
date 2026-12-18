@@ -66,6 +66,80 @@ func groupGuideChildren(path []string) []groupGuideEntry {
 	return children
 }
 
+// groupGuideButtonRows arranges guide buttons by their visible label length.
+// Short labels are paired; labels longer than 15 runes occupy a full row.
+// After two paired rows, the next short label gets a row of its own.
+func groupGuideButtonRows(children []groupGuideEntry) [][]groupGuideEntry {
+	rows := make([][]groupGuideEntry, 0, len(children))
+	pending := make([]groupGuideEntry, 0, 2)
+	pairedRows := 0
+	flushPending := func() {
+		if len(pending) > 0 {
+			row := append([]groupGuideEntry(nil), pending...)
+			rows = append(rows, row)
+			if len(pending) == 2 {
+				pairedRows++
+			}
+			pending = pending[:0]
+		}
+	}
+
+	for _, entry := range children {
+		label := entry.Path[len(entry.Path)-1]
+		if len([]rune(label)) > 15 {
+			flushPending()
+			rows = append(rows, []groupGuideEntry{entry})
+			pairedRows = 0
+			continue
+		}
+		if pairedRows == 2 {
+			flushPending()
+			rows = append(rows, []groupGuideEntry{entry})
+			pairedRows = 0
+			continue
+		}
+		pending = append(pending, entry)
+		if len(pending) == 2 {
+			flushPending()
+		}
+	}
+	flushPending()
+	return rows
+}
+
+// groupGuideHomeButtonRows keeps the main guide menu in the exact visual order
+// requested for the reference layout. Inner pages use the length-based layout.
+func groupGuideHomeButtonRows(children []groupGuideEntry) [][]groupGuideEntry {
+	byLabel := make(map[string]groupGuideEntry, len(children))
+	for _, entry := range children {
+		byLabel[entry.Path[len(entry.Path)-1]] = entry
+	}
+	layout := [][]string{
+		{"• مدیریت قفل‌ها"},
+		{"• تبچی ها", "• تنظیمی"},
+		{"• مجازات کاربران", "• پنل کاربر"},
+		{"• ارتقا و عزل کاربران"},
+		{"• پاکسازی", "• فیلتر کلمات"},
+		{"• خوش‌ آمدگویی", "• اد اجباری"},
+		{"• آمار فعالیت‌ها", "• عضویت اجباری"},
+		{"• پاسخ خودکار"},
+		{"• سرگرمی و کاربردی"},
+	}
+	rows := make([][]groupGuideEntry, 0, len(layout))
+	for _, labels := range layout {
+		row := make([]groupGuideEntry, 0, len(labels))
+		for _, label := range labels {
+			if entry, ok := byLabel[label]; ok {
+				row = append(row, entry)
+			}
+		}
+		if len(row) > 0 {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
 func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	rows := make([]tele.Row, 0, len(children)+1)
@@ -74,104 +148,16 @@ func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMark
 		b.Style = tele.ButtonStylePrimary
 		return b
 	}
-	appendFullWidth := func(entry groupGuideEntry) {
-		rows = append(rows, m.Row(button(entry)))
-	}
-
+	buttonRows := groupGuideButtonRows(children)
 	if len(path) == 0 {
-		// Main guide: emphasize the requested sections as full-width rows.
-		full := map[string]bool{
-			"• مدیریت قفل‌ها": true,
-			"• ارتقا و عزل کاربران": true,
-			"• پاسخ خودکار": true,
-			"• سرگرمی و کاربردی": true,
+		buttonRows = groupGuideHomeButtonRows(children)
+	}
+	for _, entries := range buttonRows {
+		buttons := make([]tele.Btn, 0, len(entries))
+		for _, entry := range entries {
+			buttons = append(buttons, button(entry))
 		}
-		pending := make([]groupGuideEntry, 0, 2)
-		flush := func() {
-			for i := 0; i < len(pending); i += 3 {
-				end := i + 3
-				if end > len(pending) { end = len(pending) }
-				buttons := make([]tele.Btn, 0, end-i)
-				for j := i; j < end; j++ { buttons = append(buttons, button(pending[j])) }
-				rows = append(rows, m.Row(buttons...))
-			}
-			pending = pending[:0]
-		}
-		for _, entry := range children {
-			if full[entry.Path[len(entry.Path)-1]] {
-				flush()
-				appendFullWidth(entry)
-			} else {
-				pending = append(pending, entry)
-			}
-		}
-		flush()
-	} else if len(path) == 1 && path[0] == "• مدیریت قفل‌ها" {
-		// Three buttons per row, with the requested categories occupying their own row.
-		full := map[string]bool{
-			"• سرویس تلگرام": true,
-			"• دکمه شیشه ای": true,
-			"• ربات و اضافه کننده ربات": true,
-			"• فیلم و فیلم سلفی": true,
-			"• صدا و ویس": true,
-			"• دستورات عمومی": true,
-		}
-		pending := make([]groupGuideEntry, 0, 3)
-		flush := func() {
-			switch len(pending) {
-			case 1:
-				rows = append(rows, m.Row(button(pending[0])))
-			case 2:
-				rows = append(rows, m.Row(button(pending[0]), button(pending[1])))
-			case 3:
-				rows = append(rows, m.Row(button(pending[0]), button(pending[1]), button(pending[2])))
-			}
-			pending = pending[:0]
-		}
-		for _, entry := range children {
-			if full[entry.Path[len(entry.Path)-1]] {
-				flush()
-				appendFullWidth(entry)
-			} else {
-				pending = append(pending, entry)
-				if len(pending) == 3 { flush() }
-			}
-		}
-		flush()
-	} else if len(path) == 1 && path[0] == "• تنظیمی" {
-		full := map[string]bool{
-			"• مشاهده تنظیمات": true,
-			"• اسپم ( هرزنامه )": true,
-			"• فلود ( پیام مکرر )": true,
-		}
-		pending := make([]groupGuideEntry, 0, 2)
-		flush := func() {
-			for i := 0; i < len(pending); i += 2 {
-				if i+1 < len(pending) {
-					rows = append(rows, m.Row(button(pending[i]), button(pending[i+1])))
-				} else {
-					rows = append(rows, m.Row(button(pending[i])))
-				}
-			}
-			pending = pending[:0]
-		}
-		for _, entry := range children {
-			if full[entry.Path[len(entry.Path)-1]] {
-				flush()
-				appendFullWidth(entry)
-			} else {
-				pending = append(pending, entry)
-			}
-		}
-		flush()
-	} else {
-		for i := 0; i < len(children); i += 3 {
-			end := i + 3
-			if end > len(children) { end = len(children) }
-			buttons := make([]tele.Btn, 0, end-i)
-			for j := i; j < end; j++ { buttons = append(buttons, button(children[j])) }
-			rows = append(rows, m.Row(buttons...))
-		}
+		rows = append(rows, m.Row(buttons...))
 	}
 
 	parentID := 0
