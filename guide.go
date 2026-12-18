@@ -166,7 +166,7 @@ func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMark
 			parentID = parent.ID
 		}
 	}
-	back := m.Data("⮜ بازگشت", "guide:back:"+strconv.Itoa(parentID), "")
+	back := m.Data("بازگشت ⤷", "guide:back:"+strconv.Itoa(parentID), "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)

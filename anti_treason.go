@@ -44,7 +44,7 @@ func antiTreasonOffMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	toggle := m.Data("قفل ضد خیانت : غیر فعال", "ga:treason:toggle", "")
 	toggle.Style = tele.ButtonStylePrimary
-	back := m.Data("⮜ بازگشت", "ga:treason:back", "")
+	back := m.Data("بازگشت ⤷", "ga:treason:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(toggle), m.Row(back))
 	return m
@@ -95,7 +95,7 @@ func antiTreasonSettingsMarkup(ctx context.Context, repo *ModerationRepository) 
 		m.Data("❯", "ga:treason:limit:1", ""),
 		m.Data("❯❯", "ga:treason:limit:5", ""),
 	))
-	back := m.Data("⮜ بازگشت", "ga:treason:back", "")
+	back := m.Data("بازگشت ⤷", "ga:treason:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)

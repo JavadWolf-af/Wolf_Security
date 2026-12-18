@@ -67,7 +67,7 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	plusFive := m.Data("❯❯", "ga:membership:time:5", "")
 	for _, button := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { button.Style = tele.ButtonStylePrimary }
 
-	back := m.Data("⮜ بازگشت", "ga:membership:back", "")
+	back := m.Data("بازگشت ⤷", "ga:membership:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(toggle), m.Row(destinationButton), m.Row(deleteButton), m.Row(minusFive, minusOne, plusOne, plusFive), m.Row(back))
 	return m
@@ -190,7 +190,7 @@ func (h *Handler) handleGroupMandatoryInput(c tele.Context, flow ownerActionFlow
 			}
 		}
 		h.clearOwnerAction(c.Sender().ID)
-		if _, err := h.bot.Send(c.Chat(), "✅ مقصد عضویت اجباری با موفقیت ثبت شد."); err != nil {
+		if _, err := h.bot.Send(c.Chat(), "مقصد عضویت اجباری با موفقیت ثبت شد. ✅"); err != nil {
 			return err
 		}
 		return c.Send(panelWidthText(groupMandatoryInfo), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: groupMandatoryMarkup(ctx, repo)})
@@ -314,7 +314,7 @@ func (h *Handler) verifyGroupMandatoryMembership(c tele.Context) error {
 		return sendResult(message, nil)
 	}
 
-	return sendResult("✅ <b>عضویت شما با موفقیت تأیید شد.</b>\n\nاکنون می‌توانید در این گروه پیام ارسال کنید.", nil)
+	return sendResult("<b>عضویت شما با موفقیت تأیید شد.</b> ✅\n\nاکنون می‌توانید در این گروه پیام ارسال کنید.", nil)
 }
 
 func (h *Handler) adjustGroupMandatoryDeleteTime(c tele.Context, delta int) error {

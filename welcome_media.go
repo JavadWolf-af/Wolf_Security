@@ -66,7 +66,7 @@ func welcomeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	label := "➕ افزودن رسانه"
 	if hasMedia {
-		label = "✅ افزودن رسانه"
+		label = "افزودن رسانه ✅"
 	}
 	add := m.Data(label, "ga:welcome:media:add", "")
 	if hasMedia {
@@ -74,7 +74,7 @@ func welcomeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	} else {
 		add.Style = tele.ButtonStylePrimary
 	}
-	back := m.Data("⮜ بازگشت", "ga:welcome:media:settings:back", "")
+	back := m.Data("بازگشت ⤷", "ga:welcome:media:settings:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(add), m.Row(back))
 	return m
@@ -84,7 +84,7 @@ func welcomeMediaPromptMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	cancel := m.Data("لغو", "ga:welcome:media:cancel", "")
 	cancel.Style = tele.ButtonStyleDanger
-	back := m.Data("⮜ بازگشت", "ga:welcome:media:back", "")
+	back := m.Data("بازگشت ⤷", "ga:welcome:media:back", "")
 	back.Style = tele.ButtonStylePrimary
 	m.Inline(m.Row(cancel, back))
 	return m
@@ -185,7 +185,7 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 	h.scheduleGroupMessageDeletion(c.Message(), time.Millisecond)
 
 	// Keep the confirmation only momentarily; the welcome preview follows it.
-	confirmation, err := h.bot.Send(c.Chat(), "✅ رسانه خوش‌آمدگویی با موفقیت ذخیره شد.")
+	confirmation, err := h.bot.Send(c.Chat(), "رسانه خوش‌آمدگویی با موفقیت ذخیره شد. ✅")
 	if err != nil {
 		return true, err
 	}

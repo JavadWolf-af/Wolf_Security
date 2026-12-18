@@ -152,7 +152,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	goodbye.Style = tele.ButtonStylePrimary
 	textLimit.Style = tele.ButtonStylePrimary
 	violationReport.Style = tele.ButtonStylePrimary
-	back := m.Data("⮜ بازگشت", "ga:back", "")
+	back := m.Data("بازگشت ⤷", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(
 		m.Row(welcome, goodbye),
@@ -207,11 +207,11 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	kickStyle, permanentMuteStyle, temporaryMuteStyle := tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
 	switch mode {
 	case "kick":
-		kickLabel, kickStyle = "✅ "+kickLabel, tele.ButtonStyleSuccess
+		kickLabel, kickStyle = kickLabel + " ✅", tele.ButtonStyleSuccess
 	case "permanent_mute":
-		permanentMuteLabel, permanentMuteStyle = "✅ "+permanentMuteLabel, tele.ButtonStyleSuccess
+		permanentMuteLabel, permanentMuteStyle = permanentMuteLabel + " ✅", tele.ButtonStyleSuccess
 	case "temporary_mute":
-		temporaryMuteLabel, temporaryMuteStyle = "✅ "+temporaryMuteLabel, tele.ButtonStyleSuccess
+		temporaryMuteLabel, temporaryMuteStyle = temporaryMuteLabel + " ✅", tele.ButtonStyleSuccess
 	}
 	kick := m.Data(kickLabel, "ga:warnings:mode:kick", "")
 	kick.Style = kickStyle
@@ -219,7 +219,7 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	permanentMute.Style = permanentMuteStyle
 	temporaryMute := m.Data(temporaryMuteLabel, "ga:warnings:mode:temporary_mute", "")
 	temporaryMute.Style = temporaryMuteStyle
-	back := m.Data("⮜ بازگشت", "ga:warnings:back", "")
+	back := m.Data("بازگشت ⤷", "ga:warnings:back", "")
 	back.Style = tele.ButtonStyleDanger
 
 	rows := []tele.Row{m.Row(countButton), m.Row(increase, decrease), m.Row(kick), m.Row(permanentMute), m.Row(temporaryMute)}
@@ -235,7 +235,7 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	muteAfterEachLabel := "سکوت بعد از هر اخطار"
 	muteAfterEachStyle := tele.ButtonStylePrimary
 	if muteAfterEach {
-		muteAfterEachLabel = "✅ سکوت بعد از هر اخطار"
+		muteAfterEachLabel = "سکوت بعد از هر اخطار ✅"
 		muteAfterEachStyle = tele.ButtonStyleSuccess
 	}
 	muteAfterEachButton := m.Data(muteAfterEachLabel, "ga:warnings:mute-after-each:toggle", "")
@@ -433,7 +433,7 @@ func (h *Handler) showTemporaryMediaInfo(c tele.Context) error {
 	active := advancedSettingOn(ctx, NewModerationRepository(db), temporaryMediaEnabledKey)
 	label := "✘ رسانه موقت"
 	if active {
-		label = "✅ رسانه موقت"
+		label = "رسانه موقت ✅"
 	}
 	return c.Edit(advancedMediaInfo, &tele.SendOptions{ReplyMarkup: temporaryMediaInfoMarkup(label, active)})
 }
@@ -446,7 +446,7 @@ func temporaryMediaInfoMarkup(label string, active bool) *tele.ReplyMarkup {
 	} else {
 		toggle.Style = tele.ButtonStylePrimary
 	}
-	back := m.Data("⮜ بازگشت", "ga:back", "")
+	back := m.Data("بازگشت ⤷", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(toggle), m.Row(back))
 	return m
@@ -504,7 +504,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	toggleLabel := "✘ رسانه موقت"
 	toggleStyle := tele.ButtonStylePrimary
 	if active {
-		toggleLabel = "✅ رسانه موقت"
+		toggleLabel = "رسانه موقت ✅"
 		toggleStyle = tele.ButtonStyleSuccess
 	}
 	toggle := m.Data(toggleLabel, "ga:toggle", "")
@@ -514,7 +514,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	all := advancedSettingOn(ctx, repo, temporaryMediaAllKey)
 	allLabel := "هر نوع پیام غیر متنی"
 	if all {
-		allLabel = "✅ هر نوع پیام غیر متنی"
+		allLabel = "هر نوع پیام غیر متنی ✅"
 	}
 	allButton := m.Data(allLabel, "ga:all", "")
 	if all { allButton.Style = tele.ButtonStyleSuccess } else { allButton.Style = tele.ButtonStylePrimary }
@@ -553,7 +553,7 @@ func temporaryMediaPanelMarkup(ctx context.Context, repo *ModerationRepository) 
 	userButton := m.Data(userLabel, "ga:user:toggle", "")
 	userButton.Style = tele.ButtonStyleSuccess
 	rows = append(rows, m.Row(userButton))
-	back := m.Data("⮜ بازگشت", "ga:info", "")
+	back := m.Data("بازگشت ⤷", "ga:info", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -710,7 +710,7 @@ func managerRestrictionsMarkup(ctx context.Context, repo *ModerationRepository) 
 	}
 	master := m.Data(masterLabel, "ga:feature-lock:master", "")
 	master.Style = tele.ButtonStylePrimary
-	back := m.Data("⮜ بازگشت", "ga:feature-lock:back", "")
+	back := m.Data("بازگشت ⤷", "ga:feature-lock:back", "")
 	back.Style = tele.ButtonStyleDanger
 	if !masterEnabled {
 		m.Inline(m.Row(master), m.Row(back))
@@ -1213,7 +1213,7 @@ func advancedWelcomeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	welcome := m.Data("✘ خوش‌آمدگویی", "ga:welcome:normal", "")
 	welcome.Style = tele.ButtonStylePrimary
-	back := m.Data("⮜ بازگشت", "ga:advanced:welcome:back", "")
+	back := m.Data("بازگشت ⤷", "ga:advanced:welcome:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(welcome), m.Row(back))
 	return m
@@ -1257,13 +1257,13 @@ func (h *Handler) showWelcomeSettingsEntry(c tele.Context) error {
 
 func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	welcome := m.Data("✅ خوش‌آمدگویی", "ga:welcome:toggle", "")
+	welcome := m.Data("خوش‌آمدگویی ✅", "ga:welcome:toggle", "")
 	welcome.Style = tele.ButtonStyleSuccess
 
 	editLabel := "✏️ تنظیم پیام خوش‌آمدگویی"
 	editStyle := tele.ButtonStylePrimary
 	if hasMedia {
-		editLabel = "✅ تنظیم پیام خوش‌آمدگویی"
+		editLabel = "تنظیم پیام خوش‌آمدگویی ✅"
 		editStyle = tele.ButtonStyleSuccess
 	}
 	editMessage := m.Data(editLabel, "ga:welcome:media:open", "")
@@ -1274,12 +1274,12 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 	autoDeleteLabel := "✘ حذف خودکار خوش‌آمدگویی: غیرفعال"
 	autoDeleteStyle := tele.ButtonStylePrimary
 	if autoDeleteEnabled {
-		autoDeleteLabel = "✅ حذف خودکار خوش‌آمدگویی: فعال"
+		autoDeleteLabel = "حذف خودکار خوش‌آمدگویی: فعال ✅"
 		autoDeleteStyle = tele.ButtonStyleSuccess
 	}
 	autoDelete := m.Data(autoDeleteLabel, "ga:welcome:auto-delete:toggle", "")
 	autoDelete.Style = autoDeleteStyle
-	back := m.Data("⮜ بازگشت", "ga:welcome:intro:back", "")
+	back := m.Data("بازگشت ⤷", "ga:welcome:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
 
 	if autoDeleteEnabled {

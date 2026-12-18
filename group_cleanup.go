@@ -116,7 +116,7 @@ func groupCleanupPanelMarkup(enabled bool, schedules []groupCleanupSchedule) *te
 			rows = append(rows, m.Row(add))
 		}
 	}
-	back := m.Data("⮜ بازگشت", "ga:cleanup:back", "")
+	back := m.Data("بازگشت ⤷", "ga:cleanup:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -143,7 +143,7 @@ func groupCleanupReportMarkup(hour, minute int) *tele.ReplyMarkup {
 		btn.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(btn))
 	}
-	back := m.Data("⮜ بازگشت", "ga:cleanup:back:minute:"+strconv.Itoa(hour), "")
+	back := m.Data("بازگشت ⤷", "ga:cleanup:back:minute:"+strconv.Itoa(hour), "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -389,7 +389,7 @@ func groupCleanupNoticeText(schedule groupCleanupSchedule) string {
 const groupCleanupStartedText = "🌨️ <b>عملیات پاکسازی گروه آغاز شد!</b>\n\n🧹 پاکسازی پیام‌های گروه در حال انجام است.\n\n❄️ پیام‌های ارسالی در محدوده مجاز ۴۸ ساعت گذشته بررسی و حذف می‌شوند.\n\n⏳ لطفاً تا پایان عملیات منتظر بمانید.\n\n🐺 <b>WOLF SECURITY</b>"
 
 func groupCleanupFinishedText(deleted int, schedule groupCleanupSchedule) string {
-	return fmt.Sprintf("☃️ <b>پاکسازی گروه با موفقیت انجام شد!</b>\n\n✅ عملیات پاکسازی به پایان رسید.\n\n🗑️ <b>تعداد پیام‌های حذف‌شده:</b> <code>%s</code>\n\n🕒 <b>زمان پاکسازی:</b> <code>%s</code>\n\n❄️ گروه اکنون آماده ادامه فعالیت است.\n\n🐺 <b>WOLF SECURITY</b>", persianDigits(strconv.Itoa(deleted)), groupCleanupClock(schedule.Hour, schedule.Minute))
+	return fmt.Sprintf("☃️ <b>پاکسازی گروه با موفقیت انجام شد!</b>\n\nعملیات پاکسازی به پایان رسید. ✅\n\n🗑️ <b>تعداد پیام‌های حذف‌شده:</b> <code>%s</code>\n\n🕒 <b>زمان پاکسازی:</b> <code>%s</code>\n\n❄️ گروه اکنون آماده ادامه فعالیت است.\n\n🐺 <b>WOLF SECURITY</b>", persianDigits(strconv.Itoa(deleted)), groupCleanupClock(schedule.Hour, schedule.Minute))
 }
 
 func (h *Handler) sendGroupCleanupNotice(groupID int64, body string, pin bool) (*tele.Message, error) {
