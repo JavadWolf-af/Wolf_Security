@@ -55,15 +55,18 @@ var lockPages = [][]lockOption{
 
 func groupPanelInline() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	lists := m.Data(groupPanelLists, "gp:lists", "")
+	// A small amount of invisible horizontal padding widens the keyboard
+	// enough to keep the panel prompt on one line on narrow mobile screens.
+	const buttonPad = "\u2009\u2009"
+	lists := m.Data(buttonPad+groupPanelLists+buttonPad, "gp:lists", "")
 	lists.Style = tele.ButtonStylePrimary
-	locks := m.Data(groupPanelLocks, "gp:locks:1", "")
+	locks := m.Data(buttonPad+groupPanelLocks+buttonPad, "gp:locks:1", "")
 	locks.Style = tele.ButtonStylePrimary
-	advanced := m.Data(groupPanelAdvanced, "gp:advanced", "")
+	advanced := m.Data(buttonPad+groupPanelAdvanced+buttonPad, "gp:advanced", "")
 	advanced.Style = tele.ButtonStylePrimary
-	help := m.Data(groupPanelHelp, "gp:help", "")
+	help := m.Data(buttonPad+groupPanelHelp+buttonPad, "gp:help", "")
 	help.Style = tele.ButtonStylePrimary
-	closeBtn := m.Data(groupPanelClose, "gp:close", "")
+	closeBtn := m.Data(buttonPad+groupPanelClose+buttonPad, "gp:close", "")
 	closeBtn.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(locks, lists), m.Row(help, advanced), m.Row(closeBtn))
 	return m
