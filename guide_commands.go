@@ -230,6 +230,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	if strings.EqualFold(fields[0], "banlist") || strings.EqualFold(fields[0], "silentlist") || strings.EqualFold(fields[0], "warnlist") || strings.EqualFold(fields[0], "modlist") || strings.EqualFold(fields[0], "viplist") {
 		switch strings.ToLower(fields[0]) {
 		case "modlist":
+			if err := h.authorizeRoleManagement(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست مدیران را ندارید.") }
 			items, err := repo.ListAdmins(ctx, 100); if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست مدیران ناموفق بود.") }
 			return true, h.replyGroup(c, formatMemberList("👮 فهرست مدیران", items))
 		case "viplist":
@@ -507,6 +508,9 @@ func (h *Handler) unapplyGuideModeration(ctx context.Context, c tele.Context, re
 func (h *Handler) applyGuideWarning(ctx context.Context, c tele.Context, repo *ModerationRepository, target Member) error {
 	role, err := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
 	if err != nil { return h.replyGroup(c, "❌ بررسی مجوز شما ناموفق بود.") }
+	if err := h.ensureTargetCanBeModerated(c.Chat().ID, target.TelegramID); err != nil {
+		return h.replyGroup(c, err.Error())
+	}
 	req := CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:role, Target:target, Reason:"اخطار دستی"}
 	count, err := h.CoreSystems().Warnings.Add(ctx, req)
 	if err != nil { return h.replyGroup(c, "❌ ثبت اخطار ناموفق بود: "+html.EscapeString(err.Error())) }
