@@ -187,7 +187,7 @@ func lockPageMarkup(ctx context.Context, repo *ModerationRepository, page int) *
 	}
 	if page < len(lockPages) {
 		btn := m.Data("صفحه بعد ▶", "lock:"+strconv.Itoa(page+1)+":page", "open")
-		btn.Style = tele.ButtonStyleDanger
+		btn.Style = tele.ButtonStylePrimary
 		nav = append(nav, btn)
 	}
 	if len(nav) > 0 {
