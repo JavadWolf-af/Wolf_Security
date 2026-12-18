@@ -60,7 +60,7 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	if deleteSeconds < 5 { deleteSeconds = 5 }
 	if deleteSeconds > 3600 { deleteSeconds = 3600 }
 	deleteButton := m.Data(fmt.Sprintf("• زمان حذف شدن پیام ربات : %d ثانیه", deleteSeconds), "ga:membership:noop", "")
-	deleteButton.Style = tele.ButtonStyleDanger
+	deleteButton.Style = tele.ButtonStylePrimary
 	minusFive := m.Data("❮❮", "ga:membership:time:-5", "")
 	minusOne := m.Data("❮", "ga:membership:time:-1", "")
 	plusOne := m.Data("❯", "ga:membership:time:1", "")
