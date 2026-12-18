@@ -225,13 +225,6 @@ func renderGoodbyeCaption(user *tele.User, chat *tele.Chat, now time.Time) strin
 	return caption
 }
 
-// jalaliDate converts a Gregorian date to the Solar Hijri calendar and formats
-// it with Persian digits. The conversion uses the 33-year Jalali leap cycle.
-func jalaliDate(t time.Time) string {
-	jy, jm, jd := gregorianToJalali(t.Year(), int(t.Month()), t.Day())
-	return persianDigits(fmt.Sprintf("%04d/%02d/%02d", jy, jm, jd))
-}
-
 func goodbyeAutoDeleteSeconds(ctx context.Context, repo *ModerationRepository) int {
 	seconds, err := strconv.Atoi(advancedSetting(ctx, repo, goodbyeAutoDeleteSecondsKey, strconv.Itoa(defaultGoodbyeAutoDeleteSeconds)))
 	if err != nil {
