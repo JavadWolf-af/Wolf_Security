@@ -404,7 +404,6 @@ func (h *Handler) handleViolationReportAction(c tele.Context, action string, rep
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "دسترسی به تنظیمات گروه ممکن نیست.", ShowAlert: true})
 	}
-	repo := NewModerationRepository(db)
 	allowed, err := h.selectedViolationReportRecipients(ctx, repo, c.Chat().ID)
 	if err != nil {
 		return c.Respond(&tele.CallbackResponse{Text: "فهرست مدیران قابل دریافت نیست.", ShowAlert: true})
