@@ -151,7 +151,7 @@ func violationReportMarkup(enabled bool) *tele.ReplyMarkup {
 	}
 	toggle := m.Data(label, "ga:violation-report:toggle", "")
 	toggle.Style = tele.ButtonStylePrimary
-	back := m.Data("🔙 بازگشت", "ga:violation-report:back", "")
+	back := m.Data("⮜ بازگشت", "ga:violation-report:back", "")
 	back.Style = tele.ButtonStyleDanger
 	if enabled {
 		recipients := m.Data("تگ کردن ادمین‌ها در گروه", "ga:violation-report:recipients", "")
@@ -179,7 +179,7 @@ func violationReportSelectionMarkup(recipients []violationReportRecipient, selec
 		button.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(button))
 	}
-	back := m.Data("🔙 بازگشت", "ga:violation-report:recipients:back", "")
+	back := m.Data("⮜ بازگشت", "ga:violation-report:recipients:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
