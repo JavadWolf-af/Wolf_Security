@@ -103,7 +103,7 @@ func forceAddIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	toggle := m.Data("🔒 قفل اد اجباری : ✘", "ga:forceadd:toggle", "")
 	toggle.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:forceadd:back", "")
+	back := m.Data("⮜ بازگشت", "ga:forceadd:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(toggle), m.Row(back))
 	return m
@@ -142,7 +142,7 @@ func forceAddMarkup(ctx context.Context, repo *ModerationRepository) *tele.Reply
 	deleteMinus := m.Data("➖", "ga:forceadd:delete-time:-1", "")
 	deletePlus.Style, deleteValue.Style, deleteMinus.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
 
-	back := m.Data("◀ بازگشت", "ga:forceadd:back", "")
+	back := m.Data("⮜ بازگشت", "ga:forceadd:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(
 		m.Row(toggle),
