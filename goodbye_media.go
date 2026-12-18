@@ -348,7 +348,7 @@ func goodbyeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	button := m.Data("✘ خداحافظی", "ga:goodbye:intro:enable", "")
 	button.Style = tele.ButtonStylePrimary
-	back := m.Data("بازگشت", "ga:goodbye:intro:back", "")
+	back := m.Data("⮜ بازگشت", "ga:goodbye:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(button), m.Row(back))
 	return m
