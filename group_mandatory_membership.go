@@ -65,7 +65,7 @@ func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele
 	minusOne := m.Data("❮", "ga:membership:time:-1", "")
 	plusOne := m.Data("❯", "ga:membership:time:1", "")
 	plusFive := m.Data("❯❯", "ga:membership:time:5", "")
-	for _, button := range []tele.Btn{minusFive, minusOne, plusOne, plusFive} { button.Style = tele.ButtonStylePrimary }
+	
 
 	back := m.Data("بازگشت ⤷", "ga:membership:back", "")
 	back.Style = tele.ButtonStyleDanger

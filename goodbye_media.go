@@ -83,9 +83,9 @@ func goodbyeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 func goodbyeMediaPromptMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	cancel := m.Data("لغو", "ga:goodbye:media:cancel", "")
-	cancel.Style = tele.ButtonStyleDanger
+	cancel.Style = tele.ButtonStylePrimary
 	back := m.Data("بازگشت ⤷", "ga:goodbye:media:back", "")
-	back.Style = tele.ButtonStylePrimary
+	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(cancel, back))
 	return m
 }
@@ -424,7 +424,7 @@ func goodbyeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds 
 		minusSecond := m.Data("❮", "ga:goodbye:auto-delete:time:-1", "")
 		plusSecond := m.Data("❯", "ga:goodbye:auto-delete:time:1", "")
 		plusMinute := m.Data("❯❯", "ga:goodbye:auto-delete:time:60", "")
-		for _, button := range []tele.Btn{minusMinute, minusSecond, plusSecond, plusMinute} { button.Style = tele.ButtonStylePrimary }
+		
 		m.Inline(m.Row(toggle), m.Row(edit), m.Row(preview), m.Row(auto), m.Row(timeButton), m.Row(minusMinute, minusSecond, plusSecond, plusMinute), m.Row(back))
 	} else {
 		m.Inline(m.Row(toggle), m.Row(edit), m.Row(preview), m.Row(auto), m.Row(back))

@@ -44,7 +44,7 @@ func burstNextCount(current int, last, now time.Time) int {
 
 func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	toggleLabel, toggleStyle := "قفل پیام مکرر: ✘", tele.ButtonStyleDanger
+	toggleLabel, toggleStyle := "قفل پیام مکرر: ✘", tele.ButtonStylePrimary
 	if enabled {
 		toggleLabel, toggleStyle = "قفل پیام مکرر: ✅", tele.ButtonStyleSuccess
 	}

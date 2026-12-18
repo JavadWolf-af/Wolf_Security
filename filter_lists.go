@@ -66,11 +66,11 @@ func filterModeMarkup() *tele.ReplyMarkup {
 func filterDurationMarkup(minutes int64) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	minus := m.Data("━", "gfw:duration:minus", "")
-	minus.Style = tele.ButtonStylePrimary
+	
 	value := m.Data(fmt.Sprintf("%d دقیقه", minutes), "gfw:duration:noop", "")
 	value.Style = tele.ButtonStylePrimary
 	plus := m.Data("✚", "gfw:duration:plus", "")
-	plus.Style = tele.ButtonStylePrimary
+	
 	confirm := m.Data("تأیید و ادامه", "gfw:duration:confirm", "")
 	confirm.Style = tele.ButtonStyleSuccess
 	back := m.Data("بازگشت ⤷", "gfw:choose", "")
@@ -90,7 +90,7 @@ func filterWordsManagementMarkup(hasWords ...bool) *tele.ReplyMarkup {
 		clear := m.Data("🧹 پاکسازی لیست فیلتر", "gfw:clear", "")
 		clear.Style = tele.ButtonStyleDanger
 		remove := m.Data("✘ حذف کلمه از لیست فیلتر", "gfw:remove", "")
-		remove.Style = tele.ButtonStylePrimary
+		remove.Style = tele.ButtonStyleDanger
 		rows = append(rows, m.Row(clear), m.Row(remove))
 	}
 	rows = append(rows, m.Row(add), m.Row(back))

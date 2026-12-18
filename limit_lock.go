@@ -136,7 +136,7 @@ func readLimitLockSettings(ctx context.Context, repo *ModerationRepository) limi
 
 func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	toggleLabel, toggleStyle := "قفل لیمیت ✘", tele.ButtonStyleDanger
+	toggleLabel, toggleStyle := "قفل لیمیت ✘", tele.ButtonStylePrimary
 	if settings.Enabled { toggleLabel, toggleStyle = "قفل لیمیت ✅", tele.ButtonStyleSuccess }
 	toggle := m.Data(toggleLabel, "ga:limit:toggle", "")
 	toggle.Style = toggleStyle
