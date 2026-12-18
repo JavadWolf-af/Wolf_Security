@@ -141,7 +141,7 @@ func autoLockSummary(schedule autoLockSchedule) string {
 
 func autoLockPanelMarkup(enabled bool, schedules []autoLockSchedule) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	toggleLabel := "قفل خودکار گروه: ❌"
+	toggleLabel := "قفل خودکار گروه: ✘"
 	toggleStyle := tele.ButtonStylePrimary
 	if enabled {
 		toggleLabel = "قفل خودکار گروه: ✅"
