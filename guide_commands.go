@@ -137,7 +137,15 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	}
 
 	// Role management is deliberately separate from moderation permissions.
+	roleAction, roleKind := "", ""
 	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف") && (fields[1] == "مدیر" || fields[1] == "ویژه") {
+		roleAction, roleKind = fields[0], fields[1]
+	} else if strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") {
+		roleKind = "مدیر"; roleAction = "تنظیم"; if strings.EqualFold(fields[0], "demote") { roleAction = "حذف" }
+	} else if strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip") {
+		roleKind = "ویژه"; roleAction = "تنظیم"; if strings.EqualFold(fields[0], "remvip") { roleAction = "حذف" }
+	}
+	if roleAction != "" {
 		if err := h.authorizeRoleManagement(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 			return true, h.replyGroup(c, "⛔ دسترسی مدیریت مقام‌ها را ندارید.")
 		}
@@ -153,8 +161,8 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		if roleErr != nil || roleRank(actorRole) <= roleRank(targetRole) {
 			return true, h.replyGroup(c, "⛔ امکان تغییر مقام کاربری با سطح دسترسی برابر یا بالاتر وجود ندارد.")
 		}
-		if fields[1] == "مدیر" {
-			if fields[0] == "تنظیم" {
+		if roleKind == "مدیر" {
+			if roleAction == "تنظیم" {
 				if err := repo.AddAdmin(ctx, target); err != nil {
 					return true, h.replyGroup(c, "❌ ثبت مدیر ناموفق بود.")
 				}
@@ -165,7 +173,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			}
 			return true, h.replyGroup(c, fmt.Sprintf("✅ دسترسی مدیر ثبت‌شده از %s گرفته شد.", htmlEscapeMember(target)))
 		}
-		if fields[0] == "تنظیم" {
+		if roleAction == "تنظیم" {
 			if err := h.CoreSystems().SpecialMembers.Add(ctx, c.Chat().ID, target, nil); err != nil {
 				return true, h.replyGroup(c, "❌ ثبت کاربر ویژه ناموفق بود.")
 			}
