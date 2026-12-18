@@ -33,7 +33,8 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
 		command == "حذف" || command == "سکوت" || command == "mute" ||
 		command == "unmute" || command == "silent" || command == "unsilent" ||
-		command == "اخطار" || command == "warn" || command == "حذف"
+		command == "ban" || command == "unban" || command == "kick" || command == "unkick" ||
+		command == "اخطار" || command == "warn"
 	if !isSettings && !isRole && !isModeration {
 		return false, nil
 	}
@@ -54,9 +55,9 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			matched = true
 		case fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "اخطار":
 			matched = true
-		case strings.EqualFold(fields[0], "setwarn"):
+		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute"):
 			matched = true
-		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent"):
+		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick"):
 			matched = true
 		case fields[0] == "بن" || fields[0] == "اخراج" || fields[0] == "سیک" || fields[0] == "سکوت":
 			matched = true
@@ -84,7 +85,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		value := ""
 		if fields[0] == "تعداد" && len(fields) == 3 && fields[1] == "اخطار" {
 			value = fields[2]
-		} else if len(fields) == 2 {
+		} else if strings.EqualFold(fields[0], "setwarn") && len(fields) == 2 {
 			value = fields[1]
 		}
 		count, parseErr := strconv.Atoi(normalizeTelegramDigits(value))
@@ -95,6 +96,17 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			return true, h.replyGroup(c, "❌ ذخیره تعداد اخطار ناموفق بود.")
 		}
 		return true, h.replyGroup(c, fmt.Sprintf("✅ تعداد اخطار پیش‌فرض روی %s تنظیم شد.", persianDigits(strconv.Itoa(count))))
+	}
+	if strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute") {
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند تنظیمات اخطار را تغییر دهند.")
+		}
+		mode := "kick"
+		if strings.EqualFold(fields[0], "setwarnmute") { mode = "permanent_mute" }
+		if err := repo.setGroupSetting(ctx, warningModeSettingKey, mode); err != nil {
+			return true, h.replyGroup(c, "❌ ذخیره حالت اخطار ناموفق بود.")
+		}
+		return true, h.replyGroup(c, "✅ حالت مجازات اخطار با تنظیمات پنل هماهنگ شد.")
 	}
 	if fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "اخطار" {
 		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
@@ -217,7 +229,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	// Direct moderation commands use CoreSystems, not independent Telegram
 	// implementations. Target selection supports reply, numeric ID and known @username.
 	switch fields[0] {
-	case "بن", "اخراج", "سیک", "سکوت", "mute", "silent", "warn", "اخطار", "حذف":
+	case "بن", "اخراج", "سیک", "سکوت", "mute", "silent", "warn", "اخطار", "حذف", "ban", "kick", "unban", "unkick", "unmute", "unsilent":
 		return h.runGuideDirectCommand(ctx, c, repo, fields)
 	}
 	return false, nil
@@ -243,6 +255,12 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف" || fields[0] == "لیست") {
 		index = 2
 	}
+	if (strings.EqualFold(fields[0], "mute") || fields[0] == "سکوت") && len(fields) >= 3 {
+		if _, err := strconv.Atoi(normalizeTelegramDigits(fields[1])); err == nil {
+			index = 2
+			if len(fields) >= 4 { index = 3 }
+		}
+	}
 	if index >= len(fields) {
 		return Member{}, errors.New("⚠️ هدف کاربر مشخص نشده است.")
 	}
@@ -263,6 +281,14 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, repo *ModerationRepository, fields []string) (bool, error) {
 	cmd := fields[0]
 	// Resolve multi-word removal commands separately so their action is not confused with "حذف اخطار".
+	if strings.EqualFold(cmd, "unban") || strings.EqualFold(cmd, "unkick") || strings.EqualFold(cmd, "unmute") || strings.EqualFold(cmd, "unsilent") {
+		target, err := h.resolveGuideTarget(ctx, repo, c)
+		if err != nil { return true, h.replyGroup(c, err.Error()) }
+		kind := "بن"
+		if strings.EqualFold(cmd, "unkick") { kind = "اخراج" }
+		if strings.EqualFold(cmd, "unmute") || strings.EqualFold(cmd, "unsilent") { kind = "سکوت" }
+		return true, h.unapplyGuideModeration(ctx, c, repo, target, kind)
+	}
 	if cmd == "حذف" {
 		if len(fields) < 2 { return false, nil }
 		switch fields[1] {
@@ -282,14 +308,14 @@ func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, rep
 		if err != nil { return true, h.replyGroup(c, err.Error()) }
 		return true, h.applyGuideWarning(ctx, c, repo, target)
 	}
-	if cmd == "بن" || cmd == "اخراج" || cmd == "سیک" {
+	if cmd == "بن" || cmd == "اخراج" || cmd == "سیک" || strings.EqualFold(cmd, "ban") || strings.EqualFold(cmd, "kick") {
 		target, err := h.resolveGuideTarget(ctx, repo, c)
 		if err != nil { return true, h.replyGroup(c, err.Error()) }
 		role, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
 		if roleErr != nil { return true, h.replyGroup(c, "❌ بررسی مجوز شما ناموفق بود.") }
 		req := CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:role, Target:target}
 		var response string
-		if cmd == "سیک" || cmd == "اخراج" {
+		if cmd == "سیک" || cmd == "اخراج" || strings.EqualFold(cmd, "kick") {
 			if err := h.CoreSystems().Ban.Kick(ctx, req); err != nil { return true, h.replyGroup(c, "❌ اجرای اخراج ناموفق بود: "+html.EscapeString(err.Error())) }
 			response = fmt.Sprintf("✅ %s از گروه اخراج شد.", htmlEscapeMember(target))
 		} else {
@@ -305,7 +331,11 @@ func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, rep
 		if roleErr != nil { return true, h.replyGroup(c, "❌ بررسی مجوز شما ناموفق بود.") }
 		req := CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:role, Target:target}
 		var response string
-		if len(fields) == 1 || fields[0] == "silent" {
+		durationIndex := 1
+		if len(fields) > 1 {
+			if _, parseErr := strconv.Atoi(normalizeTelegramDigits(fields[1])); parseErr != nil { durationIndex = -1 }
+		}
+		if len(fields) == 1 || strings.EqualFold(fields[0], "silent") || durationIndex == -1 {
 			response, err = h.CoreSystems().Mute.Mute(ctx, req)
 		} else {
 			duration, parseErr := parseGuideDuration(fields[1:])
