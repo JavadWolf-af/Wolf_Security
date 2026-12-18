@@ -66,7 +66,7 @@ func welcomeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	label := "➕ افزودن رسانه"
 	if hasMedia {
-		label = " افزودن رسانه ✅"
+		label = "افزودن رسانه ✅"
 	}
 	add := m.Data(label, "ga:welcome:media:add", "")
 	if hasMedia {
@@ -185,7 +185,7 @@ func (h *Handler) handleWelcomeMediaInput(c tele.Context) (bool, error) {
 	h.scheduleGroupMessageDeletion(c.Message(), time.Millisecond)
 
 	// Keep the confirmation only momentarily; the welcome preview follows it.
-	confirmation, err := h.bot.Send(c.Chat(), " رسانه خوش‌آمدگویی با موفقیت ذخیره شد. ✅")
+	confirmation, err := h.bot.Send(c.Chat(), "رسانه خوش‌آمدگویی با موفقیت ذخیره شد. ✅")
 	if err != nil {
 		return true, err
 	}
