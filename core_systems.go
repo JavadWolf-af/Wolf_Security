@@ -129,6 +129,22 @@ func (s *BanSystem) Ban(ctx context.Context, req CoreRequest) (string, error) {
 	return s.handler.applyBan(ctx, req.GroupID, repo, req.ActorID, coreActorRole(req.ActorRole), req.Target, 0)
 }
 
+// Unban removes a group-local block and cancels any pending automatic unban.
+func (s *BanSystem) Unban(ctx context.Context, req CoreRequest) error {
+	if err := validateCoreRequest(req); err != nil { return err }
+	if s.handler == nil || s.handler.bot == nil { return errors.New("core systems are not initialized") }
+	if err := s.handler.authorizeModerationTarget(ctx, req.GroupID, req.ActorID, req.Target.TelegramID); err != nil { return err }
+	if err := s.handler.bot.Unban(&tele.Chat{ID:req.GroupID}, &tele.User{ID:req.Target.TelegramID}, true); err != nil {
+		return fmt.Errorf("unban member: %w", err)
+	}
+	repo, err := (coreService{s.handler}).repository(ctx, req.GroupID)
+	if err != nil { return err }
+	if err := repo.CancelSchedule(ctx, "unban", req.Target.TelegramID); err != nil { return err }
+	action := "unban"
+	if strings.EqualFold(strings.TrimSpace(req.Reason), "unkick") { action = "unkick" }
+	return repo.Log(ctx, LogEntry{ActorID:req.ActorID, ActorRole:coreActorRole(req.ActorRole), Action:action, TargetID:req.Target.TelegramID, Username:req.Target.Username, Details:strings.TrimSpace(req.Reason)})
+}
+
 // Kick removes a member and retains the group-local block until UnKick.
 func (s *BanSystem) Kick(ctx context.Context, req CoreRequest) error {
 	if err := validateCoreRequest(req); err != nil {
