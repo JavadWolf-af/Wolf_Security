@@ -56,11 +56,11 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		banStyle, muteStyle, tempStyle := tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
 		switch mode {
 		case "ban":
-			banLabel, banStyle = "✅ "+banLabel, tele.ButtonStyleSuccess
+			banLabel, banStyle = banLabel + " ✅", tele.ButtonStyleSuccess
 		case "permanent_mute":
-			muteLabel, muteStyle = "✅ "+muteLabel, tele.ButtonStyleSuccess
+			muteLabel, muteStyle = muteLabel + " ✅", tele.ButtonStyleSuccess
 		case "temporary_mute":
-			tempLabel, tempStyle = "✅ "+tempLabel, tele.ButtonStyleSuccess
+			tempLabel, tempStyle = tempLabel + " ✅", tele.ButtonStyleSuccess
 		}
 		ban := m.Data(banLabel, "ga:burst:mode:ban", "")
 		ban.Style = banStyle
@@ -85,7 +85,7 @@ func burstSettingsMarkup(enabled bool, mode string, count, muteMinutes int) *tel
 		increase := m.Data("✚", "ga:burst:count:+", "")
 		rows = append(rows, m.Row(decrease, countLabel, increase))
 	}
-	back := m.Data("⮜ بازگشت", "ga:burst:back", "")
+	back := m.Data("بازگشت ⤷", "ga:burst:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
