@@ -36,11 +36,11 @@ func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.Rep
 	advertiser := advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey)
 	bio := advancedSettingOn(ctx, repo, antiBioLinkEnabledKey)
 	toggle := m.Data("قفل تبچی", "ga:anti-tabchi:toggle", "")
-	if enabled { toggle.Text = " قفل تبچی ✅"; toggle.Style = tele.ButtonStyleSuccess } else { toggle.Style = tele.ButtonStylePrimary }
+	if enabled { toggle.Text = "قفل تبچی ✅"; toggle.Style = tele.ButtonStyleSuccess } else { toggle.Style = tele.ButtonStylePrimary }
 	ad := m.Data("قفل تبلیغ‌گر", "ga:anti-tabchi:advertiser", "")
-	if advertiser { ad.Text = " قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else { ad.Style = tele.ButtonStylePrimary }
+	if advertiser { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else { ad.Style = tele.ButtonStylePrimary }
 	bioBtn := m.Data("قفل لینک در بیو", "ga:anti-tabchi:bio", "")
-	if bio { bioBtn.Text = " قفل لینک در بیو ✅"; bioBtn.Style = tele.ButtonStyleSuccess } else { bioBtn.Style = tele.ButtonStylePrimary }
+	if bio { bioBtn.Text = "قفل لینک در بیو ✅"; bioBtn.Style = tele.ButtonStyleSuccess } else { bioBtn.Style = tele.ButtonStylePrimary }
 	rows := []tele.Row{m.Row(toggle), m.Row(ad), m.Row(bioBtn)}
 	if enabled {
 		action := advancedSetting(ctx, repo, antiTabchiActionKey, "mute")
