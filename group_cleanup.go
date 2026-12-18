@@ -101,7 +101,11 @@ func groupCleanupPanelMarkup(enabled bool, schedules []groupCleanupSchedule) *te
 		label = "پاکسازی خودکار گروه : ✅"
 	}
 	toggle := m.Data(label, "ga:cleanup:toggle", "")
-	if enabled { toggle.Style = tele.ButtonStyleSuccess }
+	if enabled {
+		toggle.Style = tele.ButtonStyleSuccess
+	} else {
+		toggle.Style = tele.ButtonStylePrimary
+	}
 	rows := []tele.Row{m.Row(toggle)}
 	if enabled {
 		for i, schedule := range schedules {
