@@ -87,6 +87,21 @@ func (h *Handler) violationReportRecipients(ctx context.Context, repo *Moderatio
 		add(admin.TelegramID, name)
 	}
 
+	// Include Telegram group administrators as well as Wolf Security's
+	// registered administrators so every current group admin can be selected.
+	if telegramAdmins, adminErr := h.bot.AdminsOf(&tele.Chat{ID: groupID}); adminErr == nil {
+		for _, admin := range telegramAdmins {
+			if admin.User == nil || admin.User.IsBot {
+				continue
+			}
+			name := strings.TrimSpace(admin.User.FirstName + " " + admin.User.LastName)
+			if name == "" && admin.User.Username != "" {
+				name = "@" + strings.TrimPrefix(admin.User.Username, "@")
+			}
+			add(admin.User.ID, name)
+		}
+	}
+
 	if h.cfg.SuperOwnerID > 0 {
 		var botOwner Member
 		if err := repo.db.QueryRowContext(ctx, `SELECT telegram_id, username, display_name FROM members WHERE telegram_id=?`, h.cfg.SuperOwnerID).
