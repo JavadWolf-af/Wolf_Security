@@ -34,7 +34,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
 		command == "حذف" || command == "سکوت" || command == "mute" ||
 		command == "unmute" || command == "silent" || command == "unsilent" ||
-		command == "ban" || command == "unban" || command == "kick" || command == "unkick" || command == "ban+" ||
+		command == "ban" || command == "unban" || command == "kick" || command == "unkick" || command == "ban+" || command == "بن+" ||
 		command == "اخطار" || command == "warn" || command == "remwarn" || command == "remwarns" ||
 		command == "banlist" || command == "silentlist" || command == "warnlist" || command == "clean"
 	if !isSettings && !isRole && !isModeration {
