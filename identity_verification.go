@@ -39,7 +39,7 @@ func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository)
 	groupLabel := "✘ تأیید هویت کاربران گروه"
 	groupStyle := tele.ButtonStylePrimary
 	if groupOn {
-		groupLabel = "✅ تأیید هویت کاربران گروه"
+		groupLabel = " تأیید هویت کاربران گروه ✅"
 		groupStyle = tele.ButtonStyleSuccess
 	}
 	group := m.Data(groupLabel, "ga:id:group", "")
@@ -48,7 +48,7 @@ func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository)
 	incomingLabel := "✘ تأیید هویت کاربران ورودی"
 	incomingStyle := tele.ButtonStylePrimary
 	if incomingOn {
-		incomingLabel = "✅ تأیید هویت کاربران ورودی"
+		incomingLabel = " تأیید هویت کاربران ورودی ✅"
 		incomingStyle = tele.ButtonStyleSuccess
 	}
 	incoming := m.Data(incomingLabel, "ga:id:incoming", "")
@@ -60,7 +60,7 @@ func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository)
 		gate.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(gate))
 	}
-	back := m.Data("⮜ بازگشت", "ga:id:advanced", "")
+	back := m.Data("بازگشت ⤷", "ga:id:advanced", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -145,7 +145,7 @@ func (h *Handler) showIdentityIncomingInfo(c tele.Context) error {
 
 func identityIncomingInfoMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	back := m.Data("⮜ بازگشت", "ga:id:back", "")
+	back := m.Data("بازگشت ⤷", "ga:id:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(back))
 	return m
