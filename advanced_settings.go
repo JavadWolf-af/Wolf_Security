@@ -1289,9 +1289,7 @@ func normalWelcomeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSe
 		minusSecond := m.Data("❮", "ga:welcome:auto-delete:time:-1", "")
 		plusSecond := m.Data("❯", "ga:welcome:auto-delete:time:1", "")
 		plusMinute := m.Data("❯❯", "ga:welcome:auto-delete:time:60", "")
-		for _, button := range []tele.Btn{minusMinute, minusSecond, plusSecond, plusMinute} {
-			button.Style = tele.ButtonStylePrimary
-		}
+		
 		m.Inline(m.Row(welcome), m.Row(editMessage), m.Row(preview), m.Row(autoDelete), m.Row(timeButton), m.Row(minusMinute, minusSecond, plusSecond, plusMinute), m.Row(back))
 	} else {
 		m.Inline(m.Row(welcome), m.Row(editMessage), m.Row(preview), m.Row(autoDelete), m.Row(back))
