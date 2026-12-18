@@ -27,13 +27,16 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	fields := strings.Fields(raw)
 	command := strings.ToLower(fields[0])
 
-	isSettings := command == "تعداد" || command == "تنظیم" || command == "setwarn"
-	isRole := command == "تنظیم" || command == "حذف" || command == "لیست" || command == "پاکسازی"
+	isSettings := command == "تعداد" || command == "تنظیم" || command == "setwarn" || command == "setwarnban" || command == "setwarnmute"
+	isRole := command == "تنظیم" || command == "حذف" || command == "لیست" || command == "پاکسازی" ||
+		command == "promote" || command == "demote" || command == "setvip" || command == "remvip" ||
+		command == "modlist" || command == "viplist"
 	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
 		command == "حذف" || command == "سکوت" || command == "mute" ||
 		command == "unmute" || command == "silent" || command == "unsilent" ||
 		command == "ban" || command == "unban" || command == "kick" || command == "unkick" ||
-		command == "اخطار" || command == "warn"
+		command == "اخطار" || command == "warn" || command == "remwarn" || command == "remwarns" ||
+		command == "banlist" || command == "silentlist" || command == "warnlist" || command == "clean"
 	if !isSettings && !isRole && !isModeration {
 		return false, nil
 	}
