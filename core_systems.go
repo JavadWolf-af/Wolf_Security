@@ -178,6 +178,59 @@ func (s *MuteSystem) Mute(ctx context.Context, req CoreRequest) (string, error) 
 	return s.handler.applyMute(ctx, req.GroupID, repo, req.ActorID, coreActorRole(req.ActorRole), req.Target, 0)
 }
 
+// Unmute restores the saved permissions for ordinary members. The group
+// owner is handled through the durable delete-on-message silence because
+// Telegram does not allow bots to restrict the creator of a group.
+func (s *MuteSystem) Unmute(ctx context.Context, req CoreRequest) (string, error) {
+	if err := validateCoreRequest(req); err != nil {
+		return "", err
+	}
+	repo, err := (coreService{s.handler}).repository(ctx, req.GroupID)
+	if err != nil {
+		return "", err
+	}
+	owner, ownerErr := s.handler.owners.FindByGroupChatID(ctx, req.GroupID)
+	if ownerErr == nil && owner.Active && owner.TelegramID == req.Target.TelegramID && isSuperOwnerID(req.ActorID, s.handler.cfg.SuperOwnerID) {
+		if err := repo.ClearGroupOwnerSilence(ctx, req.Target.TelegramID); err != nil {
+			return "", err
+		}
+		_ = repo.Log(ctx, LogEntry{ActorID: req.ActorID, ActorRole: coreActorRole(req.ActorRole), Action: "owner_message_unsilence", TargetID: req.Target.TelegramID, Username: req.Target.Username})
+		return "🔊 سکوت مالک گروه برداشته شد.", nil
+	}
+	if err := s.handler.authorizeModerationTarget(ctx, req.GroupID, req.ActorID, req.Target.TelegramID); err != nil {
+		return "", err
+	}
+	if err := s.handler.ensureTargetCanBeModerated(req.GroupID, req.Target.TelegramID); err != nil {
+		return "", err
+	}
+	snapshot, err := repo.FindMutePermissionSnapshot(ctx, req.Target.TelegramID)
+	if err != nil {
+		return "", err
+	}
+	var rights tele.Rights
+	if snapshot != nil {
+		rights = rightsFromMuteSnapshot(*snapshot)
+	} else {
+		rights, err = s.handler.defaultMemberRights(req.GroupID)
+		if err != nil {
+			return "", err
+		}
+	}
+	if err := s.handler.bot.Restrict(&tele.Chat{ID: req.GroupID}, &tele.ChatMember{User: &tele.User{ID: req.Target.TelegramID}, Rights: rights}); err != nil {
+		return "", err
+	}
+	if err := repo.CancelSchedule(ctx, "unmute", req.Target.TelegramID); err != nil {
+		return "", err
+	}
+	if snapshot != nil {
+		if err := repo.DeleteMutePermissionSnapshot(ctx, req.Target.TelegramID); err != nil {
+			return "", err
+		}
+	}
+	_ = repo.Log(ctx, LogEntry{ActorID: req.ActorID, ActorRole: coreActorRole(req.ActorRole), Action: "unmute", TargetID: req.Target.TelegramID, Username: req.Target.Username})
+	return fmt.Sprintf("🔊 سکوت %s برداشته شد.", memberDisplay(req.Target)), nil
+}
+
 // TemporaryMuteSystem delegates to the existing permission-snapshot and
 // scheduled-unmute implementation. Non-whole-minute durations round upward.
 type TemporaryMuteSystem struct{ handler *Handler }
