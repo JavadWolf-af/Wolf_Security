@@ -34,7 +34,18 @@ func (h *Handler) authorizeAdvancedSettings(ctx context.Context, groupID, userID
 	if err == nil && owner.Active && owner.TelegramID == userID {
 		return nil
 	}
-	return errors.New("advanced settings are restricted to the group owner and bot creator")
+	db, dbErr := h.groups.Open(ctx, groupID)
+	if dbErr != nil {
+		return dbErr
+	}
+	isBotOwner, roleErr := NewModerationRepository(db).IsBotOwner(ctx, userID)
+	if roleErr != nil {
+		return roleErr
+	}
+	if isBotOwner {
+		return nil
+	}
+	return errors.New("advanced settings are restricted to group owners, bot owners, and the bot creator")
 }
 
 func advancedSetting(ctx context.Context, repo *ModerationRepository, key, fallback string) string {
@@ -56,7 +67,7 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
-		return c.Respond(&tele.CallbackResponse{Text: "تنظیمات پیشرفته فقط برای مالک گروه و سازنده ربات است."})
+		return c.Respond(&tele.CallbackResponse{Text: "تنظیمات پیشرفته فقط برای مالک گروه، مالک ربات و مالک سازنده است."})
 	}
 	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
 		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "آماده‌سازی تنظیمات گروه ناموفق بود."}) }

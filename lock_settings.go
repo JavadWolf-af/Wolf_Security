@@ -841,6 +841,11 @@ func (h *Handler) authorizeGroupPanel(ctx context.Context, groupID, userID int64
 	if count > 0 {
 		return nil
 	}
+	if isBotOwner, roleErr := NewModerationRepository(db).IsBotOwner(ctx, userID); roleErr != nil {
+		return roleErr
+	} else if isBotOwner {
+		return nil
+	}
 	return errors.New("not authorized")
 }
 
