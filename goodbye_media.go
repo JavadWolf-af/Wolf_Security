@@ -485,3 +485,25 @@ func (h *Handler) adjustGoodbyeAutoDeleteTime(c tele.Context, delta int) error {
 	if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
 	return h.showGoodbyePanel(c)
 }
+
+
+func (h *Handler) showNormalGoodbyePanel(c tele.Context) error {
+	return h.showGoodbyePanel(c)
+}
+
+func (h *Handler) sendNormalGoodbyePanel(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Send("دسترسی ندارید.") }
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Send("خطا در دریافت تنظیمات گروه.") }
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingEnabled(ctx, repo, "goodbye_enabled")
+	if err != nil { return c.Send(msgGreetingSettingsFailed) }
+	_, fileID := readGoodbyeMedia(ctx, repo)
+	body := "<b>متن پیش‌فرض خداحافظی</b>\n\n" + defaultGoodbyeCaption
+	if fileID != "" { body += "\n\n<i>رسانه خداحافظی ثبت شده است.</i>" }
+	return c.Send(panelWidthTextWithWidth(body, 52), &tele.SendOptions{ParseMode: tele.ModeHTML,
+		ReplyMarkup: goodbyeMarkup(enabled, fileID != "", advancedSettingOn(ctx, repo, goodbyeAutoDeleteEnabledKey), goodbyeAutoDeleteSeconds(ctx, repo))})
+}
