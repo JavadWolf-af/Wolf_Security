@@ -307,6 +307,15 @@ func (s *SpecialMemberSystem) List(ctx context.Context, groupID int64, limit int
 	return repo.ListSpecial(ctx, limit)
 }
 
+// Clear removes all active and expired special-member registrations for a group.
+func (s *SpecialMemberSystem) Clear(ctx context.Context, groupID int64) (int64, error) {
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil { return 0, err }
+	result, err := repo.db.ExecContext(ctx, "DELETE FROM special_members")
+	if err != nil { return 0, err }
+	return result.RowsAffected()
+}
+
 func (s *SpecialMemberSystem) IsSpecial(ctx context.Context, groupID, userID int64) (bool, error) {
 	if userID <= 0 {
 		return false, errors.New("special member Telegram ID must be positive")
@@ -324,6 +333,36 @@ func (s *SpecialMemberSystem) IsSpecial(ctx context.Context, groupID, userID int
 // WarningSystem provides group-scoped warning operations independent of any
 // command or panel. Existing warning storage remains the source of truth.
 type WarningSystem struct{ handler *Handler }
+
+type WarningSummary struct {
+	UserID      int64
+	Username    string
+	DisplayName string
+	Count       int
+}
+
+func (s *WarningSystem) List(ctx context.Context, groupID int64) ([]WarningSummary, error) {
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil { return nil, err }
+	rows, err := repo.db.QueryContext(ctx, "SELECT user_id, username, display_name, COUNT(*) FROM warnings GROUP BY user_id, username, display_name ORDER BY COUNT(*) DESC, user_id ASC LIMIT 100")
+	if err != nil { return nil, err }
+	defer rows.Close()
+	result := make([]WarningSummary, 0)
+	for rows.Next() {
+		var item WarningSummary
+		if err := rows.Scan(&item.UserID, &item.Username, &item.DisplayName, &item.Count); err != nil { return nil, err }
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
+func (s *WarningSystem) ClearAll(ctx context.Context, groupID int64) (int64, error) {
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil { return 0, err }
+	result, err := repo.db.ExecContext(ctx, "DELETE FROM warnings")
+	if err != nil { return 0, err }
+	return result.RowsAffected()
+}
 
 func (s *WarningSystem) Add(ctx context.Context, req CoreRequest) (int, error) {
 	if err := validateCoreRequest(req); err != nil {
