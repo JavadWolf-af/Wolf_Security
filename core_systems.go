@@ -366,6 +366,23 @@ func (s *WarningSystem) Clear(ctx context.Context, groupID, userID int64) (int64
 	return repo.ClearWarnings(ctx, userID)
 }
 
+// RemoveOne deletes the newest warning for a group member, matching the
+// documented single-warning removal command.
+func (s *WarningSystem) RemoveOne(ctx context.Context, groupID, userID int64) (int64, error) {
+	if userID <= 0 {
+		return 0, errors.New("warning target Telegram ID must be positive")
+	}
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil {
+		return 0, err
+	}
+	result, err := repo.db.ExecContext(ctx, "DELETE FROM warnings WHERE id=(SELECT id FROM (SELECT id FROM warnings WHERE user_id=? ORDER BY id DESC LIMIT 1) AS latest_warning)", userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 func (s *WarningSystem) Count(ctx context.Context, groupID, userID int64) (int, error) {
 	if userID <= 0 {
 		return 0, errors.New("warning target Telegram ID must be positive")
