@@ -290,11 +290,11 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			return true, h.replyGroup(c, formatMemberList("👮 فهرست مدیران", items))
 		case "viplist":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست ویژه را ندارید.") }
-			items, err := repo.ListSpecial(ctx, 100); if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست ویژه ناموفق بود.") }
+			items, err := h.CoreSystems().SpecialMembers.List(ctx, c.Chat().ID, 100); if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست ویژه ناموفق بود.") }
 			return true, h.replyGroup(c, formatMemberList("⭐ فهرست کاربران ویژه", items))
 		case "warnlist":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست اخطار را ندارید.") }
-			return true, h.replyGroup(c, h.formatWarningList(ctx, repo))
+			return true, h.replyGroup(c, h.formatWarningList(ctx, c.Chat().ID))
 		case "banlist":
 			if err := h.authorizeModerationListAccess(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست بن را ندارید.") }
 			return true, h.replyGroup(c, h.formatActiveBanList(ctx, repo))
