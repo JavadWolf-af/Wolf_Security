@@ -153,7 +153,7 @@ func groupCleanupReportMarkup(hour, minute int) *tele.ReplyMarkup {
 func groupCleanupDeleteMarkup(index int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	yes := m.Data("بله", fmt.Sprintf("ga:cleanup:delete:yes:%d", index), "")
-	yes.Style = tele.ButtonStyleSuccess
+	yes.Style = tele.ButtonStyleDanger
 	no := m.Data("خیر", "ga:cleanup:delete:no", "")
 	no.Style = tele.ButtonStylePrimary
 	m.Inline(m.Row(yes, no))
