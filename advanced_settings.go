@@ -67,7 +67,7 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
-		return c.Respond(&tele.CallbackResponse{Text: "تنظیمات پیشرفته فقط برای مالک گروه و سازنده ربات است."})
+		return c.Respond(&tele.CallbackResponse{Text: "تنظیمات پیشرفته فقط برای مالک گروه، مالک ربات و مالک سازنده است."})
 	}
 	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
 		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "آماده‌سازی تنظیمات گروه ناموفق بود."}) }
