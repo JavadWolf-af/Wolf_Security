@@ -173,7 +173,7 @@ func violationReportSelectionMarkup(recipients []violationReportRecipient, selec
 	for _, recipient := range recipients {
 		mark := " ✘"
 		if _, ok := selectedSet[recipient.ID]; ok {
-			mark = "✅"
+			mark = " ✅"
 		}
 		button := m.Data(recipient.Name+mark, fmt.Sprintf("ga:violation-report:recipient:%d", recipient.ID), "")
 		button.Style = tele.ButtonStylePrimary
