@@ -56,7 +56,7 @@ func filterModeMarkup() *tele.ReplyMarkup {
 		b.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(b))
 	}
-	back := m.Data("⮜ بازگشت", "gfw:back", "")
+	back := m.Data("بازگشت ⤷", "gfw:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
@@ -73,7 +73,7 @@ func filterDurationMarkup(minutes int64) *tele.ReplyMarkup {
 	plus.Style = tele.ButtonStylePrimary
 	confirm := m.Data("تأیید و ادامه", "gfw:duration:confirm", "")
 	confirm.Style = tele.ButtonStyleSuccess
-	back := m.Data("⮜ بازگشت", "gfw:choose", "")
+	back := m.Data("بازگشت ⤷", "gfw:choose", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(minus, value, plus), m.Row(confirm), m.Row(back))
 	return m
@@ -83,7 +83,7 @@ func filterWordsManagementMarkup(hasWords ...bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	add := m.Data("➕ افزودن کلمه به لیست فیلتر", "gfw:add", "")
 	add.Style = tele.ButtonStyleSuccess
-	back := m.Data("⮜ بازگشت", "gp:lists", "")
+	back := m.Data("بازگشت ⤷", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
 	rows := make([]tele.Row, 0, 4)
 	if len(hasWords) > 0 && hasWords[0] {
@@ -108,7 +108,7 @@ func filterWordsCollectMarkup() *tele.ReplyMarkup {
 
 func filterWordsBackMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	back := m.Data("⮜ بازگشت", "gp:lists", "")
+	back := m.Data("بازگشت ⤷", "gp:lists", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(back))
 	return m
@@ -190,7 +190,7 @@ func (h *Handler) sendFilterWordsManagement(c tele.Context) error {
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words WHERE is_active=1`).Scan(&count); err != nil {
 		return c.Send("✘ خواندن تعداد کلمات فیلتر ناموفق بود.")
 	}
-	menuText := fmt.Sprintf("📋 مدیریت کلمات فیلتر\n\n✅ تعداد عبارت‌های ثبت‌شده: %d", count)
+	menuText := fmt.Sprintf("📋 مدیریت کلمات فیلتر\n\n تعداد عبارت‌های ثبت‌شده: %d ✅", count)
 	return c.Send(menuText, &tele.SendOptions{ReplyMarkup: filterWordsManagementMarkup(count > 0)})
 }
 
@@ -314,7 +314,7 @@ func (h *Handler) setFilterMode(c tele.Context, mode string) error {
 		return c.Edit("⏱ مدت سکوت موقت را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: filterDurationMarkup(30)})
 	}
 	h.setOwnerAction(c.Sender().ID, ownerActionFlow{GroupID: c.Chat().ID, Action: "filter_words", Step: "collect", Section: mode})
-	return c.Edit("✅ حالت برخورد ذخیره شد.\n\nلطفاً کلمات یا عبارت‌های ممنوع را یکی‌یکی ارسال کنید.\nبرای پایان این مرحله، دکمه «بستن» را بزنید.\n\n"+filterModeDescription(mode, 30)+"\n\nهر عبارت در یک پیام جداگانه ثبت می‌شود.", &tele.SendOptions{ReplyMarkup: filterWordsCollectMarkup()})
+	return c.Edit(" حالت برخورد ذخیره شد. ✅\n\nلطفاً کلمات یا عبارت‌های ممنوع را یکی‌یکی ارسال کنید.\nبرای پایان این مرحله، دکمه «بستن» را بزنید.\n\n"+filterModeDescription(mode, 30)+"\n\nهر عبارت در یک پیام جداگانه ثبت می‌شود.", &tele.SendOptions{ReplyMarkup: filterWordsCollectMarkup()})
 }
 
 func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, input string) error {
@@ -361,7 +361,7 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 	if err != nil {
 		return h.replyGroup(c, "✘ ذخیره عبارت ناموفق بود.")
 	}
-	return h.replyGroup(c, "✅ عبارت «"+value+"» به فهرست فیلتر اضافه شد.\nبرای افزودن مورد بعدی ارسال کنید یا /done را بفرستید.")
+	return h.replyGroup(c, " عبارت « ✅"+value+"» به فهرست فیلتر اضافه شد.\nبرای افزودن مورد بعدی ارسال کنید یا /done را بفرستید.")
 }
 
 func normalizeFilterText(value string) string {
@@ -555,7 +555,7 @@ func (h *Handler) handleExemptMemberInput(c tele.Context, flow ownerActionFlow, 
 	}
 	if strings.EqualFold(strings.TrimSpace(input), "/done") {
 		h.clearOwnerAction(c.Sender().ID)
-		return h.replyGroup(c, "✅ مدیریت فهرست معاف پایان یافت.")
+		return h.replyGroup(c, " مدیریت فهرست معاف پایان یافت. ✅")
 	}
 	db, err := h.groups.Open(ctx, flow.GroupID)
 	if err != nil {
@@ -571,7 +571,7 @@ func (h *Handler) handleExemptMemberInput(c tele.Context, flow ownerActionFlow, 
 		if e != nil {
 			return h.replyGroup(c, "حذف عضو از فهرست معاف ناموفق بود.")
 		}
-		return h.replyGroup(c, "✅ کاربر از فهرست معاف حذف شد.")
+		return h.replyGroup(c, " کاربر از فهرست معاف حذف شد. ✅")
 	}
 	var member Member
 	if reply := c.Message().ReplyTo; reply != nil && reply.Sender != nil {
@@ -594,7 +594,7 @@ func (h *Handler) handleExemptMemberInput(c tele.Context, flow ownerActionFlow, 
 	if err := addExemptMember(ctx, db, member, c.Sender().ID); err != nil {
 		return h.replyGroup(c, "✘ ثبت کاربر معاف ناموفق بود.")
 	}
-	return h.replyGroup(c, "✅ "+memberDisplay(member)+" به فهرست معاف اضافه شد.")
+	return h.replyGroup(c, memberDisplay + " ✅"(member)+" به فهرست معاف اضافه شد.")
 }
 
 func listExemptMembers(ctx context.Context, db *sql.DB, limit int) ([]Member, error) {
