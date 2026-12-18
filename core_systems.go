@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -371,6 +370,3 @@ func (s *EntertainmentSystem) Run(ctx context.Context, name string, req Entertai
 	return handler(ctx, req)
 }
 
-// Keep database/sql referenced here to make the repository contract explicit
-// and to guard against accidental nil group DB handles in integrations.
-var _ *sql.DB
