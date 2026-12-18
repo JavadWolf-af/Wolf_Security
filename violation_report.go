@@ -339,11 +339,13 @@ func (h *Handler) handleViolationReportCommand(c tele.Context) (bool, error) {
 	}
 	mentions := make([]string, 0, len(chosen))
 	for _, recipient := range chosen {
-		// A single dot is the visible text of a user mention link, keeping
-		// the notification unobtrusive while still targeting the selected admin.
-		mentions = append(mentions, fmt.Sprintf(`<a href="tg://user?id=%d">.</a>`, recipient.ID))
+		// Put every selected recipient mention on the same invisible
+		// word-joiner character immediately after the leading siren emoji.
+		// The rendered message therefore shows only one 🚨 while each
+		// Telegram text-link entity targets a different user.
+		mentions = append(mentions, fmt.Sprintf(`<a href="tg://user?id=%d">⁠</a>`, recipient.ID))
 	}
-	body := "• گزارش شما برای مدیران گروه ارسال شد!\\n" + strings.Join(mentions, " ")
+	body := "🚨" + strings.Join(mentions, "") + " گزارش شما برای مدیران گروه ارسال شد."
 	_, err = h.bot.Send(c.Chat(), body, &tele.SendOptions{ReplyTo: msg, ParseMode: tele.ModeHTML, ReplyMarkup: violationReportActionMarkup(msg.ReplyTo.ID)})
 	if err != nil {
 		return true, err
