@@ -77,3 +77,34 @@ func TestGroupGuideFifteenCharacterLabelCanPair(t *testing.T) {
 		t.Fatalf("15-character labels should be paired, got %#v", rows)
 	}
 }
+
+
+func TestGroupGuideHomeButtonRowsMatchReferenceLayout(t *testing.T) {
+	children := groupGuideChildren(nil)
+	rows := groupGuideHomeButtonRows(children)
+	want := [][]string{
+		{"• مدیریت قفل‌ها"},
+		{"• تبچی ها", "• تنظیمی"},
+		{"• مجازات کاربران", "• پنل کاربر"},
+		{"• ارتقا و عزل کاربران"},
+		{"• پاکسازی", "• فیلتر کلمات"},
+		{"• خوش‌ آمدگویی", "• اد اجباری"},
+		{"• آمار فعالیت‌ها", "• عضویت اجباری"},
+		{"• پاسخ خودکار"},
+		{"• سرگرمی و کاربردی"},
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("expected %d home rows, got %d", len(want), len(rows))
+	}
+	for i, row := range want {
+		if len(rows[i]) != len(row) {
+			t.Fatalf("row %d: expected %d buttons, got %d", i+1, len(row), len(rows[i]))
+		}
+		for j, label := range row {
+			got := rows[i][j].Path[len(rows[i][j].Path)-1]
+			if got != label {
+				t.Errorf("row %d button %d: expected %q, got %q", i+1, j+1, label, got)
+			}
+		}
+	}
+}
