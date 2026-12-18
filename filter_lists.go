@@ -66,11 +66,11 @@ func filterModeMarkup() *tele.ReplyMarkup {
 func filterDurationMarkup(minutes int64) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	minus := m.Data("━", "gfw:duration:minus", "")
-	minus.Style = tele.ButtonStylePrimary
+	
 	value := m.Data(fmt.Sprintf("%d دقیقه", minutes), "gfw:duration:noop", "")
 	value.Style = tele.ButtonStylePrimary
 	plus := m.Data("✚", "gfw:duration:plus", "")
-	plus.Style = tele.ButtonStylePrimary
+	
 	confirm := m.Data("تأیید و ادامه", "gfw:duration:confirm", "")
 	confirm.Style = tele.ButtonStyleSuccess
 	back := m.Data("بازگشت ⤷", "gfw:choose", "")
