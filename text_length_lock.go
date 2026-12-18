@@ -152,6 +152,9 @@ func (h *Handler) toggleTextLengthSetting(c tele.Context, kind string) error {
 		alert = "⚠️ توجه: با فعال‌سازی حداقل کاراکتر، پیام‌های کوتاه معمولی مانند سلام و احوالپرسی نیز ممکن است حذف شوند. این قابلیت را با آگاهی فعال کنید."
 	case "max":
 		key, enabled = textLengthMaxEnabledKey, settings.MaxEnabled
+		if !enabled && settings.MinEnabled && settings.MinCount > settings.MaxCount {
+			return c.Respond(&tele.CallbackResponse{Text: textLengthRangeError, ShowAlert: true})
+		}
 	default:
 		return c.Respond(&tele.CallbackResponse{Text: "گزینه انتخاب‌شده معتبر نیست.", ShowAlert: true})
 	}
@@ -223,7 +226,7 @@ func (h *Handler) adjustTextLength(c tele.Context, kind string, delta int) error
 // so the bot creator, group owner, registered admins and Telegram admins remain exempt.
 func (h *Handler) enforceTextLengthLock(ctx context.Context, repo *ModerationRepository, c tele.Context) (bool, error) {
 	msg := c.Message()
-	if msg == nil || strings.TrimSpace(msg.Text) == "" {
+	if msg == nil || msg.Text == "" {
 		return false, nil
 	}
 	settings := readTextLengthSettings(ctx, repo)
