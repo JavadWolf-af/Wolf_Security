@@ -65,7 +65,7 @@ func groupPanelInline() *tele.ReplyMarkup {
 	help.Style = tele.ButtonStylePrimary
 	closeBtn := m.Data(groupPanelClose, "gp:close", "")
 	closeBtn.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(lists, locks), m.Row(advanced), m.Row(help), m.Row(closeBtn))
+	m.Inline(m.Row(locks, lists), m.Row(help, advanced), m.Row(closeBtn))
 	return m
 }
 
