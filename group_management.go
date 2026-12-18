@@ -383,6 +383,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if handled, err := h.handleBotOwnerCommand(c); handled || err != nil {
 		return err
 	}
+	if handled, err := h.handleGuideModerationCommand(c); handled || err != nil {
+		return err
+	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
