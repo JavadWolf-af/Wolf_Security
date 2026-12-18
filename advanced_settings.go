@@ -67,48 +67,58 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	}
 	repo := NewModerationRepository(db)
 	var lines []string
-	if advancedSettingOn(ctx, repo, burstEnabledKey) {
-		lines = append(lines, "├ پیام رگباری : فعال")
+	addActive := func(enabled bool, label string) {
+		if enabled {
+			lines = append(lines, "├ "+label+" : فعال")
+		}
 	}
-	if advancedSettingOn(ctx, repo, limitEnabledKey) {
-		lines = append(lines, "├ قفل لیمیت : فعال")
+
+	// Greeting and goodbye have their own enable settings.
+	if enabled, e := groupGreetingEnabled(ctx, repo, "welcome_enabled"); e == nil {
+		addActive(enabled, "خوش‌آمدگویی")
 	}
-	if enabled, e := groupGreetingEnabled(ctx, repo, "welcome_enabled"); e == nil && enabled {
-		lines = append(lines, "├ خوش‌آمدگویی : فعال")
+	if enabled, e := groupGreetingEnabled(ctx, repo, "goodbye_enabled"); e == nil {
+		addActive(enabled, "خداحافظی")
 	}
-	if advancedSettingOn(ctx, repo, strictEnabledKey) {
-		lines = append(lines, "├ قفل سخت‌گیرانه : فعال")
-	}
-	if advancedSettingOn(ctx, repo, autoLockEnabledKey) {
-		lines = append(lines, "├ قفل خودکار : فعاله")
-	}
-	if advancedSettingOn(ctx, repo, groupCleanupEnabledKey) {
-		lines = append(lines, "├ پاکسازی خودکار گروه : فعال")
-	}
-	if advancedSettingOn(ctx, repo, "anti_tabchi_enabled") {
-		lines = append(lines, "├ ضد تبچی : فعال")
-	}
-	if advancedSettingOn(ctx, repo, temporaryMediaEnabledKey) {
-		lines = append(lines, "├ رسانه موقت : فعال")
-	}
-	if advancedSettingOn(ctx, repo, identityGroupEnabledKey) {
-		lines = append(lines, "├ تأیید هویت کاربران گروه : فعال")
-	}
-	if advancedSettingOn(ctx, repo, identityIncomingEnabledKey) {
-		lines = append(lines, "├ تأیید هویت کاربران ورودی : فعال")
-	}
-	if advancedSettingOn(ctx, repo, antiTreasonEnabledKey) {
-		lines = append(lines, "├ ضد خیانت : فعال")
-	}
-	if advancedSettingOn(ctx, repo, groupMandatoryEnabledKey) {
-		lines = append(lines, "├ عضویت اجباری : فعال")
-	}
-	if advancedSettingOn(ctx, repo, forceAddEnabledKey) {
-		lines = append(lines, "├ ادد اجباری : فعال")
-	}
+
+	// Identity is considered active when either identity flow is enabled.
+	addActive(
+		advancedSettingOn(ctx, repo, identityGroupEnabledKey) ||
+			advancedSettingOn(ctx, repo, identityIncomingEnabledKey),
+		"هویت",
+	)
+
+	addActive(advancedSettingOn(ctx, repo, forceAddEnabledKey), "ادد اجباری")
+	addActive(advancedSettingOn(ctx, repo, groupMandatoryEnabledKey), "عضویت اجباری")
+
+	// The anti-tabchi feature includes its main switch and its related filters.
+	addActive(
+		advancedSettingOn(ctx, repo, antiTabchiEnabledKey) ||
+			advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey) ||
+			advancedSettingOn(ctx, repo, antiBioLinkEnabledKey),
+		"ضد تبچی",
+	)
+	addActive(advancedSettingOn(ctx, repo, antiTreasonEnabledKey), "ضد خیانت")
+	addActive(advancedSettingOn(ctx, repo, burstEnabledKey), "رگباری")
+
+	textLength := readTextLengthSettings(ctx, repo)
+	addActive(textLength.MinEnabled || textLength.MaxEnabled, "قفل طول متن")
+
+	warningMode := advancedSetting(ctx, repo, warningModeSettingKey, "")
+	addActive(
+		warningMode == "kick" || warningMode == "permanent_mute" || warningMode == "temporary_mute",
+		"اخطارها",
+	)
+	addActive(violationReportEnabled(ctx, repo), "گزارش تخلف")
+	addActive(advancedSettingOn(ctx, repo, autoLockEnabledKey), "قفل خودکار")
+	addActive(advancedSettingOn(ctx, repo, limitEnabledKey), "قفل لیمیت")
+	addActive(advancedSettingOn(ctx, repo, groupCleanupEnabledKey), "پاکسازی گروه")
+	addActive(advancedSettingOn(ctx, repo, temporaryMediaEnabledKey), "رسانه")
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
+	} else {
+		body += "\nهیچ قابلیتی فعال نیست."
 	}
 	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup(ctx, repo)})
 }
