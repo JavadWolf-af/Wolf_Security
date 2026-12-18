@@ -154,9 +154,19 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	violationReport.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings),
-		m.Row(antiTabchi, strict), m.Row(burst, autoLock), m.Row(groupPermissions, limitLock),
-		m.Row(featureLock, groupCleanup), m.Row(goodbye, textLimit), m.Row(violationReport), m.Row(back))
+	m.Inline(
+		m.Row(welcome, goodbye),
+		m.Row(identity, forceAdd),
+		m.Row(mandatory),
+		m.Row(antiTabchi, strict),
+		m.Row(burst, textLimit),
+		m.Row(warnings, violationReport),
+		m.Row(autoLock, limitLock),
+		m.Row(groupCleanup, media),
+		m.Row(treason, groupPermissions),
+		m.Row(featureLock),
+		m.Row(back),
+	)
 	return m
 }
 
