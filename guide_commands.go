@@ -97,7 +97,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		}
 		count, parseErr := strconv.Atoi(normalizeTelegramDigits(value))
 		if parseErr != nil || count < 1 {
-			return true, h.replyGroup(c, "⚠️ تعداد اخطار باید عددی بین ۱ تا ۱۰۰ باشد.")
+			return true, h.replyGroup(c, "⚠️ تعداد اخطار باید یک عدد مثبت باشد.")
 		}
 		if err := repo.setGroupSetting(ctx, warningCountSettingKey, strconv.Itoa(count)); err != nil {
 			return true, h.replyGroup(c, "❌ ذخیره تعداد اخطار ناموفق بود.")
@@ -153,6 +153,12 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		target, targetErr := h.resolveGuideTarget(ctx, repo, c)
 		if targetErr != nil {
 			return true, h.replyGroup(c, targetErr.Error())
+		}
+		if roleAction == "تنظیم" {
+			member, memberErr := h.bot.ChatMemberOf(c.Chat(), &tele.User{ID: target.TelegramID})
+			if memberErr != nil || member == nil || member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
+				return true, h.replyGroup(c, "⚠️ کاربر باید ابتدا عضو گروه باشد تا مقام برای او ثبت شود.")
+			}
 		}
 		targetRole, roleErr := h.groupRole(ctx, c.Chat().ID, target.TelegramID)
 		if roleErr != nil {
@@ -472,7 +478,9 @@ func (h *Handler) unapplyGuideModeration(ctx context.Context, c tele.Context, re
 	if err := repo.CancelSchedule(ctx, "unban", target.TelegramID); err != nil {
 		return h.replyGroup(c, "❌ حذف زمان‌بندی رفع بن ناموفق بود.")
 	}
-	_ = repo.Log(ctx, LogEntry{ActorID:c.Sender().ID, ActorRole:actorRole, Action:"unban", TargetID:target.TelegramID, Username:target.Username, Details:"guide command "+kind})
+	action := "unban"
+	if kind == "اخراج" || kind == "سیک" { action = "unkick" }
+	_ = repo.Log(ctx, LogEntry{ActorID:c.Sender().ID, ActorRole:actorRole, Action:action, TargetID:target.TelegramID, Username:target.Username, Details:"guide command "+kind})
 	return h.replyGroup(c, fmt.Sprintf("✅ %s رفع مسدودی شد.", htmlEscapeMember(target)))
 }
 
@@ -589,7 +597,7 @@ func (h *Handler) authorizeModerationListAccess(ctx context.Context, groupID, ac
 func (h *Handler) formatActiveBanList(ctx context.Context, repo *ModerationRepository) string {
 	rows, err := repo.db.QueryContext(ctx, `SELECT l.target_id, l.target_username,
 		COALESCE((SELECT m.display_name FROM members m WHERE m.telegram_id=l.target_id LIMIT 1), ''),
-		l.action, l.created_at
+		l.action
 		FROM moderation_logs l
 		WHERE l.action IN ('permanent_ban','temporary_ban')
 		AND NOT EXISTS (SELECT 1 FROM moderation_logs x WHERE x.target_id=l.target_id AND x.action='unban' AND x.id>l.id)
@@ -602,8 +610,8 @@ func (h *Handler) formatActiveBanList(ctx context.Context, repo *ModerationRepos
 	b.WriteString("<b>⛔ فهرست کاربران مسدود</b>")
 	n:=0
 	for rows.Next() {
-		var id int64; var username, name, action string; var created time.Time
-		if rows.Scan(&id,&username,&name,&action,&created)!=nil { return "❌ خواندن فهرست بن ناموفق بود." }
+		var id int64; var username, name, action string
+		if rows.Scan(&id,&username,&name,&action)!=nil { return "❌ خواندن فهرست بن ناموفق بود." }
 		n++; display:=strings.TrimSpace(name); if display=="" && username!="" {display="@"+strings.TrimPrefix(username,"@")}; if display=="" {display=strconv.FormatInt(id,10)}
 		fmt.Fprintf(&b,"\n%s. %s",persianDigits(strconv.Itoa(n)),html.EscapeString(display))
 	}
