@@ -29,7 +29,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 
 	isSettings := command == "تعداد" || command == "تنظیم" || command == "setwarn" || command == "setwarnban" || command == "setwarnmute"
 	isRole := command == "تنظیم" || command == "حذف" || command == "لیست" || command == "پاکسازی" ||
-		command == "promote" || command == "demote" || command == "setvip" || command == "remvip" ||
+		command == "promote" || command == "demote" || command == "setvip" || command == "remvip" || command == "settempvip" ||
 		command == "modlist" || command == "viplist"
 	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
 		command == "حذف" || command == "سکوت" || command == "mute" ||
@@ -62,7 +62,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		case fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "اخطار":
 			matched = true
 		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute") ||
-			strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip"):
+			strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip") || strings.EqualFold(fields[0], "settempvip"):
 			matched = true
 		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns") || strings.EqualFold(fields[0], "ban+") || fields[0] == "بن+":
 			matched = true
@@ -140,6 +140,53 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			return true, h.replyGroup(c, "❌ ذخیره حالت اخطار ناموفق بود.")
 		}
 		return true, h.replyGroup(c, "✅ حالت مجازات اخطار با تنظیمات پنل هماهنگ شد.")
+	}
+
+	// Temporary special membership uses the same expiry field and core
+	// special-member service as permanent special membership.
+	if (fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "ویژه" && fields[2] == "موقت") || strings.EqualFold(fields[0], "settempvip") {
+		if err := h.authorizeRoleManagement(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return true, h.replyGroup(c, "⛔ دسترسی مدیریت مقام‌ها را ندارید.")
+		}
+		var durationFields []string
+		var target Member
+		if fields[0] == "تنظیم" {
+			if len(fields) < 4 { return true, h.replyGroup(c, "⚠️ مدت زمان ویژه موقت را مشخص کنید.") }
+			durationFields = fields[3:]
+			if c.Message().ReplyTo == nil || c.Message().ReplyTo.Sender == nil {
+				return true, h.replyGroup(c, "⚠️ برای ثبت ویژه موقت، روی پیام کاربر ریپلای کنید.")
+			}
+			target, err = h.resolveGuideTarget(ctx, repo, c)
+		} else {
+			if len(fields) < 2 { return true, h.replyGroup(c, "⚠️ مدت و کاربر هدف را مشخص کنید.") }
+			durationFields = fields[1:]
+			targetIndex := 2
+			if len(fields) >= 3 && isGuideTimeUnit(fields[2]) { targetIndex = 3; durationFields = fields[1:3] } else { durationFields = fields[1:2] }
+			if c.Message().ReplyTo != nil && c.Message().ReplyTo.Sender != nil {
+				target, err = h.resolveGuideTarget(ctx, repo, c)
+			} else if targetIndex < len(fields) {
+				target, err = h.resolveGuideTargetAt(ctx, repo, c, targetIndex)
+			} else {
+				return true, h.replyGroup(c, "⚠️ کاربر هدف را با ریپلای یا username/شناسه عددی وارد کنید.")
+			}
+		}
+		if err != nil { return true, h.replyGroup(c, err.Error()) }
+		duration, durationErr := parseGuideDuration(durationFields)
+		if durationErr != nil { return true, h.replyGroup(c, durationErr.Error()) }
+		member, memberErr := h.bot.ChatMemberOf(c.Chat(), &tele.User{ID:target.TelegramID})
+		if memberErr != nil || member == nil || member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
+			return true, h.replyGroup(c, "⚠️ کاربر باید ابتدا عضو گروه باشد.")
+		}
+		targetRole, roleErr := h.groupRole(ctx, c.Chat().ID, target.TelegramID)
+		actorRole, actorErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+		if roleErr != nil || actorErr != nil || roleRank(actorRole) <= roleRank(targetRole) {
+			return true, h.replyGroup(c, "⛔ امکان تغییر مقام کاربری با سطح دسترسی برابر یا بالاتر وجود ندارد.")
+		}
+		expires := time.Now().Add(duration)
+		if err := h.CoreSystems().SpecialMembers.Add(ctx, c.Chat().ID, target, &expires); err != nil {
+			return true, h.replyGroup(c, "❌ ثبت ویژه موقت ناموفق بود.")
+		}
+		return true, h.replyGroup(c, fmt.Sprintf("✅ %s تا %s به‌عنوان کاربر ویژه ثبت شد.", htmlEscapeMember(target), formatJalaliDateTime(expires.Unix())))
 	}
 
 	// Role management is deliberately separate from moderation permissions.
@@ -360,6 +407,20 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 	if err != nil {
 		return Member{}, errors.New("⚠️ کاربر پیدا نشد؛ username فقط برای کاربری قابل شناسایی است که قبلاً در گروه دیده شده یا با ربات تعامل کرده باشد.")
 	}
+	return member, nil
+}
+
+func (h *Handler) resolveGuideTargetAt(ctx context.Context, repo *ModerationRepository, c tele.Context, index int) (Member, error) {
+	fields := strings.Fields(strings.TrimSpace(normalizeTelegramDigits(c.Message().Text)))
+	if index < 0 || index >= len(fields) { return Member{}, errors.New("⚠️ هدف کاربر مشخص نشده است.") }
+	token := strings.TrimPrefix(strings.TrimSpace(fields[index]), "@")
+	if id, err := strconv.ParseInt(token, 10, 64); err == nil && id > 0 {
+		member, findErr := repo.FindMemberByID(ctx, id)
+		if findErr != nil { member = Member{TelegramID:id} }
+		return member, nil
+	}
+	member, err := h.resolveKnownGroupUsername(ctx, repo, c.Chat().ID, token)
+	if err != nil { return Member{}, errors.New("⚠️ کاربر با این username در گروه قابل شناسایی نیست.") }
 	return member, nil
 }
 
