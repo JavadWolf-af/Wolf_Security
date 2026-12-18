@@ -146,33 +146,17 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	limitLock.Style = tele.ButtonStylePrimary
 	featureLock.Style = tele.ButtonStylePrimary
 	groupCleanup.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:back", "")
-	back.Style = tele.ButtonStyleDanger
-	next := m.Data("صفحه بعد ▶", "ga:advanced:page:2", "")
-	next.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings),
-		m.Row(antiTabchi, strict), m.Row(burst, autoLock), m.Row(groupPermissions, limitLock),
-		m.Row(featureLock, groupCleanup), m.Row(back, next))
-	return m
-}
-
-func advancedSettingsSecondPageMarkup() *tele.ReplyMarkup {
-	m := &tele.ReplyMarkup{}
 	goodbye := m.Data("👋 خداحافظی", "ga:goodbye:open", "")
 	textLimit := m.Data("🔠 قفل طول متن (کاراکتر)", "ga:text-length:open", "")
-	duplicate := m.Data("🔁 پیام تکراری", "ga:placeholder:duplicate", "")
 	violationReport := m.Data("🚨 گزارش تخلف", "ga:violation-report:open", "")
-	eventChannel := m.Data("🔎 کانال رویداد", "ga:placeholder:event-channel", "")
-	channelMessage := m.Data("📣 پیام کانال", "ga:placeholder:channel-message", "")
 	goodbye.Style = tele.ButtonStylePrimary
 	textLimit.Style = tele.ButtonStylePrimary
-	duplicate.Style = tele.ButtonStylePrimary
 	violationReport.Style = tele.ButtonStylePrimary
-	eventChannel.Style = tele.ButtonStylePrimary
-	channelMessage.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:advanced:page:1", "")
+	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
-	m.Inline(m.Row(goodbye), m.Row(textLimit), m.Row(duplicate, violationReport), m.Row(eventChannel), m.Row(channelMessage), m.Row(back))
+	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings),
+		m.Row(antiTabchi, strict), m.Row(burst, autoLock), m.Row(groupPermissions, limitLock),
+		m.Row(featureLock, groupCleanup), m.Row(goodbye, textLimit), m.Row(violationReport), m.Row(back))
 	return m
 }
 
@@ -810,11 +794,6 @@ func (h *Handler) toggleManagerRestrictionOption(c tele.Context, optionKey strin
 func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
 	switch {
-	case data == "ga:advanced:page:2":
-		if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
-		return c.Edit("〽️ <b>تنظیمات پیشرفته بخش دوم:</b>", &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsSecondPageMarkup()})
-	case data == "ga:advanced:page:1":
-		return h.showAdvancedSettings(c)
 	case data == "ga:anti-tabchi:open":
 		return h.showAntiTabchi(c)
 	case data == "ga:strict:intro":
