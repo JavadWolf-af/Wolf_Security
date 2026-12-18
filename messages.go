@@ -46,9 +46,9 @@ const (
 	msgHandleCreatorFeatureButton04 = "📣 پیام همگانی را ارسال کنید. متن، عکس، ویدئو و فایل پشتیبانی می\u200cشود. پیام برای مالکان فعال ثبت\u200cشده ارسال خواهد شد."
 	msgHandleCreatorFeatureButton05 = "✘ دریافت وضعیت دسترسی\u200cها ناموفق بود."
 	msgHandleCreatorFeatureButton06 = "✘ دریافت فهرست مالکان ناموفق بود."
-	msgHandleCreatorFeatureButton07 = "<b>🛡️ مدیریت امنیت و دسترسی</b>\n\n مالکان فعال: <code>%d</code> ✅\n⛔ مالکان غیرفعال: <code>%d</code>\n🛡 گروه\u200cهای فعال: <code>%d</code>\n\n<b>وضعیت مالکان اخیر</b>"
+	msgHandleCreatorFeatureButton07 = "<b>🛡️ مدیریت امنیت و دسترسی</b>\n\nمالکان فعال: <code>%d</code> ✅\n⛔ مالکان غیرفعال: <code>%d</code>\n🛡 گروه\u200cهای فعال: <code>%d</code>\n\n<b>وضعیت مالکان اخیر</b>"
 	msgHandleCreatorFeatureButton08 = "⛔ غیرفعال"
-	msgHandleCreatorFeatureButton09 = " فعال ✅"
+	msgHandleCreatorFeatureButton09 = "فعال ✅"
 	msgHandleCreatorFeatureButton10 = "بدون نام"
 	msgHandleCreatorFeatureButton11 = "\n\nبرای تغییر وضعیت هر مالک از بخش «مدیریت گروه\u200cها» و دکمه\u200cهای فعال\u200cسازی/غیرفعال\u200cسازی استفاده کنید."
 	msgHandleCreatorFeatureButton12 = "<b>🖥️ مدیریت سرور</b>\n\n🏷 میزبان: <code>%s</code>\n⚙️ سیستم: <code>%s</code>\n🧠 CPU: <code>%s</code>\n💾 RAM: <code>%s</code>\n💿 دیسک: <code>%s</code>\n🧵 Goroutine: <code>%d</code>\n🗄 MySQL: ⛔ %s"
@@ -61,7 +61,7 @@ const (
 	msgHandleCreatorFeatureButton19 = "⚠️ فایل پشتیبان از محدودیت ارسال تلگرام بزرگ\u200cتر است؛ فایل روی سرور ذخیره شد."
 	msgHandleCreatorFeatureButton20 = "🐺 پشتیبان Wolf Security (دیتابیس مرکزی و گروه\u200cها)"
 	msgHandleCreatorFeatureButton21 = "✘ ارسال فایل پشتیبان ناموفق بود؛ نسخه روی سرور ساخته شد."
-	msgHandleCreatorFeatureButton22 = " فایل پشتیبان برای شما ارسال شد. ✅"
+	msgHandleCreatorFeatureButton22 = "فایل پشتیبان برای شما ارسال شد. ✅"
 	msgHandleCreatorFeatureButton23 = "♻️ فایل پشتیبان .sql یا .sql.gz را به همین گفتگوی خصوصی ارسال کنید. فقط فایل\u200cهای حداکثر ۱۹ مگابایت پذیرفته می\u200cشوند. پس از دریافت، قبل از اجرای بازیابی تأیید جداگانه گرفته می\u200cشود."
 	msgHandleCreatorFeatureButton24 = "خاموش"
 	msgHandleCreatorFeatureButton25 = "روشن"
@@ -70,7 +70,7 @@ const (
 	msgHandleCreatorFeatureButton28 = "فعال شد"
 	msgHandleCreatorFeatureButton29 = "غیرفعال شد"
 	msgHandleCreatorFeatureButton30 = "✘ ذخیره تنظیمات ناموفق بود."
-	msgHandleCreatorFeatureButton31 = " حالت تعمیرات ✅"
+	msgHandleCreatorFeatureButton31 = "حالت تعمیرات ✅"
 	// HandleCreatorFeatureInput: پیام‌ها و متن‌های مربوط به این بخش
 	msgHandleCreatorFeatureInput01 = "دریافت فایل پشتیبان لغو شد."
 	msgHandleCreatorFeatureInput02 = "لطفاً فایل پشتیبان با پسوند .sql یا .sql.gz را ارسال کنید؛ برای بازگشت دکمه بازگشت را بزنید."
@@ -79,7 +79,7 @@ const (
 	msgHandleCreatorFeatureInput05 = "\n\nبرای ارسال نهایی، دکمه تأیید ارسال را بزنید."
 	// HandleCreatorFeatureFlowButton: پیام‌ها و متن‌های مربوط به این بخش
 	msgHandleCreatorFeatureFlowButton01 = "ارسال پیام همگانی لغو شد."
-	msgHandleCreatorFeatureFlowButton02 = " ارسال همگانی پایان یافت. ✅\n\n📨 موفق: %d\n⚠️ ناموفق: %d"
+	msgHandleCreatorFeatureFlowButton02 = "ارسال همگانی پایان یافت. ✅\n\n📨 موفق: %d\n⚠️ ناموفق: %d"
 	// HandleCreatorBroadcastMedia: پیام‌ها و متن‌های مربوط به این بخش
 	msgHandleCreatorBroadcastMedia01 = "<b>پیش\u200cنمایش پیام همگانی</b>\n\nرسانه انتخاب شد. "
 	msgHandleCreatorBroadcastMedia02 = "\nکپشن ندارد؛ رسانه بدون تغییر ارسال می\u200cشود."
@@ -95,7 +95,7 @@ const (
 	msgRestoreBackup02 = "✘ فایل پشتیبان پیدا نشد."
 	msgRestoreBackup03 = "✘ فایل فشرده معتبر نیست."
 	msgRestoreBackup04 = "✘ بازیابی ناموفق بود: "
-	msgRestoreBackup05 = " عملیات بازیابی دیتابیس پایان یافت. اتصال\u200cهای دیتابیس گروه\u200cها در درخواست بعدی دوباره ساخته می\u200cشوند. ✅"
+	msgRestoreBackup05 = "عملیات بازیابی دیتابیس پایان یافت. اتصال\u200cهای دیتابیس گروه\u200cها در درخواست بعدی دوباره ساخته می\u200cشوند. ✅"
 	// CreatorFeatureGuide: پیام‌ها و متن‌های مربوط به این بخش
 	msgCreatorFeatureGuide01 = "<b>📊 راهنمای گزارش و آمار</b>\n\nاین بخش تعداد مالکان فعال و غیرفعال، گروه\u200cهای ثبت\u200cشده، کاربران شناخته\u200cشده و مقصدهای جوین اجباری را از دیتابیس مرکزی می\u200cخواند. سپس آمار تجمیعی اعضا، مدیران، کاربران ویژه و اخطارهای گروه\u200cها را نمایش می\u200cدهد. این صفحه فقط گزارش است و اطلاعات گروه\u200cها را تغییر نمی\u200cدهد."
 	msgCreatorFeatureGuide02 = "<b>🛡️ راهنمای مدیریت امنیت و دسترسی</b>\n\nاین بخش وضعیت فعال یا غیرفعال بودن مالکان و گروه\u200cهای ثبت\u200cشده را نمایش می\u200cدهد. برای فعال\u200cسازی، غیرفعال\u200cسازی یا حذف یک مالک، به «مدیریت گروه\u200cها» بروید. تغییر وضعیت در گزارش رخدادها ثبت می\u200cشود."
@@ -149,33 +149,33 @@ const (
 	msgHandleCreatorFlow07 = "✘ ورودی گروه معتبر نیست. شناسه عددی، @username یا لینک معتبر تلگرام ارسال کنید."
 	msgHandleCreatorFlow08 = "✘ گروه از تلگرام دریافت نشد. شناسه یا لینک را بررسی کنید و مطمئن شوید ربات به گروه دسترسی دارد و از قبل به آن اضافه شده است."
 	msgHandleCreatorFlow09 = "✘ لینک یا شناسه واردشده متعلق به گروه یا سوپرگروه نیست."
-	msgHandleCreatorFlow10 = " مالک گروه با موفقیت ثبت شد. ✅\n\n👤 شناسه مالک: <code>%d</code>\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n\nدیتابیس و پوشه اختصاصی گروه ساخته شد."
+	msgHandleCreatorFlow10 = "مالک گروه با موفقیت ثبت شد. ✅\n\n👤 شناسه مالک: <code>%d</code>\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n\nدیتابیس و پوشه اختصاصی گروه ساخته شد."
 	msgHandleCreatorFlow11 = "⏳ منتظر هستیم مالک ثبت\u200cشونده دستور /wolf_register را داخل همان گروه ارسال کند. ابتدا ربات باید در آن گروه ادمین شده باشد."
 	msgHandleCreatorFlow12 = "✘ جستجو با خطا مواجه شد."
 	msgHandleCreatorFlow13 = "🔍 <b>نتیجه جستجوی مالکان</b>"
 	msgHandleCreatorFlow14 = "✘ مالک با این شناسه یا یوزرنیم پیدا نشد. شناسه عددی یا @username ثبت\u200cشده را ارسال کنید."
 	msgHandleCreatorFlow15 = "✘ مالک پیدا نشد یا تغییر وضعیت انجام نشد."
-	msgHandleCreatorFlow16 = " دسترسی مالک با شناسه <code>%d</code> %s. ✅"
+	msgHandleCreatorFlow16 = "دسترسی مالک با شناسه <code>%d</code> %s. ✅"
 	msgHandleCreatorFlow17 = "حذف"
 	msgHandleCreatorFlow18 = "حذف لغو شد."
 	msgHandleCreatorFlow19 = "✘ مالک پیدا نشد یا حذف انجام نشد."
-	msgHandleCreatorFlow20 = " رکورد مالک <code>%d</code> حذف شد. دیتابیس گروه برای جلوگیری از حذف ناخواسته اطلاعات، باقی می\u200cماند. ✅"
+	msgHandleCreatorFlow20 = "رکورد مالک <code>%d</code> حذف شد. دیتابیس گروه برای جلوگیری از حذف ناخواسته اطلاعات، باقی می\u200cماند. ✅"
 	msgHandleCreatorFlow21 = "✘ این کانال یا گروه در فهرست جوین اجباری پیدا نشد. شناسه، یوزرنیم یا لینک مقصد ثبت\u200cشده را بررسی کنید."
 	msgHandleCreatorFlow22 = "✘ لینک دعوت خصوصی معتبر مانند https://t.me/+... یا https://t.me/joinchat/... ارسال کنید."
 	msgHandleCreatorFlow23 = "✘ مقصد پیدا نشد یا حذف آن ناموفق بود."
-	msgHandleCreatorFlow24 = " مقصد از فهرست جوین اجباری حذف شد. ✅"
+	msgHandleCreatorFlow24 = "مقصد از فهرست جوین اجباری حذف شد. ✅"
 	msgHandleCreatorFlow25 = "✘ کاربر پیدا نشد. شناسه عددی یا @username کاربری را بفرستید که قبلاً ربات را /start کرده باشد."
 	msgHandleCreatorFlow26 = "✘ دریافت مقصدهای فعال ناموفق بود."
 	msgHandleCreatorFlow27 = "هیچ مقصد فعالی برای جوین اجباری ثبت نشده است."
 	msgHandleCreatorFlow28 = "<b>🔎 نتیجه بررسی عضویت کاربر %d</b>"
 	msgHandleCreatorFlow29 = "\n\n%s: ⚠️ بررسی ناموفق"
 	msgHandleCreatorFlow30 = "⛔ عضو نیست"
-	msgHandleCreatorFlow31 = " عضو است ✅"
+	msgHandleCreatorFlow31 = "عضو است ✅"
 	msgHandleCreatorFlow32 = "فعال"
 	msgHandleCreatorFlow33 = "غیرفعال"
 	msgHandleCreatorFlow34 = "برای فعال\u200cکردن «فعال» و برای غیرفعال\u200cکردن «غیرفعال» را ارسال کنید."
 	msgHandleCreatorFlow35 = "✘ تغییر وضعیت جوین اجباری ناموفق بود."
-	msgHandleCreatorFlow36 = " جوین اجباری برای تمام مقصدهای ثبت\u200cشده ✅"
+	msgHandleCreatorFlow36 = "جوین اجباری برای تمام مقصدهای ثبت\u200cشده ✅"
 	// ChatInputErrorMessage: پیام‌ها و متن‌های مربوط به این بخش
 	msgChatInputErrorMessage01 = "🔒 لینک دعوت خصوصی به\u200cتنهایی شناسه مقصد را در اختیار Bot API قرار نمی\u200cدهد. برای مقصد خصوصی، ربات را ادمین کنید و شناسه عددی یا لینک پیام خصوصی آن به\u200cشکل https://t.me/c/... را بفرستید."
 	msgChatInputErrorMessage02 = "✘ مقصد از تلگرام شناسایی نشد. شناسه عددی، @username، لینک عمومی یا لینک پیام خصوصی https://t.me/c/... را بررسی کنید و مطمئن شوید ربات به مقصد دسترسی دارد."
@@ -188,13 +188,13 @@ const (
 	msgPersistMandatoryChat01 = "✘ ذخیره مقصد ناموفق بود. ممکن است این مقصد قبلاً ثبت شده باشد یا شناسه قبلی وجود نداشته باشد."
 	msgPersistMandatoryChat02 = "به فهرست جوین اجباری اضافه شد"
 	msgPersistMandatoryChat03 = "با مقصد جدید جایگزین شد"
-	msgPersistMandatoryChat04 = " مقصد %s. ✅\n\n🏷 عنوان: <b>%s</b>\n🆔 شناسه: <code>%d</code>\nنوع: %s"
+	msgPersistMandatoryChat04 = "مقصد %s. ✅\n\n🏷 عنوان: <b>%s</b>\n🆔 شناسه: <code>%d</code>\nنوع: %s"
 	// RegisterPrivateGroupFromGroup: پیام‌ها و متن‌های مربوط به این بخش
 	msgRegisterPrivateGroupFromGroup01 = "این دستور باید داخل گروه خصوصی موردنظر ارسال شود."
 	msgRegisterPrivateGroupFromGroup02 = "در حال حاضر ثبت گروه خصوصی در انتظار تکمیل نیست."
 	msgRegisterPrivateGroupFromGroup03 = "✘ اطلاعات مالک در فرایند ثبت معتبر نیست. سازنده باید عملیات ثبت را دوباره آغاز کند."
 	msgRegisterPrivateGroupFromGroup04 = "⛔ فقط همان مالک گروهی که برای ثبت انتخاب شده است می\u200cتواند این دستور را اجرا کند."
-	msgRegisterPrivateGroupFromGroup05 = " این گروه با موفقیت برای شما در Wolf Security ثبت شد. ✅\n\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n👤 شناسه مالک: <code>%d</code>"
+	msgRegisterPrivateGroupFromGroup05 = "این گروه با موفقیت برای شما در Wolf Security ثبت شد. ✅\n\n🏷 نام گروه: <b>%s</b>\n🆔 شناسه گروه: <code>%d</code>\n👤 شناسه مالک: <code>%d</code>"
 	// HandleGroupOwnerButton: پیام‌ها و متن‌های مربوط به این بخش
 	// SendOwnerSection: پیام‌ها و متن‌های مربوط به این بخش
 	// OwnerActionPrompt: پیام‌ها و متن‌های مربوط به این بخش
@@ -211,7 +211,7 @@ const (
 			// SendGroupCommandGuide: پیام‌ها و متن‌های مربوط به این بخش
 		// Global: پیام‌ها و متن‌های مربوط به این بخش
 	msgGlobal02 = "<b>📖 راهنمای پنل سازنده Wolf Security</b>\n\n👥 <b>مدیریت گروه\u200cها:</b> ثبت مالک، فهرست، جستجو، فعال\u200cسازی، غیرفعال\u200cسازی و حذف مالک.\n📢 <b>جوین اجباری:</b> افزودن/ویرایش/حذف کانال یا گروه و بررسی عضویت.\n📊 <b>گزارش و آمار:</b> آمار مالکان، گروه\u200cها و اطلاعات تجمیعی گروه\u200cها.\n📣 <b>پیام همگانی:</b> ارسال متن یا رسانه برای مالکان فعال؛ قبل از ارسال پیش\u200cنمایش و تأیید نمایش داده می\u200cشود.\n🛡️ <b>امنیت و دسترسی:</b> مشاهده وضعیت مالکان و وضعیت دسترسی آن\u200cها.\n🖥️ <b>مدیریت سرور:</b> مشاهده CPU، RAM، دیسک، Goroutine و اتصال MySQL.\n📜 <b>گزارش رخدادها:</b> مشاهده آخرین تغییرات و عملیات ثبت\u200cشده.\n💾 <b>پشتیبان\u200cگیری:</b> ساخت نسخه پشتیبان و بازیابی پس از تأیید.\n⚙️ <b>تنظیمات عمومی:</b> فعال یا غیرفعال کردن حالت تعمیرات.\n\nدر تمام فرم\u200cها از دکمه «بازگشت به مرحله قبل» استفاده کنید. برای لغو کامل فرم می\u200cتوانید /cancel بفرستید."
-	msgGlobal03 = "<b>📖 راهنمای مدیریت گروه\u200cها</b>\n\n➕ <b>ثبت مالک جدید:</b> شناسه عددی یا @username مالک را وارد کنید؛ سپس گروه را با شناسه، یوزرنیم عمومی یا لینک عمومی معرفی کنید. برای لینک دعوت خصوصی، مالک باید ربات را به گروه اضافه کند، ادمین کند و /wolf_register را در همان گروه بفرستد.\n📋 <b>فهرست مالکان:</b> نمایش اطلاعات مالک، گروه و وضعیت فعال\u200cبودن.\n🔍 <b>جستجوی مالک:</b> جستجو با شناسه، یوزرنیم، نام یا عنوان گروه.\n <b>فعال\u200cسازی / غیرفعال\u200cسازی:</b> تغییر دسترسی مالک به پنل. ✅\n🗑 <b>حذف مالک:</b> حذف رکورد مالک؛ دیتابیس گروه برای نگهداری اطلاعات باقی می\u200cماند.\n\nربات باید در گروه مالک، ادمین و دارای مجوزهای لازم باشد."
+	msgGlobal03 = "<b>📖 راهنمای مدیریت گروه\u200cها</b>\n\n➕ <b>ثبت مالک جدید:</b> شناسه عددی یا @username مالک را وارد کنید؛ سپس گروه را با شناسه، یوزرنیم عمومی یا لینک عمومی معرفی کنید. برای لینک دعوت خصوصی، مالک باید ربات را به گروه اضافه کند، ادمین کند و /wolf_register را در همان گروه بفرستد.\n📋 <b>فهرست مالکان:</b> نمایش اطلاعات مالک، گروه و وضعیت فعال\u200cبودن.\n🔍 <b>جستجوی مالک:</b> جستجو با شناسه، یوزرنیم، نام یا عنوان گروه.\n<b>فعال\u200cسازی / غیرفعال\u200cسازی:</b> تغییر دسترسی مالک به پنل. ✅\n🗑 <b>حذف مالک:</b> حذف رکورد مالک؛ دیتابیس گروه برای نگهداری اطلاعات باقی می\u200cماند.\n\nربات باید در گروه مالک، ادمین و دارای مجوزهای لازم باشد."
 	msgGlobal04 = "<b>📖 راهنمای جوین اجباری</b>\n\n📣 افزودن کانال یا 👥 افزودن گروه: شناسه عددی، @username عمومی یا لینک عمومی/پیام را وارد کنید. سپس در صورت درخواست، لینک دعوت مقصد را ثبت کنید.\n✏️ تغییر مقصد: ابتدا مقصد فعلی و سپس مقصد جدید را معرفی کنید.\n🗑 حذف مقصد: شناسه، یوزرنیم یا لینک مقصد را ارسال کنید.\n🔎 بررسی عضویت: شناسه عددی یا یوزرنیم کاربری که قبلاً با ربات تعامل داشته است.\n🔔 وضعیت جوین اجباری: مشاهده وضعیت فعال/غیرفعال.\n\nبرای بررسی عضویت، ربات باید در کانال یا گروه مقصد دسترسی ادمین داشته باشد. لینک دعوت خصوصی به\u200cتنهایی شناسه مقصد را مشخص نمی\u200cکند."
 	msgGlobal05 = "<b>📖 راهنمای ابزارهای سازنده</b>\n\n📊 گزارش و آمار: اعداد از دیتابیس مرکزی و دیتابیس گروه\u200cهای ثبت\u200cشده محاسبه می\u200cشوند.\n🛡️ امنیت و دسترسی: فهرست مالکان فعال و غیرفعال را نشان می\u200cدهد؛ تغییر وضعیت از مدیریت گروه\u200cها انجام می\u200cشود.\n🖥️ مدیریت سرور: اطلاعات منابع سرور و وضعیت اتصال MySQL را نمایش می\u200cدهد.\n📜 گزارش رخدادها: رویدادهای مرکزی و آخرین عملیات ثبت\u200cشده در گروه\u200cها را نشان می\u200cدهد.\n\nاین بخش\u200cها فقط اطلاعات را نمایش می\u200cدهند و دکمه بازگشت شما را به پنل سازنده برمی\u200cگرداند."
 	msgGlobal06 = "<b>📖 راهنمای پیام همگانی</b>\n\n۱. متن، عکس، ویدئو یا فایل را ارسال کنید.\n۲. ربات پیش\u200cنمایش می\u200cسازد.\n۳. با «ارسال همگانی» پیام برای مالکان فعال ارسال می\u200cشود.\n۴. با «لغو ارسال» عملیات لغو می\u200cشود.\n\nارسال با محدودیت سرعت انجام می\u200cشود. کاربرانی که ربات را مسدود کرده\u200cاند یا امکان دریافت پیام ندارند در شمار ناموفق\u200cها قرار می\u200cگیرند."
@@ -268,25 +268,25 @@ const (
 	// MessageUserBanned: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageUserBanned01 = "🚫 کاربر «%s» با موفقیت از گروه مسدود شد."
 	// MessageUserUnbanned: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageUserUnbanned01 = " کاربر «%s» با موفقیت رفع مسدودی شد. ✅"
+	msgMessageUserUnbanned01 = "کاربر «%s» با موفقیت رفع مسدودی شد. ✅"
 	// MessageUserMuted: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageUserMuted01 = "🔇 محدودیت ارسال پیام برای کاربر «%s» با موفقیت اعمال شد."
 	// MessageUserUnmuted: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageUserUnmuted01 = " محدودیت سکوت کاربر «%s» با موفقیت لغو شد و دسترسی\u200cهای پیشین او بازیابی شدند. ✅"
+	msgMessageUserUnmuted01 = "محدودیت سکوت کاربر «%s» با موفقیت لغو شد و دسترسی\u200cهای پیشین او بازیابی شدند. ✅"
 	// MessageTemporaryBan: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageTemporaryBan01 = "🚫 کاربر «%s» به مدت %s دقیقه از گروه مسدود شد.\n⏰ زمان رفع خودکار مسدودی: %s"
 	// MessageTemporaryMute: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageTemporaryMute01 = "🔇 محدودیت ارسال پیام برای کاربر «%s» به مدت %s دقیقه اعمال شد.\n⏰ زمان رفع خودکار سکوت: %s"
 	// MessageAdminAdded: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageAdminAdded01 = " کاربر «%s» با شناسه %s به مدیران ربات این گروه افزوده شد. ✅"
+	msgMessageAdminAdded01 = "کاربر «%s» با شناسه %s به مدیران ربات این گروه افزوده شد. ✅"
 	// MessageAdminRemoved: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageAdminRemoved01 = " دسترسی مدیریتی ربات برای کاربر «%s» با موفقیت لغو شد. ✅"
+	msgMessageAdminRemoved01 = "دسترسی مدیریتی ربات برای کاربر «%s» با موفقیت لغو شد. ✅"
 	// MessageSpecialAdded: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageSpecialAdded01 = "⭐ کاربر «%s» به فهرست کاربران ویژه افزوده شد.\n⏳ اعتبار: %s"
 	// MessageSpecialRemoved: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageSpecialRemoved01 = " وضعیت ویژه کاربر «%s» با موفقیت لغو شد. ✅"
+	msgMessageSpecialRemoved01 = "وضعیت ویژه کاربر «%s» با موفقیت لغو شد. ✅"
 	// MessageWarningsCleared: پیام‌ها و متن‌های مربوط به این بخش
-	msgMessageWarningsCleared01 = " تعداد %s اخطار از سوابق کاربر «%s» حذف شد. ✅"
+	msgMessageWarningsCleared01 = "تعداد %s اخطار از سوابق کاربر «%s» حذف شد. ✅"
 	// MessageWarningAdded: پیام‌ها و متن‌های مربوط به این بخش
 	msgMessageWarningAdded01 = "⚠️ برای کاربر «%s» یک اخطار ثبت شد.\n📝 علت: %s\n🔢 تعداد اخطارهای ثبت\u200cشده: %s"
 	// Global: پیام‌ها و متن‌های مربوط به این بخش
@@ -301,7 +301,7 @@ const (
 	msgGlobal43 = "⚙️ تنظیمات عمومی ربات"
 	msgGlobal44 = "بازگشت به پنل سازنده ⤷"
 	msgGlobal45 = "بازگشت به مرحله قبل ⤷"
-	msgGlobal46 = " ارسال همگانی ✅"
+	msgGlobal46 = "ارسال همگانی ✅"
 	msgGlobal47 = "✘ لغو ارسال"
 	msgGlobal48 = "🟢 فعال\u200cسازی تعمیرات"
 	msgGlobal49 = "🔴 غیرفعال\u200cسازی تعمیرات"
@@ -310,7 +310,7 @@ const (
 	msgGlobal52 = "➕ ثبت مالک جدید"
 	msgGlobal53 = "📋 فهرست مالکان"
 	msgGlobal54 = "🔍 جستجوی مالک"
-	msgGlobal55 = " فعال\u200cسازی مالک ✅"
+	msgGlobal55 = "فعال\u200cسازی مالک ✅"
 	msgGlobal56 = "⛔ غیرفعال\u200cسازی مالک"
 	msgGlobal57 = "🗑 حذف مالک"
 	msgGlobal58 = "📣 افزودن کانال"
@@ -319,7 +319,7 @@ const (
 	msgGlobal61 = "🗑 حذف مقصد"
 	msgGlobal62 = "🔎 بررسی عضویت"
 	msgGlobal63 = "🔔 وضعیت جوین اجباری"
-	msgGlobal64 = " تایید عضویت ✅"
+	msgGlobal64 = "تایید عضویت ✅"
 	msgGlobal80 = "📖 راهنمای پنل سازنده"
 	msgGlobal81 = "📖 راهنمای مدیریت گروه\u200cها"
 	msgGlobal82 = "📖 راهنمای عضویت اجباری"
@@ -353,7 +353,7 @@ const (
 	msgSendMandatoryJoinPrompt01 = "⚡ پس از عضویت در تمام کانال\u200cها و گروه\u200cهای بالا، عضویت خود را بررسی کنید."
 	// HandleMandatoryJoinConfirm: پیام‌ها و متن‌های مربوط به این بخش
 	msgHandleMandatoryJoinConfirm01 = "⚠️ بررسی عضویت ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید."
-	msgHandleMandatoryJoinConfirm02 = " عضویت شما در تمام مقصدهای اجباری تأیید شد. ✅"
+	msgHandleMandatoryJoinConfirm02 = "عضویت شما در تمام مقصدهای اجباری تأیید شد. ✅"
 )
 
 const (
