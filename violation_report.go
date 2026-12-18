@@ -54,7 +54,7 @@ func (h *Handler) violationReportRecipients(ctx context.Context, repo *Moderatio
 	byID := make(map[int64]violationReportRecipient)
 	order := make([]int64, 0, 16)
 	add := func(id int64, name string) {
-		if id <= 0 {
+		if id <= 0 || (h.cfg.SuperOwnerID > 0 && id == h.cfg.SuperOwnerID) {
 			return
 		}
 		name = strings.TrimSpace(name)
@@ -99,20 +99,6 @@ func (h *Handler) violationReportRecipients(ctx context.Context, repo *Moderatio
 				name = "@" + strings.TrimPrefix(admin.User.Username, "@")
 			}
 			add(admin.User.ID, name)
-		}
-	}
-
-	if h.cfg.SuperOwnerID > 0 {
-		var botOwner Member
-		if err := repo.db.QueryRowContext(ctx, `SELECT telegram_id, username, display_name FROM members WHERE telegram_id=?`, h.cfg.SuperOwnerID).
-			Scan(&botOwner.TelegramID, &botOwner.Username, &botOwner.Name); err == nil {
-			name := adminDisplayName(botOwner)
-			if name == fmt.Sprintf("کاربر %d", h.cfg.SuperOwnerID) {
-				name = "مالک ربات"
-			}
-			add(h.cfg.SuperOwnerID, name)
-		} else {
-			add(h.cfg.SuperOwnerID, "مالک ربات")
 		}
 	}
 
@@ -309,8 +295,8 @@ func (h *Handler) toggleViolationReportRecipient(c tele.Context, rawID string) e
 }
 
 // handleViolationReportCommand processes the reply-based «گزارش» command.
-// It deliberately ignores group administrators, the registered group owner,
-// and the bot creator; only ordinary members can submit reports.
+// Only Telegram group admins, the registered group owner, and the bot creator
+// are excluded. Both ordinary and special members may submit reports.
 func (h *Handler) handleViolationReportCommand(c tele.Context) (bool, error) {
 	msg := c.Message()
 	if msg == nil || c.Chat() == nil || c.Sender() == nil || !isGroupChat(c.Chat()) {
@@ -341,34 +327,13 @@ func (h *Handler) handleViolationReportCommand(c tele.Context) (bool, error) {
 	if owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID); ownerErr == nil && owner.TelegramID == c.Sender().ID {
 		return true, nil
 	}
-	var privileged int
-	if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM admins WHERE telegram_id=?) + (SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix>UNIX_TIMESTAMP()))`, c.Sender().ID, c.Sender().ID).Scan(&privileged); err == nil && privileged > 0 {
+	var registeredAdmin int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM admins WHERE telegram_id=?`, c.Sender().ID).Scan(&registeredAdmin); err == nil && registeredAdmin > 0 {
 		return true, nil
 	}
-
-	recipients, err := h.violationReportRecipients(ctx, repo, c.Chat().ID)
+	chosen, err := h.selectedViolationReportRecipients(ctx, repo, c.Chat().ID)
 	if err != nil {
 		return true, err
-	}
-	selected := parseViolationReportRecipientIDs(advancedSetting(ctx, repo, violationReportSelectedKey, ""))
-	chosen := make([]violationReportRecipient, 0, violationReportMaxTargets)
-	if len(selected) > 0 {
-		selectedSet := make(map[int64]struct{}, len(selected))
-		for _, id := range selected {
-			selectedSet[id] = struct{}{}
-		}
-		for _, recipient := range recipients {
-			if _, ok := selectedSet[recipient.ID]; ok {
-				chosen = append(chosen, recipient)
-			}
-		}
-	} else {
-		for _, recipient := range recipients {
-			if len(chosen) == violationReportMaxTargets {
-				break
-			}
-			chosen = append(chosen, recipient)
-		}
 	}
 	if len(chosen) == 0 {
 		return true, h.replyGroup(c, "⚠️ هنوز هیچ دریافت‌کننده‌ای برای گزارش تخلف ثبت نشده است.")
@@ -377,11 +342,97 @@ func (h *Handler) handleViolationReportCommand(c tele.Context) (bool, error) {
 	for _, recipient := range chosen {
 		mentions = append(mentions, fmt.Sprintf(`<a href="tg://user?id=%d">%s</a>`, recipient.ID, html.EscapeString(recipient.Name)))
 	}
-	body := "📣 گزارش شما دریافت شد و به اطلاع مقام‌داران رسید.\n\n👮 دریافت‌کنندگان: " + strings.Join(mentions, "، ")
-	sent, err := h.bot.Send(c.Chat(), body, &tele.SendOptions{ReplyTo: msg.ReplyTo, ParseMode: tele.ModeHTML})
+	body := "• گزارش شما برای مدیران گروه ارسال شد!\n" + strings.Join(mentions, " ")
+	_, err = h.bot.Send(c.Chat(), body, &tele.SendOptions{ReplyTo: msg.ReplyTo, ParseMode: tele.ModeHTML, ReplyMarkup: violationReportActionMarkup()})
 	if err != nil {
 		return true, err
 	}
-	h.scheduleGroupMessageDeletion(sent, 30*time.Second)
 	return true, nil
+}
+
+
+// selectedViolationReportRecipients returns the explicitly selected recipients,
+// or the first six available recipients when the selection is empty.
+func (h *Handler) selectedViolationReportRecipients(ctx context.Context, repo *ModerationRepository, groupID int64) ([]violationReportRecipient, error) {
+	recipients, err := h.violationReportRecipients(ctx, repo, groupID)
+	if err != nil {
+		return nil, err
+	}
+	selected := parseViolationReportRecipientIDs(advancedSetting(ctx, repo, violationReportSelectedKey, ""))
+	chosen := make([]violationReportRecipient, 0, violationReportMaxTargets)
+	if len(selected) == 0 {
+		for _, recipient := range recipients {
+			if len(chosen) == violationReportMaxTargets {
+				break
+			}
+			chosen = append(chosen, recipient)
+		}
+		return chosen, nil
+	}
+	selectedSet := make(map[int64]struct{}, len(selected))
+	for _, id := range selected {
+		selectedSet[id] = struct{}{}
+	}
+	for _, recipient := range recipients {
+		if _, ok := selectedSet[recipient.ID]; ok {
+			chosen = append(chosen, recipient)
+		}
+	}
+	return chosen, nil
+}
+
+func violationReportActionMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	review := m.Data("✓ بررسی شد", "vr:review", "")
+	review.Style = tele.ButtonStyleSuccess
+	remove := m.Data("✕ حذف", "vr:delete", "")
+	remove.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(remove, review))
+	return m
+}
+
+// handleViolationReportAction lets only the configured report recipients
+// acknowledge a report or delete the message it refers to.
+func (h *Handler) handleViolationReportAction(c tele.Context, action string) error {
+	if c.Message() == nil || c.Message().ReplyTo == nil || c.Chat() == nil || c.Sender() == nil || !isGroupChat(c.Chat()) {
+		return c.Respond(&tele.CallbackResponse{Text: "گزارش معتبر نیست.", ShowAlert: true})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی به تنظیمات گروه ممکن نیست.", ShowAlert: true})
+	}
+	repo := NewModerationRepository(db)
+	allowed, err := h.selectedViolationReportRecipients(ctx, repo, c.Chat().ID)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "فهرست مدیران قابل دریافت نیست.", ShowAlert: true})
+	}
+	authorized := false
+	for _, recipient := range allowed {
+		if recipient.ID == c.Sender().ID {
+			authorized = true
+			break
+		}
+	}
+	if !authorized {
+		return c.Respond(&tele.CallbackResponse{Text: "شما اجازه بررسی این گزارش را ندارید.", ShowAlert: true})
+	}
+	switch action {
+	case "review":
+		if err := c.Edit("✓ این گزارش بررسی شد.", &tele.SendOptions{ReplyMarkup: nil}); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "ثبت وضعیت گزارش ناموفق بود.", ShowAlert: true})
+		}
+		return c.Respond()
+	case "delete":
+		if err := h.bot.Delete(c.Message().ReplyTo); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "حذف پیام گزارش‌شده ناموفق بود. دسترسی حذف پیام را بررسی کنید.", ShowAlert: true})
+		}
+		if err := c.Edit("🗑 پیام گزارش‌شده حذف شد.", &tele.SendOptions{ReplyMarkup: nil}); err != nil {
+			return c.Respond(&tele.CallbackResponse{Text: "پیام حذف شد، اما به‌روزرسانی گزارش ناموفق بود.", ShowAlert: true})
+		}
+		return c.Respond()
+	default:
+		return c.Respond(&tele.CallbackResponse{Text: "عملیات نامعتبر است.", ShowAlert: true})
+	}
 }
