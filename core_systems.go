@@ -138,6 +138,9 @@ func (s *BanSystem) Kick(ctx context.Context, req CoreRequest) error {
 	if s.handler == nil || s.handler.bot == nil {
 		return errors.New("core systems are not initialized")
 	}
+	if err := s.handler.authorizeModerationTarget(ctx, req.GroupID, req.ActorID, req.Target.TelegramID); err != nil {
+		return err
+	}
 	if err := s.handler.ensureTargetCanBeModerated(req.GroupID, req.Target.TelegramID); err != nil {
 		return err
 	}
@@ -273,6 +276,12 @@ type WarningSystem struct{ handler *Handler }
 
 func (s *WarningSystem) Add(ctx context.Context, req CoreRequest) (int, error) {
 	if err := validateCoreRequest(req); err != nil {
+		return 0, err
+	}
+	if s.handler == nil {
+		return 0, errors.New("core systems are not initialized")
+	}
+	if err := s.handler.authorizeModerationTarget(ctx, req.GroupID, req.ActorID, req.Target.TelegramID); err != nil {
 		return 0, err
 	}
 	repo, err := (coreService{s.handler}).repository(ctx, req.GroupID)
