@@ -61,7 +61,8 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			matched = true
 		case fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "اخطار":
 			matched = true
-		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute"):
+		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute") ||
+			strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip"):
 			matched = true
 		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns"):
 			matched = true
@@ -483,20 +484,28 @@ func (h *Handler) applyGuideWarning(ctx context.Context, c tele.Context, repo *M
 	if err != nil { return h.replyGroup(c, "❌ ثبت اخطار ناموفق بود: "+html.EscapeString(err.Error())) }
 	limit, parseErr := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultWarningCount)))
 	if parseErr != nil || limit < 1 { limit = defaultWarningCount }
+
+	muteAfterEach := advancedSettingOn(ctx, repo, warningMuteAfterEachEnabledKey)
+	muteEach := func() string {
+		if !muteAfterEach { return "" }
+		minutes, e := strconv.Atoi(advancedSetting(ctx, repo, warningMuteAfterEachMinutesKey, strconv.Itoa(defaultWarningMuteAfterEachMinutes)))
+		if e != nil || minutes < 1 || minutes > maxWarningMuteAfterEachMinutes { minutes = defaultWarningMuteAfterEachMinutes }
+		muteReq := req
+		muteReq.Duration = time.Duration(minutes)*time.Minute
+		if _, muteErr := h.CoreSystems().TemporaryMute.MuteFor(ctx, muteReq); muteErr != nil {
+			return "\n⚠️ سکوت موقت پس از اخطار اجرا نشد: " + html.EscapeString(muteErr.Error())
+		}
+		return "\n🔇 سکوت موقت پس از اخطار اعمال شد."
+	}
 	if count < limit {
 		response := fmt.Sprintf("⚠️ به %s اخطار داده شد.\nتعداد اخطارها: %s از %s", htmlEscapeMember(target), persianDigits(strconv.Itoa(count)), persianDigits(strconv.Itoa(limit)))
-		if advancedSettingOn(ctx, repo, warningMuteAfterEachEnabledKey) {
-			minutes, e := strconv.Atoi(advancedSetting(ctx, repo, warningMuteAfterEachMinutesKey, strconv.Itoa(defaultWarningMuteAfterEachMinutes)))
-			if e != nil || minutes < 1 || minutes > maxWarningMuteAfterEachMinutes { minutes = defaultWarningMuteAfterEachMinutes }
-			req.Duration = time.Duration(minutes)*time.Minute
-			if _, muteErr := h.CoreSystems().TemporaryMute.MuteFor(ctx, req); muteErr == nil {
-				response += "\n🔇 سکوت موقت پس از اخطار اعمال شد."
-			}
-		}
+		response += muteEach()
 		return h.replyGroup(c, response)
 	}
+
+	mode := advancedSetting(ctx, repo, warningModeSettingKey, "")
 	var punishment string
-	switch advancedSetting(ctx, repo, warningModeSettingKey, "") {
+	switch mode {
 	case "kick":
 		punishment, err = h.CoreSystems().Ban.Ban(ctx, req)
 	case "permanent_mute":
@@ -512,8 +521,12 @@ func (h *Handler) applyGuideWarning(ctx context.Context, c tele.Context, repo *M
 	if err != nil {
 		return h.replyGroup(c, fmt.Sprintf("⚠️ سقف اخطارها تکمیل شد، اما مجازات اجرا نشد: %s", html.EscapeString(err.Error())))
 	}
-	if advancedSetting(ctx, repo, warningModeSettingKey, "") != "" {
-		_, _ = h.CoreSystems().Warnings.Clear(ctx, c.Chat().ID, target.TelegramID)
+	if mode == "kick" || mode == "permanent_mute" || mode == "temporary_mute" {
+		if _, clearErr := h.CoreSystems().Warnings.Clear(ctx, c.Chat().ID, target.TelegramID); clearErr != nil && h.log != nil {
+			h.log.Error("clear warnings after threshold punishment", "group_id", c.Chat().ID, "user_id", target.TelegramID, "error", clearErr)
+		}
+	} else {
+		punishment += muteEach()
 	}
 	return h.replyGroup(c, fmt.Sprintf("🚨 سقف %s اخطار برای %s تکمیل شد.\n%s", persianDigits(strconv.Itoa(limit)), htmlEscapeMember(target), punishment))
 }
