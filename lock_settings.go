@@ -17,10 +17,10 @@ import (
 
 // Group panel navigation is inline so it stays attached to the panel message.
 const (
-	groupPanelLists    = "📋 لیست‌ها"
-	groupPanelLocks    = "🔒 قفل‌ها"
-	groupPanelAdvanced = "⚙️ تنظیمات پیشرفته"
-	groupPanelHelp     = "📖 راهنما"
+	groupPanelLists    = "لیست‌ها"
+	groupPanelLocks    = "قفل‌ها"
+	groupPanelAdvanced = "تنظیمات پیشرفته"
+	groupPanelHelp     = "راهنما"
 	groupPanelClose    = "✖️ بستن"
 )
 
