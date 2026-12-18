@@ -148,7 +148,11 @@ func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMark
 		b.Style = tele.ButtonStylePrimary
 		return b
 	}
-	buttonRows := groupGuideButtonRows(children)\n\tif len(path) == 0 {\n\t\tbuttonRows = groupGuideHomeButtonRows(children)\n\t}\n\tfor _, entries := range buttonRows {
+	buttonRows := groupGuideButtonRows(children)
+	if len(path) == 0 {
+		buttonRows = groupGuideHomeButtonRows(children)
+	}
+	for _, entries := range buttonRows {
 		buttons := make([]tele.Btn, 0, len(entries))
 		for _, entry := range entries {
 			buttons = append(buttons, button(entry))
