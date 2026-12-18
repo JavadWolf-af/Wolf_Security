@@ -152,7 +152,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	goodbye.Style = tele.ButtonStylePrimary
 	textLimit.Style = tele.ButtonStylePrimary
 	violationReport.Style = tele.ButtonStylePrimary
-	back := m.Data("بازگشت ⤷", "ga:advanced:back", "")
+	back := m.Data("بازگشت ⤷", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(
 		m.Row(welcome, goodbye),
@@ -446,7 +446,7 @@ func temporaryMediaInfoMarkup(label string, active bool) *tele.ReplyMarkup {
 	} else {
 		toggle.Style = tele.ButtonStylePrimary
 	}
-	back := m.Data("بازگشت ⤷", "ga:back", "")
+	back := m.Data("بازگشت ⤷", "ga:advanced:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(toggle), m.Row(back))
 	return m
