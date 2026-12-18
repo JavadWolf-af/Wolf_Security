@@ -207,11 +207,11 @@ func warningSettingsMarkup(count int, mode string, temporaryMuteMinutes int, mut
 	kickStyle, permanentMuteStyle, temporaryMuteStyle := tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
 	switch mode {
 	case "kick":
-		kickLabel, kickStyle = kickLabel + "✅", tele.ButtonStyleSuccess
+		kickLabel, kickStyle = kickLabel + " ✅", tele.ButtonStyleSuccess
 	case "permanent_mute":
-		permanentMuteLabel, permanentMuteStyle = permanentMuteLabel + "✅", tele.ButtonStyleSuccess
+		permanentMuteLabel, permanentMuteStyle = permanentMuteLabel + " ✅", tele.ButtonStyleSuccess
 	case "temporary_mute":
-		temporaryMuteLabel, temporaryMuteStyle = temporaryMuteLabel + "✅", tele.ButtonStyleSuccess
+		temporaryMuteLabel, temporaryMuteStyle = temporaryMuteLabel + " ✅", tele.ButtonStyleSuccess
 	}
 	kick := m.Data(kickLabel, "ga:warnings:mode:kick", "")
 	kick.Style = kickStyle
@@ -722,7 +722,7 @@ func managerRestrictionsMarkup(ctx context.Context, repo *ModerationRepository) 
 	for _, option := range managerRestrictionOptions {
 		label := "دسترسی به " + option.Label + " : ✘"
 		if advancedSettingOn(ctx, repo, managerRestrictionSettingKey(option.Key)) {
-			label = "دسترسی به " + option.Label + ": ✅"
+			label = "دسترسی به " + option.Label + " : ✅"
 		}
 		button := m.Data(label, "ga:feature-lock:toggle:"+option.Key, "")
 		button.Style = tele.ButtonStylePrimary
