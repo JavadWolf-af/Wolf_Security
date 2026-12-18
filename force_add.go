@@ -140,7 +140,7 @@ func forceAddMarkup(ctx context.Context, repo *ModerationRepository) *tele.Reply
 	deletePlus := m.Data("➕", "ga:forceadd:delete-time:1", "")
 	deleteValue := m.Data(persianDigits(strconv.Itoa(deleteMinutes))+" دقیقه", "ga:forceadd:delete-time:noop", "")
 	deleteMinus := m.Data("➖", "ga:forceadd:delete-time:-1", "")
-	deletePlus.Style, deleteValue.Style, deleteMinus.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary, tele.ButtonStylePrimary
+	
 
 	back := m.Data("بازگشت ⤷", "ga:forceadd:back", "")
 	back.Style = tele.ButtonStyleDanger
