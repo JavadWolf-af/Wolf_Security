@@ -603,6 +603,7 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 // The original message is copied so captions, entities and media stay intact.
 func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
+		if blocked, err := h.enforceGroupOwnerSilence(c); blocked || err != nil { return err }
 		h.trackGroupCleanupMessage(c)
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
@@ -646,6 +647,7 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 
 func (h *Handler) handleCreatorDocument(c tele.Context) error {
 	if isGroupChat(c.Chat()) {
+		if blocked, err := h.enforceGroupOwnerSilence(c); blocked || err != nil { return err }
 		h.trackGroupCleanupMessage(c)
 		blocked, err := h.handleGroupIdentityVerification(c)
 		if blocked || err != nil { return err }
