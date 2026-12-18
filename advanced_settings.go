@@ -106,9 +106,36 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, forceAddEnabledKey) {
 		lines = append(lines, "├ ادد اجباری : فعال")
 	}
-	body := "〽️ <b>تنظیمات پیشرفته :</b>"
-	if len(lines) > 0 {
-		body += "\n" + strings.Join(lines, "\n")
+	// wrapAdvancedSettingsLine keeps the original words intact while limiting each
+// visible line so Telegram can render a narrower message bubble on mobile.
+func wrapAdvancedSettingsLine(line string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return line
+	}
+	words := strings.Fields(line)
+	var wrapped []string
+	current := ""
+	for _, word := range words {
+		candidate := word
+		if current != "" {
+			candidate = current + " " + word
+		}
+		if current != "" && len([]rune(candidate)) > maxRunes {
+			wrapped = append(wrapped, current)
+			current = "  " + word
+			continue
+		}
+		current = candidate
+	}
+	if current != "" {
+		wrapped = append(wrapped, current)
+	}
+	return strings.Join(wrapped, "\n")
+}
+
+body := "〽️ <b>تنظیمات\nپیشرفته :</b>"
+	for _, line := range lines {
+		body += "\n" + wrapAdvancedSettingsLine(line, 14)
 	}
 	return c.Edit(body, &tele.SendOptions{ParseMode: tele.ModeHTML, ReplyMarkup: advancedSettingsMarkup(ctx, repo)})
 }
