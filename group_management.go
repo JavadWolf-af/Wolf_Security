@@ -353,6 +353,10 @@ func (h *Handler) resolveKnownGroupUsername(
 		}
 	}
 
+	if member, err := repo.FindBotOwnerByUsername(ctx, username); err == nil {
+		return member, nil
+	}
+
 	if h.owners != nil {
 		if user, err := h.owners.FindBotUserByUsername(ctx, username); err == nil {
 			member := Member{
