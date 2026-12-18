@@ -65,10 +65,22 @@ func (r *ModerationRepository) AddBotOwner(ctx context.Context, member Member, a
 	if err := ensureGroupAccessTables(ctx, r.db); err != nil {
 		return err
 	}
+	if err := r.UpsertMember(ctx, member); err != nil {
+		return err
+	}
 	_, err := r.db.ExecContext(ctx, `INSERT INTO group_bot_owners (telegram_id, username, display_name, added_by)
 		VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE username=VALUES(username), display_name=VALUES(display_name), added_by=VALUES(added_by)`,
 		member.TelegramID, strings.TrimPrefix(member.Username, "@"), member.Name, actorID)
 	return err
+}
+
+func (r *ModerationRepository) FindBotOwnerByUsername(ctx context.Context, username string) (Member, error) {
+	if err := ensureGroupAccessTables(ctx, r.db); err != nil {
+		return Member{}, err
+	}
+	var member Member
+	err := r.db.QueryRowContext(ctx, `SELECT telegram_id, username, display_name FROM group_bot_owners WHERE LOWER(username)=LOWER(?) LIMIT 1`, strings.TrimPrefix(strings.TrimSpace(username), "@")).Scan(&member.TelegramID, &member.Username, &member.Name)
+	return member, err
 }
 
 func (r *ModerationRepository) RemoveBotOwner(ctx context.Context, userID int64) error {
