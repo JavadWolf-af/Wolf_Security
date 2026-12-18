@@ -129,8 +129,23 @@ func (s *BanSystem) Ban(ctx context.Context, req CoreRequest) (string, error) {
 	return s.handler.applyBan(ctx, req.GroupID, repo, req.ActorID, coreActorRole(req.ActorRole), req.Target, 0)
 }
 
-// Kick removes a member without retaining a ban. Telegram implements this as
-// a ban followed immediately by an unban, allowing the user to rejoin.
+// Unban removes a group-local block and cancels any pending automatic unban.
+func (s *BanSystem) Unban(ctx context.Context, req CoreRequest) error {
+	if err := validateCoreRequest(req); err != nil { return err }
+	if s.handler == nil || s.handler.bot == nil { return errors.New("core systems are not initialized") }
+	if err := s.handler.authorizeModerationTarget(ctx, req.GroupID, req.ActorID, req.Target.TelegramID); err != nil { return err }
+	if err := s.handler.bot.Unban(&tele.Chat{ID:req.GroupID}, &tele.User{ID:req.Target.TelegramID}, true); err != nil {
+		return fmt.Errorf("unban member: %w", err)
+	}
+	repo, err := (coreService{s.handler}).repository(ctx, req.GroupID)
+	if err != nil { return err }
+	if err := repo.CancelSchedule(ctx, "unban", req.Target.TelegramID); err != nil { return err }
+	action := "unban"
+	if strings.EqualFold(strings.TrimSpace(req.Reason), "unkick") { action = "unkick" }
+	return repo.Log(ctx, LogEntry{ActorID:req.ActorID, ActorRole:coreActorRole(req.ActorRole), Action:action, TargetID:req.Target.TelegramID, Username:req.Target.Username, Details:strings.TrimSpace(req.Reason)})
+}
+
+// Kick removes a member and retains the group-local block until UnKick.
 func (s *BanSystem) Kick(ctx context.Context, req CoreRequest) error {
 	if err := validateCoreRequest(req); err != nil {
 		return err
@@ -149,9 +164,8 @@ func (s *BanSystem) Kick(ctx context.Context, req CoreRequest) error {
 	if err := s.handler.bot.Ban(chat, &tele.ChatMember{User: user, RestrictedUntil: tele.Forever()}); err != nil {
 		return fmt.Errorf("kick member: ban request failed: %w", err)
 	}
-	if err := s.handler.bot.Unban(chat, user, true); err != nil {
-		return fmt.Errorf("member was banned but could not be immediately unbanned: %w", err)
-	}
+	// The guide defines Kick as a group block-list operation: the user is
+	// removed and cannot rejoin until UnKick. Do not immediately unban here.
 	repo, err := (coreService{s.handler}).repository(ctx, req.GroupID)
 	if err != nil {
 		return err
@@ -309,6 +323,15 @@ func (s *SpecialMemberSystem) List(ctx context.Context, groupID int64, limit int
 	return repo.ListSpecial(ctx, limit)
 }
 
+// Clear removes all active and expired special-member registrations for a group.
+func (s *SpecialMemberSystem) Clear(ctx context.Context, groupID int64) (int64, error) {
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil { return 0, err }
+	result, err := repo.db.ExecContext(ctx, "DELETE FROM special_members")
+	if err != nil { return 0, err }
+	return result.RowsAffected()
+}
+
 func (s *SpecialMemberSystem) IsSpecial(ctx context.Context, groupID, userID int64) (bool, error) {
 	if userID <= 0 {
 		return false, errors.New("special member Telegram ID must be positive")
@@ -326,6 +349,36 @@ func (s *SpecialMemberSystem) IsSpecial(ctx context.Context, groupID, userID int
 // WarningSystem provides group-scoped warning operations independent of any
 // command or panel. Existing warning storage remains the source of truth.
 type WarningSystem struct{ handler *Handler }
+
+type WarningSummary struct {
+	UserID      int64
+	Username    string
+	DisplayName string
+	Count       int
+}
+
+func (s *WarningSystem) List(ctx context.Context, groupID int64) ([]WarningSummary, error) {
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil { return nil, err }
+	rows, err := repo.db.QueryContext(ctx, "SELECT user_id, username, display_name, COUNT(*) FROM warnings GROUP BY user_id, username, display_name ORDER BY COUNT(*) DESC, user_id ASC LIMIT 100")
+	if err != nil { return nil, err }
+	defer rows.Close()
+	result := make([]WarningSummary, 0)
+	for rows.Next() {
+		var item WarningSummary
+		if err := rows.Scan(&item.UserID, &item.Username, &item.DisplayName, &item.Count); err != nil { return nil, err }
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
+func (s *WarningSystem) ClearAll(ctx context.Context, groupID int64) (int64, error) {
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil { return 0, err }
+	result, err := repo.db.ExecContext(ctx, "DELETE FROM warnings")
+	if err != nil { return 0, err }
+	return result.RowsAffected()
+}
 
 func (s *WarningSystem) Add(ctx context.Context, req CoreRequest) (int, error) {
 	if err := validateCoreRequest(req); err != nil {
@@ -364,6 +417,23 @@ func (s *WarningSystem) Clear(ctx context.Context, groupID, userID int64) (int64
 		return 0, err
 	}
 	return repo.ClearWarnings(ctx, userID)
+}
+
+// RemoveOne deletes the newest warning for a group member, matching the
+// documented single-warning removal command.
+func (s *WarningSystem) RemoveOne(ctx context.Context, groupID, userID int64) (int64, error) {
+	if userID <= 0 {
+		return 0, errors.New("warning target Telegram ID must be positive")
+	}
+	repo, err := (coreService{s.handler}).repository(ctx, groupID)
+	if err != nil {
+		return 0, err
+	}
+	result, err := repo.db.ExecContext(ctx, "DELETE FROM warnings WHERE id=(SELECT id FROM (SELECT id FROM warnings WHERE user_id=? ORDER BY id DESC LIMIT 1) AS latest_warning)", userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func (s *WarningSystem) Count(ctx context.Context, groupID, userID int64) (int, error) {
