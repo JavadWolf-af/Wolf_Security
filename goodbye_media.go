@@ -85,7 +85,7 @@ func goodbyeMediaPromptMarkup() *tele.ReplyMarkup {
 	cancel := m.Data("لغو", "ga:goodbye:media:cancel", "")
 	cancel.Style = tele.ButtonStylePrimary
 	back := m.Data("بازگشت ⤷", "ga:goodbye:media:back", "")
-	back.Style = tele.ButtonStylePrimary
+	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(cancel, back))
 	return m
 }
