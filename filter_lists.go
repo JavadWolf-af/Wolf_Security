@@ -594,7 +594,7 @@ func (h *Handler) handleExemptMemberInput(c tele.Context, flow ownerActionFlow, 
 	if err := addExemptMember(ctx, db, member, c.Sender().ID); err != nil {
 		return h.replyGroup(c, "✘ ثبت کاربر معاف ناموفق بود.")
 	}
-	return h.replyGroup(c, memberDisplay(member) + "به فهرست معاف اضافه شد. ✅")
+	return h.replyGroup(c, memberDisplay(member) + " به فهرست معاف اضافه شد. ✅")
 }
 
 func listExemptMembers(ctx context.Context, db *sql.DB, limit int) ([]Member, error) {
