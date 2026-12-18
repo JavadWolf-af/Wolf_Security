@@ -554,7 +554,13 @@ func (h *Handler) handleCreatorFeatureFlowButton(c tele.Context, text string) (b
 	if !ok || flow.Action != "broadcast_confirm" {
 		return false, nil
 	}
-	if text == CreatorBroadcastCancel || text == CreatorBackToPanel {
+	if text == CreatorBackToPanel {
+		// Return to the previous broadcast-input step instead of jumping
+		// directly to the creator dashboard.
+		h.setFeatureFlow(c.Sender().ID, creatorFeatureFlow{Action: "broadcast"})
+		return true, c.Send(msgHandleCreatorFeatureButton04, &tele.SendOptions{ReplyMarkup: CreatorFlowKeyboard()})
+	}
+	if text == CreatorBroadcastCancel {
 		h.clearFeatureFlow(c.Sender().ID)
 		return true, c.Send(msgHandleCreatorFeatureFlowButton01, &tele.SendOptions{ReplyMarkup: CreatorPanel()})
 	}
