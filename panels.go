@@ -48,6 +48,7 @@ type Handler struct {
 	forceAddRoleCache      map[string]forceAddRoleCacheEntry
 	burstMu               sync.Mutex
 	burstWindows          map[string]burstWindow
+	core                  *CoreSystems
 }
 
 func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupStore, logger *slog.Logger) {
@@ -61,7 +62,9 @@ func Register(b *tele.Bot, cfg Config, owners *OwnerRepository, groups *GroupSto
 		forceAddPromptAt:       make(map[string]time.Time),
 		forceAddRoleCache:      make(map[string]forceAddRoleCacheEntry),
 		burstWindows:           make(map[string]burstWindow),
+		core:                   nil,
 	}
+	h.core = NewCoreSystems(h)
 	b.Handle("/start", h.start)
 	b.Handle("/wolf_register", h.registerPrivateGroupFromGroup)
 	b.Handle(tele.OnText, h.panelButton)
