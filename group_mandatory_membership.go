@@ -43,7 +43,7 @@ func (h *Handler) showGroupMandatoryMembership(c tele.Context) error {
 func groupMandatoryMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	active := advancedSettingOn(ctx, repo, groupMandatoryEnabledKey)
-	toggleLabel := "قفل عضویت اجباری : ❌"
+	toggleLabel := "قفل عضویت اجباری : ✘"
 	toggleStyle := tele.ButtonStylePrimary
 	if active {
 		toggleLabel = "قفل عضویت اجباری : ✅"
