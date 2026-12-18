@@ -66,7 +66,7 @@ func goodbyeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	label := "➕ افزودن رسانه"
 	if hasMedia {
-		label = "✅ افزودن رسانه"
+		label = " افزودن رسانه ✅"
 	}
 	add := m.Data(label, "ga:goodbye:media:add", "")
 	if hasMedia {
@@ -74,7 +74,7 @@ func goodbyeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	} else {
 		add.Style = tele.ButtonStylePrimary
 	}
-	back := m.Data("⮜ بازگشت", "ga:goodbye:media:settings:back", "")
+	back := m.Data("بازگشت ⤷", "ga:goodbye:media:settings:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(add), m.Row(back))
 	return m
@@ -84,7 +84,7 @@ func goodbyeMediaPromptMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	cancel := m.Data("لغو", "ga:goodbye:media:cancel", "")
 	cancel.Style = tele.ButtonStyleDanger
-	back := m.Data("⮜ بازگشت", "ga:goodbye:media:back", "")
+	back := m.Data("بازگشت ⤷", "ga:goodbye:media:back", "")
 	back.Style = tele.ButtonStylePrimary
 	m.Inline(m.Row(cancel, back))
 	return m
@@ -185,7 +185,7 @@ func (h *Handler) handleGoodbyeMediaInput(c tele.Context) (bool, error) {
 	h.scheduleGroupMessageDeletion(c.Message(), time.Millisecond)
 
 	// Keep the confirmation only momentarily; the goodbye preview follows it.
-	confirmation, err := h.bot.Send(c.Chat(), "✅ رسانه خداحافظی با موفقیت ذخیره شد.")
+	confirmation, err := h.bot.Send(c.Chat(), " رسانه خداحافظی با موفقیت ذخیره شد. ✅")
 	if err != nil {
 		return true, err
 	}
@@ -348,7 +348,7 @@ func goodbyeIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	button := m.Data("✘ خداحافظی", "ga:goodbye:intro:enable", "")
 	button.Style = tele.ButtonStylePrimary
-	back := m.Data("⮜ بازگشت", "ga:goodbye:intro:back", "")
+	back := m.Data("بازگشت ⤷", "ga:goodbye:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(button), m.Row(back))
 	return m
@@ -403,19 +403,19 @@ func (h *Handler) disableGoodbye(c tele.Context) error {
 
 func goodbyeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	toggle := m.Data("✅ خداحافظی", "ga:goodbye:toggle", "")
+	toggle := m.Data(" خداحافظی ✅", "ga:goodbye:toggle", "")
 	toggle.Style = tele.ButtonStyleSuccess
 	editLabel, editStyle := "✏️ تنظیم پیام خداحافظی", tele.ButtonStylePrimary
-	if hasMedia { editLabel, editStyle = "✅ تنظیم پیام خداحافظی", tele.ButtonStyleSuccess }
+	if hasMedia { editLabel, editStyle = " تنظیم پیام خداحافظی ✅", tele.ButtonStyleSuccess }
 	edit := m.Data(editLabel, "ga:goodbye:media:open", "")
 	edit.Style = editStyle
 	preview := m.Data("👁 مشاهده پیام خداحافظی", "ga:goodbye:preview", "")
 	preview.Style = tele.ButtonStylePrimary
 	autoLabel, autoStyle := "✘ حذف خودکار خداحافظی: غیرفعال", tele.ButtonStylePrimary
-	if autoDeleteEnabled { autoLabel, autoStyle = "✅ حذف خودکار خداحافظی: فعال", tele.ButtonStyleSuccess }
+	if autoDeleteEnabled { autoLabel, autoStyle = " حذف خودکار خداحافظی: فعال ✅", tele.ButtonStyleSuccess }
 	auto := m.Data(autoLabel, "ga:goodbye:auto-delete:toggle", "")
 	auto.Style = autoStyle
-	back := m.Data("⮜ بازگشت", "ga:goodbye:intro:back", "")
+	back := m.Data("بازگشت ⤷", "ga:goodbye:intro:back", "")
 	back.Style = tele.ButtonStyleDanger
 	if autoDeleteEnabled {
 		timeButton := m.Data("⏱ زمان حذف: "+formatGoodbyeAutoDeleteDuration(autoDeleteSeconds), "ga:goodbye:auto-delete:noop", "")
