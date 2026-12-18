@@ -101,7 +101,7 @@ func (h *Handler) showForceAdd(c tele.Context) error {
 
 func forceAddIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	toggle := m.Data("🔒 قفل اد اجباری : ❌", "ga:forceadd:toggle", "")
+	toggle := m.Data("🔒 قفل اد اجباری : ✘", "ga:forceadd:toggle", "")
 	toggle.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:forceadd:back", "")
 	back.Style = tele.ButtonStyleDanger
@@ -112,7 +112,7 @@ func forceAddIntroMarkup() *tele.ReplyMarkup {
 func forceAddMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	active := advancedSettingOn(ctx, repo, forceAddEnabledKey)
-	label, style := "🔒 قفل اد اجباری : ❌", tele.ButtonStylePrimary
+	label, style := "🔒 قفل اد اجباری : ✘", tele.ButtonStylePrimary
 	if active {
 		label, style = "🔒 قفل اد اجباری : ✅", tele.ButtonStyleSuccess
 	}
