@@ -399,7 +399,7 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if err := h.authorizeGroupPanel(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 			return h.replyGroup(c, "⚠️ این پنل مال شما نیست و شما نمی‌توانید آن را مدیریت کنید.")
 		}
-         return c.Send("\u2009\u2009\u2009• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
+         return c.Send("\u2009\u2009\u2009\u2009\u2009\u2009\u2009\u2009• لطفاً بخش مورد نظر را انتخاب کنید:", &tele.SendOptions{ReplyMarkup: groupPanelInline()})
 	}
 	if blocked, err := h.enforceBurstProtection(c); blocked || err != nil {
 		return err
