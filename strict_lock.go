@@ -115,11 +115,11 @@ func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, muteM
 	}
 	report := m.Data("زمان حذف پیام گزارش ربات: "+persianDigits(strconv.Itoa(reportMinutes))+" دقیقه", "ga:strict:noop", "")
 	report.Style = tele.ButtonStylePrimary
-	minusMore := m.Data("<<", "ga:strict:report-time:-10", "")
-	minus := m.Data("<", "ga:strict:report-time:-1", "")
-	plus := m.Data(">", "ga:strict:report-time:1", "")
-	plusMore := m.Data(">>", "ga:strict:report-time:10", "")
-	back := m.Data("◀ بازگشت", "ga:strict:back", "")
+	minusMore := m.Data("❮❮", "ga:strict:report-time:-10", "")
+	minus := m.Data("❮", "ga:strict:report-time:-1", "")
+	plus := m.Data("❯", "ga:strict:report-time:1", "")
+	plusMore := m.Data("❯❯", "ga:strict:report-time:10", "")
+	back := m.Data("⮜ بازگشت", "ga:strict:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(report), m.Row(minusMore, minus, plus, plusMore), m.Row(back))
 	m.Inline(rows...)
@@ -128,9 +128,9 @@ func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, muteM
 
 func strictIntroMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	open := m.Data("✖ قفل سخت‌گیرانه", "ga:strict:open", "")
+	open := m.Data("✘ قفل سخت‌گیرانه", "ga:strict:open", "")
 	open.Style = tele.ButtonStylePrimary
-	back := m.Data("◀ بازگشت", "ga:strict:back", "")
+	back := m.Data("⮜ بازگشت", "ga:strict:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(open), m.Row(back))
 	return m
