@@ -266,14 +266,14 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست ویژه را ببینند.")
 			}
-			items, err := repo.ListSpecial(ctx, 100)
+			items, err := h.CoreSystems().SpecialMembers.List(ctx, c.Chat().ID, 100)
 			if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست ویژه ناموفق بود.") }
 			return true, h.replyGroup(c, formatMemberList("⭐ فهرست کاربران ویژه", items))
 		case "اخطار":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست اخطار را ببینند.")
 			}
-			return true, h.replyGroup(c, h.formatWarningList(ctx, repo))
+			return true, h.replyGroup(c, h.formatWarningList(ctx, c.Chat().ID))
 		case "بن":
 			if err := h.authorizeModerationListAccess(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست بن را ندارید.") }
 			return true, h.replyGroup(c, h.formatActiveBanList(ctx, repo))
@@ -319,17 +319,15 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست ویژه را پاکسازی کنند.")
 			}
-			result, err := db.ExecContext(ctx, "DELETE FROM special_members")
+			n, err := h.CoreSystems().SpecialMembers.Clear(ctx, c.Chat().ID)
 			if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست ویژه ناموفق بود.") }
-			n, _ := result.RowsAffected()
 			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست ویژه پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n, 10))))
 		case "اخطار":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست اخطار را پاکسازی کنند.")
 			}
-			result, err := db.ExecContext(ctx, "DELETE FROM warnings")
+			n, err := h.CoreSystems().Warnings.ClearAll(ctx, c.Chat().ID)
 			if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست اخطار ناموفق بود.") }
-			n, _ := result.RowsAffected()
 			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست اخطار پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n, 10))))
 		case "بن":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست بن را ندارید.") }
@@ -349,12 +347,10 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			n,_:=result.RowsAffected(); return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست مدیران پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
 		case "viplist":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست ویژه را ندارید.") }
-			result, err := db.ExecContext(ctx, "DELETE FROM special_members"); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست ویژه ناموفق بود.") }
-			n,_:=result.RowsAffected(); return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست ویژه پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
+			n, err := h.CoreSystems().SpecialMembers.Clear(ctx, c.Chat().ID); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست ویژه ناموفق بود.") }; return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست ویژه پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
 		case "warnlist":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست اخطار را ندارید.") }
-			result, err := db.ExecContext(ctx, "DELETE FROM warnings"); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست اخطار ناموفق بود.") }
-			n,_:=result.RowsAffected(); return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست اخطار پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
+			n, err := h.CoreSystems().Warnings.ClearAll(ctx, c.Chat().ID); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست اخطار ناموفق بود.") }; return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست اخطار پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
 		case "banlist":
 			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست بن را ندارید.") }
 			n, err := h.clearActiveBans(ctx, c, repo); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست بن ناموفق بود: "+html.EscapeString(err.Error())) }
@@ -648,25 +644,18 @@ func (h *Handler) removeGuideWarnings(ctx context.Context, c tele.Context, repo 
 	return h.replyGroup(c, fmt.Sprintf("✅ %s اخطار از %s حذف شد.", persianDigits(strconv.FormatInt(affected,10)), htmlEscapeMember(target)))
 }
 
-func (h *Handler) formatWarningList(ctx context.Context, repo *ModerationRepository) string {
-	rows, err := repo.db.QueryContext(ctx, "SELECT user_id, username, display_name, COUNT(*) FROM warnings GROUP BY user_id, username, display_name ORDER BY COUNT(*) DESC, user_id ASC LIMIT 100")
+func (h *Handler) formatWarningList(ctx context.Context, groupID int64) string {
+	items, err := h.CoreSystems().Warnings.List(ctx, groupID)
 	if err != nil { return "❌ دریافت فهرست اخطار ناموفق بود." }
-	defer rows.Close()
 	var b strings.Builder
 	b.WriteString("⚠️ <b>فهرست اخطارها</b>")
-	n := 0
-	for rows.Next() {
-		var id int64
-		var username, name string
-		var count int
-		if rows.Scan(&id, &username, &name, &count) != nil { return "❌ خواندن فهرست اخطار ناموفق بود." }
-		n++
-		display := strings.TrimSpace(name)
-		if display == "" && username != "" { display = "@"+strings.TrimPrefix(username,"@") }
-		if display == "" { display = strconv.FormatInt(id,10) }
-		fmt.Fprintf(&b, "\n%s. %s — %s اخطار", persianDigits(strconv.Itoa(n)), html.EscapeString(display), persianDigits(strconv.Itoa(count)))
+	if len(items) == 0 { b.WriteString("\nهیچ اخطاری ثبت نشده است."); return b.String() }
+	for i, item := range items {
+		display := strings.TrimSpace(item.DisplayName)
+		if display == "" && item.Username != "" { display = "@" + strings.TrimPrefix(item.Username, "@") }
+		if display == "" { display = strconv.FormatInt(item.UserID, 10) }
+		fmt.Fprintf(&b, "\n%s. %s — %s اخطار", persianDigits(strconv.Itoa(i+1)), html.EscapeString(display), persianDigits(strconv.Itoa(item.Count)))
 	}
-	if n == 0 { b.WriteString("\nهیچ اخطاری ثبت نشده است.") }
 	return b.String()
 }
 
