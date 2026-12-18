@@ -211,6 +211,10 @@ func roleRank(role string) int {
 	}
 }
 
+func canModerateRole(actorRole, targetRole string) bool {
+	return actorRole != targetRole && roleRank(actorRole) > roleRank(targetRole)
+}
+
 func (h *Handler) authorizeRoleManagement(ctx context.Context, groupID, actorID int64) error {
 	role, err := h.groupRole(ctx, groupID, actorID)
 	if err != nil {
@@ -245,7 +249,7 @@ func (h *Handler) authorizeModerationTarget(ctx context.Context, groupID, actorI
 	if err != nil {
 		return err
 	}
-	if roleRank(actorRole) <= roleRank(targetRole) {
+	if !canModerateRole(actorRole, targetRole) {
 		return errors.New("you cannot moderate a member with an equal or higher access level")
 	}
 	return nil
