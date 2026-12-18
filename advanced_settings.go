@@ -661,6 +661,156 @@ func (h *Handler) adjustWelcomeAutoDeleteTime(c tele.Context, delta int) error {
 	return h.showNormalWelcomePanel(c)
 }
 
+const managerRestrictionEnabledKey = "manager_restrictions_enabled"
+
+type managerRestrictionOption struct {
+	Key   string
+	Label string
+}
+
+var managerRestrictionOptions = []managerRestrictionOption{
+	{Key: "ban", Label: "بن"},
+	{Key: "mute", Label: "سکوت"},
+	{Key: "warning", Label: "اخطار"},
+	{Key: "settings", Label: "تنظیمات"},
+	{Key: "cleanup", Label: "پاکسازی"},
+	{Key: "exemption", Label: "معافیت"},
+	{Key: "pin", Label: "سنجاق"},
+	{Key: "bot_link", Label: "لینک ربات"},
+	{Key: "change_bot_link", Label: "تغییر لینک ربات"},
+	{Key: "fun_commands", Label: "دستورات سرگرمی"},
+	{Key: "echo", Label: "دستور بگو (Echo)"},
+	{Key: "special_member", Label: "افزودن عضو ویژه"},
+}
+
+func managerRestrictionSettingKey(option string) string {
+	return "manager_restriction_" + option
+}
+
+func (h *Handler) managerRestrictionRepository(c tele.Context) (context.Context, context.CancelFunc, *ModerationRepository, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	if c.Chat() == nil || c.Sender() == nil {
+		cancel()
+		return nil, nil, nil, errors.New("اطلاعات گروه یا کاربر در دسترس نیست.")
+	}
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		cancel()
+		return nil, nil, nil, errors.New("دسترسی ندارید.")
+	}
+	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
+		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil {
+			cancel()
+			return nil, nil, nil, errors.New("آماده‌سازی تنظیمات گروه ناموفق بود.")
+		}
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		cancel()
+		return nil, nil, nil, errors.New("خطا در دریافت تنظیمات گروه.")
+	}
+	return ctx, cancel, NewModerationRepository(db), nil
+}
+
+func managerRestrictionsMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	masterEnabled := advancedSettingOn(ctx, repo, managerRestrictionEnabledKey)
+	masterLabel := "محدودیت مدیران : ✘"
+	if masterEnabled {
+		masterLabel = "محدودیت مدیران : ✅"
+	}
+	master := m.Data(masterLabel, "ga:feature-lock:master", "")
+	master.Style = tele.ButtonStylePrimary
+	back := m.Data("🔙 بازگشت", "ga:feature-lock:back", "")
+	back.Style = tele.ButtonStyleDanger
+	if !masterEnabled {
+		m.Inline(m.Row(master), m.Row(back))
+		return m
+	}
+
+	rows := make([]tele.Row, 0, len(managerRestrictionOptions)+2)
+	rows = append(rows, m.Row(master))
+	for _, option := range managerRestrictionOptions {
+		label := "دسترسی به " + option.Label + " : ✘"
+		if advancedSettingOn(ctx, repo, managerRestrictionSettingKey(option.Key)) {
+			label = "دسترسی به " + option.Label + " : ✅"
+		}
+		button := m.Data(label, "ga:feature-lock:toggle:"+option.Key, "")
+		button.Style = tele.ButtonStylePrimary
+		rows = append(rows, m.Row(button))
+	}
+	rows = append(rows, m.Row(back))
+	m.Inline(rows...)
+	return m
+}
+
+func (h *Handler) showManagerRestrictions(c tele.Context) error {
+	ctx, cancel, repo, err := h.managerRestrictionRepository(c)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: err.Error(), ShowAlert: true})
+	}
+	defer cancel()
+	body := "• در این بخش می‌توانید محدودیت مدیران را تنظیم نمایید\n\n• این محدودیت‌ها بر روی مالک ربات اعمال نمی‌شود!"
+	return c.Edit(panelWidthText(body), &tele.SendOptions{ReplyMarkup: managerRestrictionsMarkup(ctx, repo)})
+}
+
+func (h *Handler) toggleManagerRestrictionMaster(c tele.Context) error {
+	ctx, cancel, repo, err := h.managerRestrictionRepository(c)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: err.Error(), ShowAlert: true})
+	}
+	defer cancel()
+	value := "on"
+	if advancedSettingOn(ctx, repo, managerRestrictionEnabledKey) {
+		value = "off"
+	}
+	if err := repo.setGroupSetting(ctx, managerRestrictionEnabledKey, value); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود.", ShowAlert: true})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil {
+		return err
+	}
+	return h.showManagerRestrictions(c)
+}
+
+func (h *Handler) toggleManagerRestrictionOption(c tele.Context, optionKey string) error {
+	var option *managerRestrictionOption
+	for i := range managerRestrictionOptions {
+		if managerRestrictionOptions[i].Key == optionKey {
+			option = &managerRestrictionOptions[i]
+			break
+		}
+	}
+	if option == nil {
+		return c.Respond(&tele.CallbackResponse{Text: "گزینه انتخاب‌شده معتبر نیست.", ShowAlert: true})
+	}
+	ctx, cancel, repo, err := h.managerRestrictionRepository(c)
+	if err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: err.Error(), ShowAlert: true})
+	}
+	defer cancel()
+	if !advancedSettingOn(ctx, repo, managerRestrictionEnabledKey) {
+		return c.Respond(&tele.CallbackResponse{Text: "ابتدا محدودیت مدیران را فعال کنید.", ShowAlert: true})
+	}
+	key := managerRestrictionSettingKey(option.Key)
+	enabled := !advancedSettingOn(ctx, repo, key)
+	value := "off"
+	status := "غیرفعال"
+	permission := "می‌توانند"
+	if enabled {
+		value = "on"
+		status = "فعال"
+		permission = "نمی‌توانند"
+	}
+	if err := repo.setGroupSetting(ctx, key, value); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "ذخیره تنظیمات ناموفق بود.", ShowAlert: true})
+	}
+	alert := fmt.Sprintf("• محدودیت مدیران در بخش %s %s شد\n\n──────── ✦ ────────\n\n📁 از این پس مدیران %s از دستورات %s استفاده کنند!", option.Label, status, permission, option.Label)
+	if err := c.Respond(&tele.CallbackResponse{Text: alert, ShowAlert: true}); err != nil {
+		return err
+	}
+	return h.showManagerRestrictions(c)
+}
+
 func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
 	switch {
@@ -749,6 +899,14 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return c.Respond()
 	case data == "ga:burst:back":
 		return h.showAdvancedSettings(c)
+	case data == "ga:placeholder:feature-lock":
+		return h.showManagerRestrictions(c)
+	case data == "ga:feature-lock:master":
+		return h.toggleManagerRestrictionMaster(c)
+	case data == "ga:feature-lock:back":
+		return h.showAdvancedSettings(c)
+	case strings.HasPrefix(data, "ga:feature-lock:toggle:"):
+		return h.toggleManagerRestrictionOption(c, strings.TrimPrefix(data, "ga:feature-lock:toggle:"))
 	case strings.HasPrefix(data, "ga:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
 	case data == "ga:back":
