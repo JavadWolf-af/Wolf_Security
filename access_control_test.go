@@ -42,6 +42,7 @@ func TestCanModerateRoleHierarchy(t *testing.T) {
 		{groupRoleAdmin, groupRoleBotOwner},
 		{groupRoleSpecial, groupRoleAdmin},
 		{groupRoleMember, groupRoleSpecial},
+		{groupRoleSpecial, groupRoleMember},
 		{groupRoleBotOwner, groupRoleBotOwner},
 	}
 	for _, pair := range denied {
