@@ -227,7 +227,7 @@ func autoLockManageMarkup(index int) *tele.ReplyMarkup {
 	times := m.Data("🕒 ویرایش ساعت شروع و پایان", fmt.Sprintf("ga:auto:item:time:%d", index), "")
 	times.Style = tele.ButtonStylePrimary
 	remove := m.Data("🗑 حذف برنامه", fmt.Sprintf("ga:auto:delete:%d", index), "")
-	remove.Style = tele.ButtonStylePrimary
+	remove.Style = tele.ButtonStyleDanger
 	back := m.Data("بازگشت ⤷", "ga:auto:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(mode), m.Row(times), m.Row(remove), m.Row(back))
