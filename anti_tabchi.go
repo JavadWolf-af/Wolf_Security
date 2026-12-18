@@ -65,14 +65,14 @@ func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.Rep
 			label := m.Data("زمان پیام شناسایی : "+persianDigits(strconv.Itoa(seconds))+" ثانیه", "ga:anti-tabchi:identify:noop", "")
 			label.Style = tele.ButtonStylePrimary
 			rows = append(rows, m.Row(label), m.Row(
-				m.Data("<<", "ga:anti-tabchi:identify:-30", ""),
-				m.Data("<", "ga:anti-tabchi:identify:-10", ""),
-				m.Data(">", "ga:anti-tabchi:identify:10", ""),
-				m.Data(">>", "ga:anti-tabchi:identify:30", ""),
+				m.Data("❮❮", "ga:anti-tabchi:identify:-30", ""),
+				m.Data("❮", "ga:anti-tabchi:identify:-10", ""),
+				m.Data("❯", "ga:anti-tabchi:identify:10", ""),
+				m.Data("❯❯", "ga:anti-tabchi:identify:30", ""),
 			))
 		}
 	}
-	back := m.Data("◀ بازگشت", "ga:anti-tabchi:back", "")
+	back := m.Data("⮜ بازگشت", "ga:anti-tabchi:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
