@@ -213,7 +213,15 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 		data = data[:i]
 	}
 	if strings.HasPrefix(data, "vr:") {
-		return h.handleViolationReportAction(c, strings.TrimPrefix(data, "vr:"))
+		parts := strings.Split(data, ":")
+		if len(parts) != 3 {
+			return c.Respond(&tele.CallbackResponse{Text: "گزارش معتبر نیست.", ShowAlert: true})
+		}
+		reportedMessageID, err := strconv.Atoi(parts[2])
+		if err != nil || reportedMessageID <= 0 {
+			return c.Respond(&tele.CallbackResponse{Text: "شناسه پیام گزارش‌شده معتبر نیست.", ShowAlert: true})
+		}
+		return h.handleViolationReportAction(c, parts[1], reportedMessageID)
 	}
 	if strings.HasPrefix(data, "ga:") {
 		return h.handleAdvancedCallback(c, data)
