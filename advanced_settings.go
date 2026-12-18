@@ -159,7 +159,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 func advancedSettingsSecondPageMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	goodbye := m.Data("👋 خداحافظی", "ga:goodbye:open", "")
-	textLimit := m.Data("🔠 قفل طول متن (کاراکتر)", "ga:placeholder:text-limit", "")
+	textLimit := m.Data("🔠 قفل طول متن (کاراکتر)", "ga:text-length:open", "")
 	duplicate := m.Data("🔁 پیام تکراری", "ga:placeholder:duplicate", "")
 	violationReport := m.Data("🚨 گزارش تخلف", "ga:placeholder:violation-report", "")
 	eventChannel := m.Data("🔎 کانال رویداد", "ga:placeholder:event-channel", "")
@@ -903,6 +903,24 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.showAdvancedSettings(c)
 	case strings.HasPrefix(data, "ga:feature-lock:toggle:"):
 		return h.toggleManagerRestrictionOption(c, strings.TrimPrefix(data, "ga:feature-lock:toggle:"))
+	case data == "ga:text-length:open":
+		return h.showTextLengthSettings(c)
+	case data == "ga:text-length:back":
+		return h.showAdvancedSettings(c)
+	case data == "ga:text-length:noop":
+		return c.Respond()
+	case data == "ga:text-length:min:toggle":
+		return h.toggleTextLengthSetting(c, "min")
+	case data == "ga:text-length:max:toggle":
+		return h.toggleTextLengthSetting(c, "max")
+	case strings.HasPrefix(data, "ga:text-length:min:delta:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:text-length:min:delta:"))
+		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "مقدار تغییر معتبر نیست.", ShowAlert: true}) }
+		return h.adjustTextLength(c, "min", delta)
+	case strings.HasPrefix(data, "ga:text-length:max:delta:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:text-length:max:delta:"))
+		if err != nil { return c.Respond(&tele.CallbackResponse{Text: "مقدار تغییر معتبر نیست.", ShowAlert: true}) }
+		return h.adjustTextLength(c, "max", delta)
 	case strings.HasPrefix(data, "ga:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
 	case data == "ga:back":
