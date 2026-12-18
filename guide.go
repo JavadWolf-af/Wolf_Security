@@ -107,6 +107,39 @@ func groupGuideButtonRows(children []groupGuideEntry) [][]groupGuideEntry {
 	return rows
 }
 
+// groupGuideHomeButtonRows keeps the main guide menu in the exact visual order
+// requested for the reference layout. Inner pages use the length-based layout.
+func groupGuideHomeButtonRows(children []groupGuideEntry) [][]groupGuideEntry {
+	byLabel := make(map[string]groupGuideEntry, len(children))
+	for _, entry := range children {
+		byLabel[entry.Path[len(entry.Path)-1]] = entry
+	}
+	layout := [][]string{
+		{"• مدیریت قفل‌ها"},
+		{"• تبچی ها", "• تنظیمی"},
+		{"• مجازات کاربران", "• پنل کاربر"},
+		{"• ارتقا و عزل کاربران"},
+		{"• پاکسازی", "• فیلتر کلمات"},
+		{"• خوش‌ آمدگویی", "• اد اجباری"},
+		{"• آمار فعالیت‌ها", "• عضویت اجباری"},
+		{"• پاسخ خودکار"},
+		{"• سرگرمی و کاربردی"},
+	}
+	rows := make([][]groupGuideEntry, 0, len(layout))
+	for _, labels := range layout {
+		row := make([]groupGuideEntry, 0, len(labels))
+		for _, label := range labels {
+			if entry, ok := byLabel[label]; ok {
+				row = append(row, entry)
+			}
+		}
+		if len(row) > 0 {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
 func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	rows := make([]tele.Row, 0, len(children)+1)
@@ -115,7 +148,7 @@ func groupGuideMarkup(path []string, children []groupGuideEntry) *tele.ReplyMark
 		b.Style = tele.ButtonStylePrimary
 		return b
 	}
-	for _, entries := range groupGuideButtonRows(children) {
+	buttonRows := groupGuideButtonRows(children)\n\tif len(path) == 0 {\n\t\tbuttonRows = groupGuideHomeButtonRows(children)\n\t}\n\tfor _, entries := range buttonRows {
 		buttons := make([]tele.Btn, 0, len(entries))
 		for _, entry := range entries {
 			buttons = append(buttons, button(entry))
