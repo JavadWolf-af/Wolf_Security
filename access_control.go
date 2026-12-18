@@ -227,6 +227,10 @@ func roleRank(role string) int {
 }
 
 func canModerateRole(actorRole, targetRole string) bool {
+	if actorRole != groupRoleSuperOwner && actorRole != groupRoleGroupOwner &&
+		actorRole != groupRoleBotOwner && actorRole != groupRoleAdmin {
+		return false
+	}
 	return actorRole != targetRole && roleRank(actorRole) > roleRank(targetRole)
 }
 
