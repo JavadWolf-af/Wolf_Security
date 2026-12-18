@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"html"
@@ -455,9 +454,7 @@ func (h *Handler) removeGuideWarnings(ctx context.Context, c tele.Context, repo 
 	if all {
 		affected, err = repo.ClearWarnings(ctx, target.TelegramID)
 	} else {
-		result, execErr := repo.db.ExecContext(ctx, "DELETE FROM warnings WHERE id=(SELECT id FROM (SELECT id FROM warnings WHERE user_id=? ORDER BY id DESC LIMIT 1) AS latest_warning)", target.TelegramID)
-		err = execErr
-		if err == nil { affected, err = result.RowsAffected() }
+		affected, err = h.CoreSystems().Warnings.RemoveOne(ctx, c.Chat().ID, target.TelegramID)
 	}
 	if err != nil { return h.replyGroup(c, "❌ حذف اخطار ناموفق بود.") }
 	if affected == 0 { return h.replyGroup(c, "ℹ️ این کاربر اخطاری برای حذف ندارد.") }
@@ -495,5 +492,3 @@ func formatMemberList(title string, items []Member) string {
 	}
 	return b.String()
 }
-
-var _ = sql.ErrNoRows
