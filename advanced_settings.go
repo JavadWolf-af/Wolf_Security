@@ -152,7 +152,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	goodbye.Style = tele.ButtonStylePrimary
 	textLimit.Style = tele.ButtonStylePrimary
 	violationReport.Style = tele.ButtonStylePrimary
-	back := m.Data("بازگشت ⤷", "ga:back", "")
+	back := m.Data("بازگشت ⤷", "ga:advanced:back", "")
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(
 		m.Row(welcome, goodbye),
@@ -924,6 +924,8 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.adjustTextLength(c, "max", delta)
 	case strings.HasPrefix(data, "ga:placeholder:"):
 		return c.Respond(&tele.CallbackResponse{Text: "این دکمه فعلاً فقط طراحی شده است."})
+	case data == "ga:advanced:back":
+		return h.showAdvancedSettings(c)
 	case data == "ga:back":
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
 		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."}) }
