@@ -599,6 +599,7 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 		if blocked || err != nil { return err }
 		if c.Sender() != nil {
 			if handled, err := h.handleWelcomeMediaInput(c); handled { return err }
+			if handled, err := h.handleGoodbyeMediaInput(c); handled { return err }
 		}
 	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
