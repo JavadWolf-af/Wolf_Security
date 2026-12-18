@@ -106,7 +106,7 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	if advancedSettingOn(ctx, repo, forceAddEnabledKey) {
 		lines = append(lines, "├ ادد اجباری : فعال")
 	}
-body := "〽️ <b>تنظیمات پیشرفته :</b>"
+body := "\u200f〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
 	}
