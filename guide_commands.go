@@ -1,0 +1,454 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"html"
+	"strconv"
+	"strings"
+	"time"
+
+	tele "gopkg.in/telebot.v4"
+)
+
+const guideCommandTimeout = 8 * time.Second
+
+// handleGuideModerationCommand connects the documented group commands to the
+// shared moderation engine and the same group_settings rows used by the panel.
+func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
+	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
+		return false, nil
+	}
+	raw := strings.TrimSpace(normalizeTelegramDigits(c.Message().Text))
+	if raw == "" {
+		return false, nil
+	}
+	fields := strings.Fields(raw)
+	command := strings.ToLower(fields[0])
+
+	isSettings := command == "تعداد" || command == "تنظیم" || command == "setwarn"
+	isRole := command == "تنظیم" || command == "حذف" || command == "لیست" || command == "پاکسازی"
+	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
+		command == "حذف" || command == "سکوت" || command == "mute" ||
+		command == "unmute" || command == "silent" || command == "unsilent" ||
+		command == "اخطار" || command == "warn" || command == "حذف"
+	if !isSettings && !isRole && !isModeration {
+		return false, nil
+	}
+
+	// Only claim commands that match an exact documented command prefix.
+	matched := false
+	if len(fields) >= 2 {
+		switch {
+		case fields[0] == "تنظیم" && (fields[1] == "مدیر" || fields[1] == "ویژه"):
+			matched = true
+		case fields[0] == "حذف" && (fields[1] == "مدیر" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "اخراج" || fields[1] == "سیک" || fields[1] == "سکوت" || fields[1] == "اخطار" || fields[1] == "اخطارها"):
+			matched = true
+		case fields[0] == "لیست" && (fields[1] == "مدیران" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "سکوت" || fields[1] == "اخطار"):
+			matched = true
+		case fields[0] == "پاکسازی" && (fields[1] == "لیست"):
+			matched = true
+		case fields[0] == "تعداد" && len(fields) >= 3 && fields[1] == "اخطار":
+			matched = true
+		case fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "اخطار":
+			matched = true
+		case strings.EqualFold(fields[0], "setwarn"):
+			matched = true
+		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent"):
+			matched = true
+		case fields[0] == "بن" || fields[0] == "اخراج" || fields[0] == "سیک" || fields[0] == "سکوت":
+			matched = true
+		}
+	}
+	if !matched {
+		return false, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), guideCommandTimeout)
+	defer cancel()
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return true, h.replyGroup(c, "❌ دسترسی به پایگاه داده گروه ناموفق بود.")
+	}
+	repo := NewModerationRepository(db)
+
+	// Configuration shortcuts never execute a punishment; they only update
+	// the exact setting read by the advanced-settings panel.
+	if (fields[0] == "تعداد" && len(fields) >= 3 && fields[1] == "اخطار") ||
+		strings.EqualFold(fields[0], "setwarn") {
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند تنظیمات اخطار را تغییر دهند.")
+		}
+		value := ""
+		if fields[0] == "تعداد" && len(fields) == 3 && fields[1] == "اخطار" {
+			value = fields[2]
+		} else if len(fields) == 2 {
+			value = fields[1]
+		}
+		count, parseErr := strconv.Atoi(normalizeTelegramDigits(value))
+		if parseErr != nil || count < 1 || count > 100 {
+			return true, h.replyGroup(c, "⚠️ تعداد اخطار باید عددی بین ۱ تا ۱۰۰ باشد.")
+		}
+		if err := repo.setGroupSetting(ctx, warningCountSettingKey, strconv.Itoa(count)); err != nil {
+			return true, h.replyGroup(c, "❌ ذخیره تعداد اخطار ناموفق بود.")
+		}
+		return true, h.replyGroup(c, fmt.Sprintf("✅ تعداد اخطار پیش‌فرض روی %s تنظیم شد.", persianDigits(strconv.Itoa(count))))
+	}
+	if fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "اخطار" {
+		if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند تنظیمات اخطار را تغییر دهند.")
+		}
+		if len(fields) != 3 {
+			return true, h.replyGroup(c, "⚠️ دستور تنظیم اخطار را به شکل «تنظیم اخطار بن» یا «تنظیم اخطار سکوت» وارد کنید.")
+		}
+		var mode string
+		switch fields[2] {
+		case "بن":
+			mode = "kick"
+		case "سکوت":
+			mode = "permanent_mute"
+		default:
+			return true, h.replyGroup(c, "⚠️ حالت مجازات معتبر نیست.")
+		}
+		if err := repo.setGroupSetting(ctx, warningModeSettingKey, mode); err != nil {
+			return true, h.replyGroup(c, "❌ ذخیره حالت اخطار ناموفق بود.")
+		}
+		return true, h.replyGroup(c, "✅ حالت مجازات اخطار با تنظیمات پنل هماهنگ شد.")
+	}
+
+	// Role management is deliberately separate from moderation permissions.
+	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف") && (fields[1] == "مدیر" || fields[1] == "ویژه") {
+		if err := h.authorizeRoleManagement(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+			return true, h.replyGroup(c, "⛔ دسترسی مدیریت مقام‌ها را ندارید.")
+		}
+		target, targetErr := h.resolveGuideTarget(ctx, repo, c)
+		if targetErr != nil {
+			return true, h.replyGroup(c, targetErr.Error())
+		}
+		targetRole, roleErr := h.groupRole(ctx, c.Chat().ID, target.TelegramID)
+		if roleErr != nil {
+			return true, h.replyGroup(c, "❌ بررسی مقام کاربر ناموفق بود.")
+		}
+		actorRole, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+		if roleErr != nil || roleRank(actorRole) <= roleRank(targetRole) {
+			return true, h.replyGroup(c, "⛔ امکان تغییر مقام کاربری با سطح دسترسی برابر یا بالاتر وجود ندارد.")
+		}
+		if fields[1] == "مدیر" {
+			if fields[0] == "تنظیم" {
+				if err := repo.AddAdmin(ctx, target); err != nil {
+					return true, h.replyGroup(c, "❌ ثبت مدیر ناموفق بود.")
+				}
+				return true, h.replyGroup(c, fmt.Sprintf("✅ %s به فهرست مدیران این گروه اضافه شد.", htmlEscapeMember(target)))
+			}
+			if err := repo.RemoveAdmin(ctx, target.TelegramID); err != nil {
+				return true, h.replyGroup(c, "ℹ️ این کاربر در فهرست مدیران ثبت‌شده نبود.")
+			}
+			return true, h.replyGroup(c, fmt.Sprintf("✅ دسترسی مدیر ثبت‌شده از %s گرفته شد.", htmlEscapeMember(target)))
+		}
+		if fields[0] == "تنظیم" {
+			if err := h.CoreSystems().SpecialMembers.Add(ctx, c.Chat().ID, target, nil); err != nil {
+				return true, h.replyGroup(c, "❌ ثبت کاربر ویژه ناموفق بود.")
+			}
+			return true, h.replyGroup(c, fmt.Sprintf("✅ %s به فهرست کاربران ویژه اضافه شد.", htmlEscapeMember(target)))
+		}
+		if err := h.CoreSystems().SpecialMembers.Remove(ctx, c.Chat().ID, target.TelegramID); err != nil {
+			return true, h.replyGroup(c, "ℹ️ این کاربر در فهرست ویژه ثبت نشده است.")
+		}
+		return true, h.replyGroup(c, fmt.Sprintf("✅ دسترسی ویژه از %s گرفته شد.", htmlEscapeMember(target)))
+	}
+
+	// List and bulk-clear commands are restricted to the three owner roles.
+	if len(fields) >= 2 && fields[0] == "لیست" {
+		switch fields[1] {
+		case "مدیران":
+			if err := h.authorizeRoleManagement(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+				return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست مدیران را ندارید.")
+			}
+			items, err := repo.ListAdmins(ctx, 100)
+			if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست مدیران ناموفق بود.") }
+			return true, h.replyGroup(c, formatMemberList("👮 فهرست مدیران", items))
+		case "ویژه":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست ویژه را ببینند.")
+			}
+			items, err := repo.ListSpecial(ctx, 100)
+			if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست ویژه ناموفق بود.") }
+			return true, h.replyGroup(c, formatMemberList("⭐ فهرست کاربران ویژه", items))
+		case "اخطار":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست اخطار را ببینند.")
+			}
+			return true, h.replyGroup(c, h.formatWarningList(ctx, repo))
+		}
+	}
+
+	if len(fields) >= 3 && fields[0] == "پاکسازی" && fields[1] == "لیست" {
+		listName := fields[2]
+		switch listName {
+		case "مدیران":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+				return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست مدیران را ندارید.")
+			}
+			result, err := db.ExecContext(ctx, "DELETE FROM admins")
+			if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست مدیران ناموفق بود.") }
+			n, _ := result.RowsAffected()
+			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست مدیران پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n, 10))))
+		case "ویژه":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست ویژه را پاکسازی کنند.")
+			}
+			result, err := db.ExecContext(ctx, "DELETE FROM special_members")
+			if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست ویژه ناموفق بود.") }
+			n, _ := result.RowsAffected()
+			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست ویژه پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n, 10))))
+		case "اخطار":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست اخطار را پاکسازی کنند.")
+			}
+			result, err := db.ExecContext(ctx, "DELETE FROM warnings")
+			if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست اخطار ناموفق بود.") }
+			n, _ := result.RowsAffected()
+			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست اخطار پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n, 10))))
+		}
+	}
+
+	// Direct moderation commands use CoreSystems, not independent Telegram
+	// implementations. Target selection supports reply, numeric ID and known @username.
+	switch fields[0] {
+	case "بن", "اخراج", "سیک", "سکوت", "mute", "silent", "warn", "اخطار", "حذف":
+		return h.runGuideDirectCommand(ctx, c, repo, fields)
+	}
+	return false, nil
+}
+
+func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationRepository, c tele.Context) (Member, error) {
+	msg := c.Message()
+	if msg != nil && msg.ReplyTo != nil && msg.ReplyTo.Sender != nil {
+		u := msg.ReplyTo.Sender
+		if u.IsBot || u.ID <= 0 {
+			return Member{}, errors.New("⚠️ هدف انتخاب‌شده معتبر نیست.")
+		}
+		member := Member{TelegramID:u.ID, Username:u.Username, Name:strings.TrimSpace(u.FirstName+" "+u.LastName)}
+		_ = repo.UpsertMember(ctx, member)
+		return member, nil
+	}
+	fields := strings.Fields(strings.TrimSpace(normalizeTelegramDigits(msg.Text)))
+	if len(fields) < 2 {
+		return Member{}, errors.New("⚠️ روی پیام کاربر ریپلای کنید یا شناسه عددی/username او را پس از دستور بنویسید.")
+	}
+	// The first two tokens are command words for multi-word Persian commands.
+	index := 1
+	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف" || fields[0] == "لیست") {
+		index = 2
+	}
+	if index >= len(fields) {
+		return Member{}, errors.New("⚠️ هدف کاربر مشخص نشده است.")
+	}
+	token := strings.TrimSpace(fields[index])
+	if strings.HasPrefix(token, "@") { token = strings.TrimPrefix(token, "@") }
+	if id, err := strconv.ParseInt(token, 10, 64); err == nil && id > 0 {
+		member, findErr := repo.FindMemberByID(ctx, id)
+		if findErr != nil { member = Member{TelegramID:id} }
+		return member, nil
+	}
+	member, err := h.resolveKnownGroupUsername(ctx, repo, c.Chat().ID, token)
+	if err != nil {
+		return Member{}, errors.New("⚠️ کاربر پیدا نشد؛ username فقط برای کاربری قابل شناسایی است که قبلاً در گروه دیده شده یا با ربات تعامل کرده باشد.")
+	}
+	return member, nil
+}
+
+func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, repo *ModerationRepository, fields []string) (bool, error) {
+	cmd := fields[0]
+	// Resolve multi-word removal commands separately so their action is not confused with "حذف اخطار".
+	if cmd == "حذف" {
+		if len(fields) < 2 { return false, nil }
+		switch fields[1] {
+		case "بن", "اخراج", "سیک", "سکوت", "اخطار", "اخطارها":
+			target, err := h.resolveGuideTarget(ctx, repo, c)
+			if err != nil { return true, h.replyGroup(c, err.Error()) }
+			if fields[1] == "اخطار" || fields[1] == "اخطارها" {
+				return true, h.removeGuideWarnings(ctx, c, repo, target, fields[1] == "اخطارها")
+			}
+			return true, h.unapplyGuideModeration(ctx, c, repo, target, fields[1])
+		default:
+			return false, nil
+		}
+	}
+	if cmd == "warn" || cmd == "اخطار" {
+		target, err := h.resolveGuideTarget(ctx, repo, c)
+		if err != nil { return true, h.replyGroup(c, err.Error()) }
+		return true, h.applyGuideWarning(ctx, c, repo, target)
+	}
+	if cmd == "بن" || cmd == "اخراج" || cmd == "سیک" {
+		target, err := h.resolveGuideTarget(ctx, repo, c)
+		if err != nil { return true, h.replyGroup(c, err.Error()) }
+		role, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+		if roleErr != nil { return true, h.replyGroup(c, "❌ بررسی مجوز شما ناموفق بود.") }
+		req := CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:role, Target:target}
+		var response string
+		if cmd == "سیک" || cmd == "اخراج" {
+			if err := h.CoreSystems().Ban.Kick(ctx, req); err != nil { return true, h.replyGroup(c, "❌ اجرای اخراج ناموفق بود: "+html.EscapeString(err.Error())) }
+			response = fmt.Sprintf("✅ %s از گروه اخراج شد.", htmlEscapeMember(target))
+		} else {
+			response, err = h.CoreSystems().Ban.Ban(ctx, req)
+			if err != nil { return true, h.replyGroup(c, "❌ اجرای بن ناموفق بود: "+html.EscapeString(err.Error())) }
+		}
+		return true, h.replyGroup(c, response)
+	}
+	if cmd == "سکوت" || strings.EqualFold(cmd, "mute") || strings.EqualFold(cmd, "silent") {
+		target, err := h.resolveGuideTarget(ctx, repo, c)
+		if err != nil { return true, h.replyGroup(c, err.Error()) }
+		role, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+		if roleErr != nil { return true, h.replyGroup(c, "❌ بررسی مجوز شما ناموفق بود.") }
+		req := CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:role, Target:target}
+		var response string
+		if len(fields) == 1 || fields[0] == "silent" {
+			response, err = h.CoreSystems().Mute.Mute(ctx, req)
+		} else {
+			duration, parseErr := parseGuideDuration(fields[1:])
+			if parseErr != nil { return true, h.replyGroup(c, parseErr.Error()) }
+			req.Duration = duration
+			response, err = h.CoreSystems().TemporaryMute.MuteFor(ctx, req)
+		}
+		if err != nil { return true, h.replyGroup(c, "❌ اجرای سکوت ناموفق بود: "+html.EscapeString(err.Error())) }
+		return true, h.replyGroup(c, response)
+	}
+	return false, nil
+}
+
+func parseGuideDuration(fields []string) (time.Duration, error) {
+	if len(fields) < 1 || len(fields) > 2 {
+		return 0, errors.New("⚠️ مدت سکوت را به شکل «سکوت ۵» یا «سکوت ۵ h» وارد کنید.")
+	}
+	n, err := strconv.Atoi(normalizeTelegramDigits(fields[0]))
+	if err != nil || n < 1 { return 0, errors.New("⚠️ مدت سکوت باید عددی مثبت باشد.") }
+	unit := "m"
+	if len(fields) == 2 { unit = strings.ToLower(fields[1]) }
+	switch unit {
+	case "m", "دقیقه": return time.Duration(n)*time.Minute, nil
+	case "h", "ساعت": return time.Duration(n)*time.Hour, nil
+	case "d", "روز": return time.Duration(n)*24*time.Hour, nil
+	case "w", "هفته": return time.Duration(n)*7*24*time.Hour, nil
+	default: return 0, errors.New("⚠️ واحد زمان باید m، h، d یا w باشد.")
+	}
+}
+
+func (h *Handler) unapplyGuideModeration(ctx context.Context, c tele.Context, repo *ModerationRepository, target Member, kind string) error {
+	actorRole, err := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+	if err != nil { return h.replyGroup(c, "❌ بررسی مجوز شما ناموفق بود.") }
+	req := CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:actorRole, Target:target}
+	if kind == "سکوت" {
+		response, unmuteErr := h.CoreSystems().Mute.Unmute(ctx, req)
+		if unmuteErr != nil { return h.replyGroup(c, "❌ رفع سکوت ناموفق بود: "+html.EscapeString(unmuteErr.Error())) }
+		return h.replyGroup(c, response)
+	}
+	if err := h.authorizeModerationTarget(ctx, c.Chat().ID, c.Sender().ID, target.TelegramID); err != nil {
+		return h.replyGroup(c, "⛔ اجازه رفع محدودیت این کاربر را ندارید.")
+	}
+	if err := h.bot.Unban(c.Chat(), &tele.User{ID:target.TelegramID}, true); err != nil {
+		return h.replyGroup(c, "❌ رفع مسدودی ناموفق بود: "+html.EscapeString(err.Error()))
+	}
+	if err := repo.CancelSchedule(ctx, "unban", target.TelegramID); err != nil {
+		return h.replyGroup(c, "❌ حذف زمان‌بندی رفع بن ناموفق بود.")
+	}
+	_ = repo.Log(ctx, LogEntry{ActorID:c.Sender().ID, ActorRole:actorRole, Action:"unban", TargetID:target.TelegramID, Username:target.Username, Details:"guide command "+kind})
+	return h.replyGroup(c, fmt.Sprintf("✅ %s رفع مسدودی شد.", htmlEscapeMember(target)))
+}
+
+func (h *Handler) applyGuideWarning(ctx context.Context, c tele.Context, repo *ModerationRepository, target Member) error {
+	role, err := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+	if err != nil { return h.replyGroup(c, "❌ بررسی مجوز شما ناموفق بود.") }
+	req := CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:role, Target:target, Reason:"اخطار دستی"}
+	count, err := h.CoreSystems().Warnings.Add(ctx, req)
+	if err != nil { return h.replyGroup(c, "❌ ثبت اخطار ناموفق بود: "+html.EscapeString(err.Error())) }
+	limit, parseErr := strconv.Atoi(advancedSetting(ctx, repo, warningCountSettingKey, strconv.Itoa(defaultWarningCount)))
+	if parseErr != nil || limit < 1 { limit = defaultWarningCount }
+	if count < limit {
+		response := fmt.Sprintf("⚠️ به %s اخطار داده شد.\nتعداد اخطارها: %s از %s", htmlEscapeMember(target), persianDigits(strconv.Itoa(count)), persianDigits(strconv.Itoa(limit)))
+		if advancedSettingOn(ctx, repo, warningMuteAfterEachEnabledKey) {
+			minutes, e := strconv.Atoi(advancedSetting(ctx, repo, warningMuteAfterEachMinutesKey, strconv.Itoa(defaultWarningMuteAfterEachMinutes)))
+			if e != nil || minutes < 1 || minutes > maxWarningMuteAfterEachMinutes { minutes = defaultWarningMuteAfterEachMinutes }
+			req.Duration = time.Duration(minutes)*time.Minute
+			if _, muteErr := h.CoreSystems().TemporaryMute.MuteFor(ctx, req); muteErr == nil {
+				response += "\n🔇 سکوت موقت پس از اخطار اعمال شد."
+			}
+		}
+		return h.replyGroup(c, response)
+	}
+	var punishment string
+	switch advancedSetting(ctx, repo, warningModeSettingKey, "") {
+	case "kick":
+		punishment, err = h.CoreSystems().Ban.Ban(ctx, req)
+	case "permanent_mute":
+		punishment, err = h.CoreSystems().Mute.Mute(ctx, req)
+	case "temporary_mute":
+		minutes, e := strconv.Atoi(advancedSetting(ctx, repo, warningTemporaryMuteMinutesSettingKey, strconv.Itoa(defaultWarningTemporaryMuteMinutes)))
+		if e != nil || minutes < 1 || minutes > maxWarningTemporaryMuteMinutes { minutes = defaultWarningTemporaryMuteMinutes }
+		req.Duration = time.Duration(minutes)*time.Minute
+		punishment, err = h.CoreSystems().TemporaryMute.MuteFor(ctx, req)
+	default:
+		punishment = "برای اجرای مجازات، حالت اخطار را در تنظیمات پنل انتخاب کنید."
+	}
+	if err != nil {
+		return h.replyGroup(c, fmt.Sprintf("⚠️ سقف اخطارها تکمیل شد، اما مجازات اجرا نشد: %s", html.EscapeString(err.Error())))
+	}
+	if advancedSetting(ctx, repo, warningModeSettingKey, "") != "" {
+		_, _ = h.CoreSystems().Warnings.Clear(ctx, c.Chat().ID, target.TelegramID)
+	}
+	return h.replyGroup(c, fmt.Sprintf("🚨 سقف %s اخطار برای %s تکمیل شد.\n%s", persianDigits(strconv.Itoa(limit)), htmlEscapeMember(target), punishment))
+}
+
+func (h *Handler) removeGuideWarnings(ctx context.Context, c tele.Context, repo *ModerationRepository, target Member, all bool) error {
+	if err := h.authorizeModerationTarget(ctx, c.Chat().ID, c.Sender().ID, target.TelegramID); err != nil {
+		return h.replyGroup(c, "⛔ اجازه حذف اخطار این کاربر را ندارید.")
+	}
+	var affected int64
+	var err error
+	if all {
+		affected, err = repo.ClearWarnings(ctx, target.TelegramID)
+	} else {
+		result, execErr := repo.db.ExecContext(ctx, "DELETE FROM warnings WHERE id=(SELECT id FROM (SELECT id FROM warnings WHERE user_id=? ORDER BY id DESC LIMIT 1) AS latest_warning)", target.TelegramID)
+		err = execErr
+		if err == nil { affected, err = result.RowsAffected() }
+	}
+	if err != nil { return h.replyGroup(c, "❌ حذف اخطار ناموفق بود.") }
+	if affected == 0 { return h.replyGroup(c, "ℹ️ این کاربر اخطاری برای حذف ندارد.") }
+	return h.replyGroup(c, fmt.Sprintf("✅ %s اخطار از %s حذف شد.", persianDigits(strconv.FormatInt(affected,10)), htmlEscapeMember(target)))
+}
+
+func (h *Handler) formatWarningList(ctx context.Context, repo *ModerationRepository) string {
+	rows, err := repo.db.QueryContext(ctx, "SELECT user_id, username, display_name, COUNT(*) FROM warnings GROUP BY user_id, username, display_name ORDER BY COUNT(*) DESC, user_id ASC LIMIT 100")
+	if err != nil { return "❌ دریافت فهرست اخطار ناموفق بود." }
+	defer rows.Close()
+	var b strings.Builder
+	b.WriteString("⚠️ <b>فهرست اخطارها</b>")
+	n := 0
+	for rows.Next() {
+		var id int64
+		var username, name string
+		var count int
+		if rows.Scan(&id, &username, &name, &count) != nil { return "❌ خواندن فهرست اخطار ناموفق بود." }
+		n++
+		display := strings.TrimSpace(name)
+		if display == "" && username != "" { display = "@"+strings.TrimPrefix(username,"@") }
+		if display == "" { display = strconv.FormatInt(id,10) }
+		fmt.Fprintf(&b, "\n%s. %s — %s اخطار", persianDigits(strconv.Itoa(n)), html.EscapeString(display), persianDigits(strconv.Itoa(count)))
+	}
+	if n == 0 { b.WriteString("\nهیچ اخطاری ثبت نشده است.") }
+	return b.String()
+}
+
+func formatMemberList(title string, items []Member) string {
+	var b strings.Builder
+	b.WriteString("<b>"+html.EscapeString(title)+"</b>")
+	if len(items) == 0 { b.WriteString("\nفهرست خالی است."); return b.String() }
+	for i, member := range items {
+		fmt.Fprintf(&b, "\n%s. %s", persianDigits(strconv.Itoa(i+1)), htmlEscapeMember(member))
+	}
+	return b.String()
+}
+
+var _ = sql.ErrNoRows
