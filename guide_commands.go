@@ -152,11 +152,19 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		var target Member
 		if fields[0] == "تنظیم" {
 			if len(fields) < 4 { return true, h.replyGroup(c, "⚠️ مدت زمان ویژه موقت را مشخص کنید.") }
-			durationFields = fields[3:]
-			if c.Message().ReplyTo == nil || c.Message().ReplyTo.Sender == nil {
-				return true, h.replyGroup(c, "⚠️ برای ثبت ویژه موقت، روی پیام کاربر ریپلای کنید.")
+			durationFields = fields[3:4]
+			targetIndex := 4
+			if len(fields) > 4 && isGuideTimeUnit(fields[4]) {
+				durationFields = fields[3:5]
+				targetIndex = 5
 			}
-			target, err = h.resolveGuideTarget(ctx, repo, c)
+			if c.Message().ReplyTo != nil && c.Message().ReplyTo.Sender != nil {
+				target, err = h.resolveGuideTarget(ctx, repo, c)
+			} else if targetIndex < len(fields) {
+				target, err = h.resolveGuideTargetAt(ctx, repo, c, targetIndex)
+			} else {
+				return true, h.replyGroup(c, "⚠️ کاربر هدف را با ریپلای یا username/شناسه عددی وارد کنید.")
+			}
 		} else {
 			if len(fields) < 2 { return true, h.replyGroup(c, "⚠️ مدت و کاربر هدف را مشخص کنید.") }
 			durationFields = fields[1:]
