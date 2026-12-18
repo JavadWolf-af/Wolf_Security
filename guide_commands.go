@@ -57,7 +57,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			matched = true
 		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute"):
 			matched = true
-		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick"):
+		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns"):
 			matched = true
 		case fields[0] == "بن" || fields[0] == "اخراج" || fields[0] == "سیک" || fields[0] == "سکوت":
 			matched = true
@@ -89,7 +89,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			value = fields[1]
 		}
 		count, parseErr := strconv.Atoi(normalizeTelegramDigits(value))
-		if parseErr != nil || count < 1 || count > 100 {
+		if parseErr != nil || count < 1 {
 			return true, h.replyGroup(c, "⚠️ تعداد اخطار باید عددی بین ۱ تا ۱۰۰ باشد.")
 		}
 		if err := repo.setGroupSetting(ctx, warningCountSettingKey, strconv.Itoa(count)); err != nil {
@@ -258,7 +258,7 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 	if (strings.EqualFold(fields[0], "mute") || fields[0] == "سکوت") && len(fields) >= 3 {
 		if _, err := strconv.Atoi(normalizeTelegramDigits(fields[1])); err == nil {
 			index = 2
-			if len(fields) >= 4 { index = 3 }
+			if len(fields) >= 4 && isGuideTimeUnit(fields[2]) { index = 3 }
 		}
 	}
 	if index >= len(fields) {
@@ -281,12 +281,15 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, repo *ModerationRepository, fields []string) (bool, error) {
 	cmd := fields[0]
 	// Resolve multi-word removal commands separately so their action is not confused with "حذف اخطار".
-	if strings.EqualFold(cmd, "unban") || strings.EqualFold(cmd, "unkick") || strings.EqualFold(cmd, "unmute") || strings.EqualFold(cmd, "unsilent") {
+	if strings.EqualFold(cmd, "unban") || strings.EqualFold(cmd, "unkick") || strings.EqualFold(cmd, "unmute") || strings.EqualFold(cmd, "unsilent") || strings.EqualFold(cmd, "remwarn") || strings.EqualFold(cmd, "remwarns") {
 		target, err := h.resolveGuideTarget(ctx, repo, c)
 		if err != nil { return true, h.replyGroup(c, err.Error()) }
 		kind := "بن"
 		if strings.EqualFold(cmd, "unkick") { kind = "اخراج" }
 		if strings.EqualFold(cmd, "unmute") || strings.EqualFold(cmd, "unsilent") { kind = "سکوت" }
+		if strings.EqualFold(cmd, "remwarn") || strings.EqualFold(cmd, "remwarns") {
+			return true, h.removeGuideWarnings(ctx, c, repo, target, strings.EqualFold(cmd, "remwarns"))
+		}
 		return true, h.unapplyGuideModeration(ctx, c, repo, target, kind)
 	}
 	if cmd == "حذف" {
@@ -338,7 +341,10 @@ func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, rep
 		if len(fields) == 1 || strings.EqualFold(fields[0], "silent") || durationIndex == -1 {
 			response, err = h.CoreSystems().Mute.Mute(ctx, req)
 		} else {
-			duration, parseErr := parseGuideDuration(fields[1:])
+			durationFields := fields[1:]
+			if len(durationFields) > 1 && !isGuideTimeUnit(durationFields[1]) { durationFields = durationFields[:1] }
+			if len(durationFields) > 2 { durationFields = durationFields[:2] }
+			duration, parseErr := parseGuideDuration(durationFields)
 			if parseErr != nil { return true, h.replyGroup(c, parseErr.Error()) }
 			req.Duration = duration
 			response, err = h.CoreSystems().TemporaryMute.MuteFor(ctx, req)
@@ -347,6 +353,15 @@ func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, rep
 		return true, h.replyGroup(c, response)
 	}
 	return false, nil
+}
+
+func isGuideTimeUnit(value string) bool {
+	switch strings.ToLower(value) {
+	case "m", "h", "d", "w", "دقیقه", "ساعت", "روز", "هفته":
+		return true
+	default:
+		return false
+	}
 }
 
 func parseGuideDuration(fields []string) (time.Duration, error) {
