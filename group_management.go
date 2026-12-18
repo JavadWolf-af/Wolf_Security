@@ -374,6 +374,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 	if blocked, err := h.enforceForceAdd(c, false); blocked || err != nil {
 		return err
 	}
+	if handled, err := h.handleViolationReportCommand(c); handled || err != nil {
+		return err
+	}
 	if flow, ok := h.ownerActionFor(c.Sender().ID); ok && flow.GroupID == c.Chat().ID {
 		switch flow.Action {
 		case "filter_words":
