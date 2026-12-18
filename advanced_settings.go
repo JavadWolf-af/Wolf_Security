@@ -119,7 +119,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	media.Style = tele.ButtonStylePrimary
 	identity := m.Data("🔎 تأیید هویت", "ga:id:open", "")
 	identity.Style = tele.ButtonStylePrimary
-	treason := m.Data("🛡️ ضد خیانت", "ga:treason:open", "")
+	treason := m.Data("🎭 ضد خیانت", "ga:treason:open", "")
 	treason.Style = tele.ButtonStylePrimary
 	mandatory := m.Data("📮 عضویت اجباری", "ga:membership:open", "")
 	mandatory.Style = tele.ButtonStylePrimary
@@ -159,12 +159,12 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 		m.Row(identity, forceAdd),
 		m.Row(mandatory),
 		m.Row(antiTabchi, strict),
-		m.Row(burst, textLimit),
 		m.Row(warnings, violationReport),
+		m.Row(textLimit),
 		m.Row(autoLock, limitLock),
 		m.Row(groupCleanup, media),
 		m.Row(treason, groupPermissions),
-		m.Row(featureLock),
+		m.Row(burst, featureLock),
 		m.Row(back),
 	)
 	return m
