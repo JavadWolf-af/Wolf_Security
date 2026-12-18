@@ -34,7 +34,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
 		command == "حذف" || command == "سکوت" || command == "mute" ||
 		command == "unmute" || command == "silent" || command == "unsilent" ||
-		command == "ban" || command == "unban" || command == "kick" || command == "unkick" ||
+		command == "ban" || command == "unban" || command == "kick" || command == "unkick" || command == "ban+" ||
 		command == "اخطار" || command == "warn" || command == "remwarn" || command == "remwarns" ||
 		command == "banlist" || command == "silentlist" || command == "warnlist" || command == "clean"
 	if !isSettings && !isRole && !isModeration {
@@ -64,7 +64,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute") ||
 			strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip"):
 			matched = true
-		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns"):
+		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns") || strings.EqualFold(fields[0], "ban+"):
 			matched = true
 		case fields[0] == "بن" || fields[0] == "اخراج" || fields[0] == "سیک" || fields[0] == "سکوت":
 			matched = true
@@ -308,7 +308,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	// Direct moderation commands use CoreSystems, not independent Telegram
 	// implementations. Target selection supports reply, numeric ID and known @username.
 	switch command {
-	case "بن", "اخراج", "سیک", "سکوت", "mute", "silent", "warn", "اخطار", "حذف", "ban", "kick", "unban", "unkick", "unmute", "unsilent":
+	case "بن", "اخراج", "سیک", "سکوت", "mute", "silent", "warn", "اخطار", "حذف", "ban", "kick", "unban", "unkick", "unmute", "unsilent", "ban+":
 		return h.runGuideDirectCommand(ctx, c, repo, fields)
 	}
 	return false, nil
@@ -359,6 +359,21 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 
 func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, repo *ModerationRepository, fields []string) (bool, error) {
 	cmd := fields[0]
+	if strings.EqualFold(cmd, "ban+") {
+		if c.Message().ReplyTo == nil || c.Message().ReplyTo.Sender == nil {
+			return true, h.replyGroup(c, "⚠️ دستور بن+ فقط با ریپلای روی پیام کاربر قابل اجراست.")
+		}
+		role, err := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+		if err != nil || role != groupRoleGroupOwner {
+			return true, h.replyGroup(c, "⛔ دستور بن+ فقط در اختیار مالک گروه است.")
+		}
+		target, err := h.resolveGuideTarget(ctx, repo, c)
+		if err != nil { return true, h.replyGroup(c, err.Error()) }
+		_, err = h.CoreSystems().Ban.Ban(ctx, CoreRequest{GroupID:c.Chat().ID, ActorID:c.Sender().ID, ActorRole:role, Target:target})
+		if err != nil { return true, h.replyGroup(c, "❌ اجرای بن+ ناموفق بود: "+html.EscapeString(err.Error())) }
+		_ = h.bot.Delete(c.Message().ReplyTo)
+		return true, c.Delete()
+	}
 	// Resolve multi-word removal commands separately so their action is not confused with "حذف اخطار".
 	if strings.EqualFold(cmd, "unban") || strings.EqualFold(cmd, "unkick") || strings.EqualFold(cmd, "unmute") || strings.EqualFold(cmd, "unsilent") || strings.EqualFold(cmd, "remwarn") || strings.EqualFold(cmd, "remwarns") {
 		target, err := h.resolveGuideTarget(ctx, repo, c)
