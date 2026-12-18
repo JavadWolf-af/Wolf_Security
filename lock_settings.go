@@ -212,6 +212,9 @@ func (h *Handler) handleLockCallback(c tele.Context) error {
 	if i := strings.IndexAny(data, "|\f"); i >= 0 {
 		data = data[:i]
 	}
+	if strings.HasPrefix(data, "vr:") {
+		return h.handleViolationReportAction(c, strings.TrimPrefix(data, "vr:"))
+	}
 	if strings.HasPrefix(data, "ga:") {
 		return h.handleAdvancedCallback(c, data)
 	}
