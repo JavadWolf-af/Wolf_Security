@@ -64,12 +64,12 @@ func strictPunishmentLabel(mode string) string {
 
 func strictSettingsMarkup(enabledTypes map[string]bool, punishment string, muteMinutes, reportMinutes int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	lock := m.Data(" قفل سخت‌گیرانه ✅", "ga:strict:close", "")
+	lock := m.Data("قفل سخت‌گیرانه ✅", "ga:strict:close", "")
 	lock.Style = tele.ButtonStylePrimary
 
 	button := func(key, label string) tele.Btn {
 		if enabledTypes[key] {
-			label = label + " ✅"
+			label = label + "✅"
 		}
 		b := m.Data(label, "ga:strict:type:"+key, "")
 		if enabledTypes[key] {
