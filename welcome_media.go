@@ -66,7 +66,7 @@ func welcomeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	label := "➕ افزودن رسانه"
 	if hasMedia {
-		label = "✓ افزودن رسانه"
+		label = "✅ افزودن رسانه"
 	}
 	add := m.Data(label, "ga:welcome:media:add", "")
 	if hasMedia {
