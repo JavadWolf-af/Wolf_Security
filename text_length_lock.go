@@ -71,7 +71,7 @@ func textLengthSettingsMarkup(settings textLengthSettings) *tele.ReplyMarkup {
 		count.Style = tele.ButtonStylePrimary
 		rows = append(rows, m.Row(count), textLengthAdjustRow(m, "min"))
 	}
-	back := m.Data("⮜ بازگشت", "ga:text-length:back", "")
+	back := m.Data("بازگشت ⤷", "ga:text-length:back", "")
 	back.Style = tele.ButtonStyleDanger
 	rows = append(rows, m.Row(back))
 	m.Inline(rows...)
