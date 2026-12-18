@@ -314,7 +314,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	// Direct moderation commands use CoreSystems, not independent Telegram
 	// implementations. Target selection supports reply, numeric ID and known @username.
 	switch command {
-	case "بن", "اخراج", "سیک", "سکوت", "mute", "silent", "warn", "اخطار", "حذف", "ban", "kick", "unban", "unkick", "unmute", "unsilent", "ban+":
+	case "بن", "اخراج", "سیک", "سکوت", "mute", "silent", "warn", "اخطار", "حذف", "ban", "kick", "unban", "unkick", "unmute", "unsilent", "ban+", "بن+":
 		return h.runGuideDirectCommand(ctx, c, repo, fields)
 	}
 	return false, nil
@@ -406,7 +406,7 @@ func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, rep
 			return false, nil
 		}
 	}
-	if cmd == "warn" || cmd == "اخطار" {
+	if strings.EqualFold(cmd, "warn") || cmd == "اخطار" {
 		target, err := h.resolveGuideTarget(ctx, repo, c)
 		if err != nil { return true, h.replyGroup(c, err.Error()) }
 		return true, h.applyGuideWarning(ctx, c, repo, target)
