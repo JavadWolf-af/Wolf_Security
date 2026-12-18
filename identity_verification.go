@@ -39,7 +39,7 @@ func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository)
 	groupLabel := "✖ تأیید هویت کاربران گروه"
 	groupStyle := tele.ButtonStylePrimary
 	if groupOn {
-		groupLabel = "✓ تأیید هویت کاربران گروه"
+		groupLabel = "✅ تأیید هویت کاربران گروه"
 		groupStyle = tele.ButtonStyleSuccess
 	}
 	group := m.Data(groupLabel, "ga:id:group", "")
@@ -48,7 +48,7 @@ func identityVerificationMarkup(ctx context.Context, repo *ModerationRepository)
 	incomingLabel := "✖ تأیید هویت کاربران ورودی"
 	incomingStyle := tele.ButtonStylePrimary
 	if incomingOn {
-		incomingLabel = "✓ تأیید هویت کاربران ورودی"
+		incomingLabel = "✅ تأیید هویت کاربران ورودی"
 		incomingStyle = tele.ButtonStyleSuccess
 	}
 	incoming := m.Data(incomingLabel, "ga:id:incoming", "")
