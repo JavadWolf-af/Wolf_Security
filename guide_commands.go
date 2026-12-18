@@ -70,6 +70,11 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			matched = true
 		}
 	}
+	switch command {
+	case "بن", "اخراج", "سیک", "سکوت", "اخطار", "ban", "kick", "mute", "silent", "warn",
+		"unban", "unkick", "unmute", "unsilent", "remwarn", "remwarns", "ban+", "banlist", "silentlist", "warnlist", "modlist", "viplist":
+		matched = true
+	}
 	if !matched {
 		return false, nil
 	}
