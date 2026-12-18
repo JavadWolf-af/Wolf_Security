@@ -599,6 +599,7 @@ func (h *Handler) handleCreatorBroadcastMedia(c tele.Context) error {
 		if blocked || err != nil { return err }
 		if c.Sender() != nil {
 			if handled, err := h.handleWelcomeMediaInput(c); handled { return err }
+			if handled, err := h.handleGoodbyeMediaInput(c); handled { return err }
 		}
 	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
@@ -644,6 +645,7 @@ func (h *Handler) handleCreatorDocument(c tele.Context) error {
 	if c.Chat() != nil && (c.Chat().Type == tele.ChatGroup || c.Chat().Type == tele.ChatSuperGroup) {
 		if c.Sender() != nil {
 			if handled, err := h.handleWelcomeMediaInput(c); handled { return err }
+			if handled, err := h.handleGoodbyeMediaInput(c); handled { return err }
 		}
 		if err := h.handleTemporaryMedia(c); err != nil { return err }
 		return h.cacheGroupSender(c)

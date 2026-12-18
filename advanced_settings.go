@@ -138,8 +138,6 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	limitLock := m.Data("♻️ قفل لیمیت", "ga:limit:open", "")
 	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
 	groupCleanup := m.Data("🧹 پاکسازی گروه", "ga:cleanup:open", "")
-	timeZone := m.Data("🧭 Time Zone", "ga:placeholder:timezone", "")
-	reports := m.Data("📬 گزارشات", "ga:placeholder:reports", "")
 	antiTabchi.Style = tele.ButtonStylePrimary
 	strict.Style = tele.ButtonStylePrimary
 	burst.Style = tele.ButtonStylePrimary
@@ -148,21 +146,19 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	limitLock.Style = tele.ButtonStylePrimary
 	featureLock.Style = tele.ButtonStylePrimary
 	groupCleanup.Style = tele.ButtonStylePrimary
-	timeZone.Style = tele.ButtonStylePrimary
-	reports.Style = tele.ButtonStylePrimary
 	back := m.Data("◀ بازگشت", "ga:back", "")
 	back.Style = tele.ButtonStyleDanger
 	next := m.Data("صفحه بعد ▶", "ga:advanced:page:2", "")
 	next.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(media), m.Row(identity, treason), m.Row(mandatory, forceAdd), m.Row(welcome, warnings),
 		m.Row(antiTabchi, strict), m.Row(burst, autoLock), m.Row(groupPermissions, limitLock),
-		m.Row(featureLock, groupCleanup), m.Row(timeZone, reports), m.Row(back, next))
+		m.Row(featureLock, groupCleanup), m.Row(back, next))
 	return m
 }
 
 func advancedSettingsSecondPageMarkup() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	goodbye := m.Data("👋 خداحافظی", "ga:placeholder:goodbye", "")
+	goodbye := m.Data("👋 خداحافظی", "ga:goodbye:open", "")
 	textLimit := m.Data("🔠 قفل طول متن (کاراکتر)", "ga:placeholder:text-limit", "")
 	duplicate := m.Data("🔁 پیام تکراری", "ga:placeholder:duplicate", "")
 	violationReport := m.Data("🚨 گزارش تخلف", "ga:placeholder:violation-report", "")
@@ -929,6 +925,41 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 		return h.toggleIdentityVerification(c, identityIncomingEnabledKey, true)
 	case data == "ga:id:back":
 		return h.showIdentityVerification(c)
+	case data == "ga:goodbye:open":
+		return h.showGoodbyeSettingsEntry(c)
+	case data == "ga:goodbye:intro:enable":
+		return h.enableGoodbye(c)
+	case data == "ga:goodbye:toggle":
+		return h.disableGoodbye(c)
+	case data == "ga:goodbye:intro:back":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showAdvancedSettings(c)
+	case data == "ga:goodbye:media:open":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showGoodbyeMediaSettings(c)
+	case data == "ga:goodbye:media:settings:back":
+		h.clearOwnerAction(c.Sender().ID)
+		return h.showGoodbyePanel(c)
+	case data == "ga:goodbye:media:add":
+		return h.beginGoodbyeMediaInput(c)
+	case data == "ga:goodbye:media:cancel":
+		return h.cancelGoodbyeMediaInput(c, false)
+	case data == "ga:goodbye:media:back":
+		return h.cancelGoodbyeMediaInput(c, true)
+	case data == "ga:goodbye:preview":
+		return h.previewGoodbyeMessage(c)
+	case data == "ga:goodbye:auto-delete:toggle":
+		return h.toggleGoodbyeAutoDelete(c)
+	case strings.HasPrefix(data, "ga:goodbye:auto-delete:time:"):
+		delta, err := strconv.Atoi(strings.TrimPrefix(data, "ga:goodbye:auto-delete:time:"))
+		if err != nil || (delta != -60 && delta != -1 && delta != 1 && delta != 60) {
+			return c.Respond(&tele.CallbackResponse{Text: "مقدار زمان نامعتبر است."})
+		}
+		return h.adjustGoodbyeAutoDeleteTime(c, delta)
+	case data == "ga:goodbye:auto-delete:noop":
+		return c.Respond()
+	case strings.HasPrefix(data, "ga:goodbye:placeholder:"):
+		return c.Respond(&tele.CallbackResponse{Text: "این گزینه در مرحله بعد تنظیم می‌شود."})
 	case data == "ga:welcome:open":
 		return h.showWelcomeSettingsEntry(c)
 	case data == "ga:warnings:open":

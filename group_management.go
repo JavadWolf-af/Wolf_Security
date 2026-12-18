@@ -106,6 +106,9 @@ func (h *Handler) handleGroupMembershipEvent(c tele.Context) error {
 	}
 	repo := NewModerationRepository(db)
 	if msg.UserLeft != nil && !msg.UserLeft.IsBot {
+		if err := h.sendGoodbyeForMember(ctx, c.Chat(), msg.UserLeft); err != nil {
+			h.log.Warn("send group goodbye message", "group_id", c.Chat().ID, "user_id", msg.UserLeft.ID, "error", err)
+		}
 		if ensureErr := ensureIdentityGroupTables(ctx, db); ensureErr == nil {
 			var promptID int64
 			_ = db.QueryRowContext(ctx, `SELECT prompt_message_id FROM identity_verification_sessions WHERE user_id=?`, msg.UserLeft.ID).Scan(&promptID)
@@ -383,6 +386,8 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 			return h.handleGroupMandatoryInput(c, flow, msg.Text)
 		case "welcome_media":
 			return c.Send("در انتظار دریافت رسانه خوش‌آمدگویی هستم. لطفاً عکس، استیکر، گیف یا رسانه مورد نظر را ارسال کنید.")
+		case "goodbye_media":
+			return c.Send("در انتظار دریافت رسانه خداحافظی هستم. لطفاً عکس، استیکر، گیف یا رسانه مورد نظر را ارسال کنید.")
 		}
 	}
 	if strings.TrimSpace(msg.Text) == "پنل" || strings.TrimSpace(msg.Text) == "/panel" {
