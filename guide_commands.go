@@ -503,9 +503,12 @@ func (h *Handler) runGuideDirectCommand(ctx context.Context, c tele.Context, rep
 		if len(fields) > 1 {
 			if _, parseErr := strconv.Atoi(normalizeTelegramDigits(fields[1])); parseErr != nil { durationIndex = -1 }
 		}
-		if len(fields) == 1 || strings.EqualFold(fields[0], "silent") || durationIndex == -1 {
+		if cmd == "سکوت" || strings.EqualFold(cmd, "silent") {
 			response, err = h.CoreSystems().Mute.Mute(ctx, req)
 		} else {
+			if len(fields) == 1 || durationIndex == -1 {
+				return true, h.replyGroup(c, "⚠️ دستور Mute به مدت زمان نیاز دارد؛ نمونه: Mute 5 یا Mute 5 h @username.")
+			}
 			durationFields := fields[1:]
 			if len(durationFields) > 1 && !isGuideTimeUnit(durationFields[1]) { durationFields = durationFields[:1] }
 			if len(durationFields) > 2 { durationFields = durationFields[:2] }
