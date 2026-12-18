@@ -404,19 +404,29 @@ func (h *Handler) handleViolationReportAction(c tele.Context, action string) err
 		return c.Respond(&tele.CallbackResponse{Text: "دسترسی به تنظیمات گروه ممکن نیست.", ShowAlert: true})
 	}
 	repo := NewModerationRepository(db)
-	allowed, err := h.selectedViolationReportRecipients(ctx, repo, c.Chat().ID)
-	if err != nil {
-		return c.Respond(&tele.CallbackResponse{Text: "فهرست مدیران قابل دریافت نیست.", ShowAlert: true})
-	}
-	authorized := false
-	for _, recipient := range allowed {
-		if recipient.ID == c.Sender().ID {
+	// Report action permissions are intentionally broader than notification
+	// recipients: every group admin and the registered group owner may act.
+	authorized := isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID)
+	if !authorized {
+		if member, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender()); memberErr == nil &&
+			(member.Role == tele.Creator || member.Role == tele.Administrator) {
 			authorized = true
-			break
 		}
 	}
 	if !authorized {
-		return c.Respond(&tele.CallbackResponse{Text: "شما اجازه بررسی این گزارش را ندارید.", ShowAlert: true})
+		if owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID); ownerErr == nil &&
+			owner.TelegramID == c.Sender().ID {
+			authorized = true
+		}
+	}
+	if !authorized {
+		var registeredAdmin int
+		if adminErr := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM admins WHERE telegram_id=?`, c.Sender().ID).Scan(&registeredAdmin); adminErr == nil && registeredAdmin > 0 {
+			authorized = true
+		}
+	}
+	if !authorized {
+		return c.Respond(&tele.CallbackResponse{Text: "فقط مدیران و مالکان گروه اجازه بررسی این گزارش را دارند.", ShowAlert: true})
 	}
 	switch action {
 	case "review":
