@@ -493,8 +493,15 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *ModerationR
 	if err := h.authorizeModerationTarget(ctx, groupID, actorID, target.TelegramID); err != nil {
 		return "", err
 	}
-	if err := h.ensureTargetCanBeModerated(groupID, target.TelegramID); err != nil {
-		return "", err
+	// A ban is intentionally allowed for a user who is not currently in
+	// the group. If Telegram can resolve a present member, still apply the
+	// normal membership-role guard before banning them.
+	if member, memberErr := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: target.TelegramID}); memberErr == nil && member != nil {
+		if member.Role != tele.Left && member.Role != tele.Kicked && !(member.Role == tele.Restricted && !member.Member) {
+			if err := h.ensureTargetCanBeModerated(groupID, target.TelegramID); err != nil {
+				return "", err
+			}
+		}
 	}
 
 	// A permanent ban cancels a prior auto-unban. Restore the previous timer
