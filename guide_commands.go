@@ -555,18 +555,10 @@ func (h *Handler) unapplyGuideModeration(ctx context.Context, c tele.Context, re
 		if unmuteErr != nil { return h.replyGroup(c, "❌ رفع سکوت ناموفق بود: "+html.EscapeString(unmuteErr.Error())) }
 		return h.replyGroup(c, response)
 	}
-	if err := h.authorizeModerationTarget(ctx, c.Chat().ID, c.Sender().ID, target.TelegramID); err != nil {
-		return h.replyGroup(c, "⛔ اجازه رفع محدودیت این کاربر را ندارید.")
-	}
-	if err := h.bot.Unban(c.Chat(), &tele.User{ID:target.TelegramID}, true); err != nil {
+	if kind == "اخراج" || kind == "سیک" { req.Reason = "unkick" }
+	if err := h.CoreSystems().Ban.Unban(ctx, req); err != nil {
 		return h.replyGroup(c, "❌ رفع مسدودی ناموفق بود: "+html.EscapeString(err.Error()))
 	}
-	if err := repo.CancelSchedule(ctx, "unban", target.TelegramID); err != nil {
-		return h.replyGroup(c, "❌ حذف زمان‌بندی رفع بن ناموفق بود.")
-	}
-	action := "unban"
-	if kind == "اخراج" || kind == "سیک" { action = "unkick" }
-	_ = repo.Log(ctx, LogEntry{ActorID:c.Sender().ID, ActorRole:actorRole, Action:action, TargetID:target.TelegramID, Username:target.Username, Details:"guide command "+kind})
 	return h.replyGroup(c, fmt.Sprintf("✅ %s رفع مسدودی شد.", htmlEscapeMember(target)))
 }
 
@@ -635,7 +627,7 @@ func (h *Handler) removeGuideWarnings(ctx context.Context, c tele.Context, repo 
 	var affected int64
 	var err error
 	if all {
-		affected, err = repo.ClearWarnings(ctx, target.TelegramID)
+		affected, err = h.CoreSystems().Warnings.Clear(ctx, c.Chat().ID, target.TelegramID)
 	} else {
 		affected, err = h.CoreSystems().Warnings.RemoveOne(ctx, c.Chat().ID, target.TelegramID)
 	}
@@ -718,7 +710,15 @@ func (h *Handler) clearActiveBans(ctx context.Context, c tele.Context, repo *Mod
 		AND NOT EXISTS (SELECT 1 FROM moderation_logs x WHERE x.target_id=l.target_id AND x.action='unban' AND x.id>l.id)
 		AND (l.action='permanent_ban' OR EXISTS (SELECT 1 FROM scheduled_actions s WHERE s.action_type='unban' AND s.user_id=l.target_id AND s.execute_at_unix>UNIX_TIMESTAMP()))`)
 	if err!=nil{return 0,err}; ids:=make([]int64,0);for rows.Next(){var id int64;if err:=rows.Scan(&id);err!=nil{rows.Close();return 0,err};ids=append(ids,id)};if err:=rows.Err();err!=nil{rows.Close();return 0,err};rows.Close()
-	count:=0;for _,id:=range ids{if err:=h.bot.Unban(c.Chat(),&tele.User{ID:id},true);err!=nil{continue};_ = repo.CancelSchedule(ctx,"unban",id);_ = repo.Log(ctx,LogEntry{ActorID:c.Sender().ID,ActorRole:"list_cleanup",Action:"unban",TargetID:id,Details:"clean ban list"});count++}
+	role, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
+	if roleErr != nil { return 0, roleErr }
+	count:=0
+	for _,id:=range ids {
+		target, findErr := repo.FindMemberByID(ctx,id)
+		if findErr != nil { target = Member{TelegramID:id} }
+		if err:=h.CoreSystems().Ban.Unban(ctx,CoreRequest{GroupID:c.Chat().ID,ActorID:c.Sender().ID,ActorRole:role,Target:target,Reason:"clean ban list"});err!=nil{continue}
+		count++
+	}
 	return count,nil
 }
 
