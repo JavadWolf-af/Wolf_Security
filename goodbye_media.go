@@ -349,3 +349,146 @@ func (h *Handler) previewGoodbyeMessage(c tele.Context) error {
 	}
 	return h.sendGoodbyeMessage(ctx, c.Chat(), c.Sender(), false)
 }
+
+
+func goodbyeIntroMarkup() *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	button := m.Data("✖ خداحافظی", "ga:goodbye:intro:enable", "")
+	button.Style = tele.ButtonStylePrimary
+	back := m.Data("بازگشت", "ga:goodbye:intro:back", "")
+	back.Style = tele.ButtonStyleDanger
+	m.Inline(m.Row(button), m.Row(back))
+	return m
+}
+
+func (h *Handler) showGoodbyeSettingsEntry(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."}) }
+	enabled, err := groupGreetingEnabled(ctx, NewModerationRepository(db), "goodbye_enabled")
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed}) }
+	if enabled { return h.showGoodbyePanel(c) }
+	return c.Edit("• در این بخش شما قادر هستید\nخداحافظی را بر اساس سلیقه خود تنظیم کنید!", &tele.SendOptions{ReplyMarkup: goodbyeIntroMarkup()})
+}
+
+func (h *Handler) enableGoodbye(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."}) }
+	if err := NewModerationRepository(db).setGroupSetting(ctx, "goodbye_enabled", "on"); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
+	return h.showGoodbyePanel(c)
+}
+
+func (h *Handler) disableGoodbye(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."}) }
+	if err := NewModerationRepository(db).setGroupSetting(ctx, "goodbye_enabled", "off"); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
+	return c.Edit("• در این بخش شما قادر هستید\nخداحافظی را بر اساس سلیقه خود تنظیم کنید!", &tele.SendOptions{ReplyMarkup: goodbyeIntroMarkup()})
+}
+
+func goodbyeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds int) *tele.ReplyMarkup {
+	m := &tele.ReplyMarkup{}
+	toggle := m.Data("✓ خداحافظی", "ga:goodbye:toggle", "")
+	toggle.Style = tele.ButtonStyleSuccess
+	editLabel, editStyle := "✏️ تنظیم پیام خداحافظی", tele.ButtonStylePrimary
+	if hasMedia { editLabel, editStyle = "✓ تنظیم پیام خداحافظی", tele.ButtonStyleSuccess }
+	edit := m.Data(editLabel, "ga:goodbye:media:open", "")
+	edit.Style = editStyle
+	preview := m.Data("👁 مشاهده پیام خداحافظی", "ga:goodbye:preview", "")
+	preview.Style = tele.ButtonStylePrimary
+	autoLabel, autoStyle := "✖ حذف خودکار خداحافظی: غیرفعال", tele.ButtonStylePrimary
+	if autoDeleteEnabled { autoLabel, autoStyle = "✓ حذف خودکار خداحافظی: فعال", tele.ButtonStyleSuccess }
+	auto := m.Data(autoLabel, "ga:goodbye:auto-delete:toggle", "")
+	auto.Style = autoStyle
+	back := m.Data("◀ بازگشت", "ga:goodbye:intro:back", "")
+	back.Style = tele.ButtonStyleDanger
+	if autoDeleteEnabled {
+		timeButton := m.Data("⏱ زمان حذف: "+formatGoodbyeAutoDeleteDuration(autoDeleteSeconds), "ga:goodbye:auto-delete:noop", "")
+		timeButton.Style = tele.ButtonStylePrimary
+		minusMinute := m.Data("<<", "ga:goodbye:auto-delete:time:-60", "")
+		minusSecond := m.Data("<", "ga:goodbye:auto-delete:time:-1", "")
+		plusSecond := m.Data(">", "ga:goodbye:auto-delete:time:1", "")
+		plusMinute := m.Data(">>", "ga:goodbye:auto-delete:time:60", "")
+		for _, button := range []tele.Btn{minusMinute, minusSecond, plusSecond, plusMinute} { button.Style = tele.ButtonStylePrimary }
+		m.Inline(m.Row(toggle), m.Row(edit), m.Row(preview), m.Row(auto), m.Row(timeButton), m.Row(minusMinute, minusSecond, plusSecond, plusMinute), m.Row(back))
+	} else {
+		m.Inline(m.Row(toggle), m.Row(edit), m.Row(preview), m.Row(auto), m.Row(back))
+	}
+	return m
+}
+
+func (h *Handler) showGoodbyePanel(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text: "دسترسی ندارید."})
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: "خطا در دریافت تنظیمات گروه."}) }
+	repo := NewModerationRepository(db)
+	enabled, err := groupGreetingEnabled(ctx, repo, "goodbye_enabled")
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text: msgGreetingSettingsFailed}) }
+	_, fileID := readGoodbyeMedia(ctx, repo)
+	body := "<b>متن پیش‌فرض خداحافظی</b>\n\n" + defaultGoodbyeCaption
+	if fileID != "" { body += "\n\n<i>رسانه خداحافظی ثبت شده است.</i>" }
+	return c.Edit(panelWidthTextWithWidth(body, 52), &tele.SendOptions{ParseMode: tele.ModeHTML,
+		ReplyMarkup: goodbyeMarkup(enabled, fileID != "", advancedSettingOn(ctx, repo, goodbyeAutoDeleteEnabledKey), goodbyeAutoDeleteSeconds(ctx, repo))})
+}
+
+func (h *Handler) toggleGoodbyeAutoDelete(c tele.Context) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text:"دسترسی ندارید."}) }
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text:msgGreetingSettingsFailed}) }
+	repo := NewModerationRepository(db)
+	value := "on"
+	if advancedSettingOn(ctx, repo, goodbyeAutoDeleteEnabledKey) { value = "off" }
+	if err := repo.setGroupSetting(ctx, goodbyeAutoDeleteEnabledKey, value); err != nil { return c.Respond(&tele.CallbackResponse{Text:msgGreetingSettingsFailed}) }
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
+	return h.showGoodbyePanel(c)
+}
+
+func (h *Handler) adjustGoodbyeAutoDeleteTime(c tele.Context, delta int) error {
+	if c.Chat() == nil || c.Sender() == nil { return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text:"دسترسی ندارید."}) }
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil { return c.Respond(&tele.CallbackResponse{Text:msgGreetingSettingsFailed}) }
+	repo := NewModerationRepository(db)
+	seconds := goodbyeAutoDeleteSeconds(ctx, repo) + delta
+	if seconds < minimumGoodbyeAutoDeleteSeconds {
+		return c.Respond(&tele.CallbackResponse{Text:"حداقل زمان حذف خودکار خداحافظی ۱۰ ثانیه است.", ShowAlert:true})
+	}
+	if seconds > 5999 { seconds = 5999 }
+	if err := repo.setGroupSetting(ctx, goodbyeAutoDeleteSecondsKey, strconv.Itoa(seconds)); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text:msgGreetingSettingsFailed})
+	}
+	if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
+	return h.showGoodbyePanel(c)
+}
