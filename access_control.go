@@ -385,6 +385,13 @@ func (h *Handler) handleBotOwnerCommand(c tele.Context) (bool, error) {
 		}
 		return true, h.replyGroup(c, fmt.Sprintf("✅ %s به‌عنوان مالک ربات این گروه ثبت شد.", htmlEscapeMember(target)))
 	}
+	isBotOwner, checkErr := repo.IsBotOwner(ctx, target.TelegramID)
+	if checkErr != nil {
+		return true, h.replyGroup(c, "❌ بررسی وضعیت مالک ربات ناموفق بود.")
+	}
+	if !isBotOwner {
+		return true, h.replyGroup(c, "ℹ️ این کاربر در این گروه مالک ربات نیست.")
+	}
 	if err := repo.RemoveBotOwner(ctx, target.TelegramID); err != nil {
 		return true, h.replyGroup(c, "❌ حذف مالک ربات ناموفق بود.")
 	}
