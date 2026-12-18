@@ -48,7 +48,11 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			matched = true
 		case fields[0] == "لیست" && (fields[1] == "مدیران" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "سکوت" || fields[1] == "اخطار"):
 			matched = true
+		case strings.EqualFold(fields[0], "banlist") || strings.EqualFold(fields[0], "silentlist") || strings.EqualFold(fields[0], "warnlist") || strings.EqualFold(fields[0], "modlist") || strings.EqualFold(fields[0], "viplist"):
+			matched = true
 		case fields[0] == "پاکسازی" && (fields[1] == "لیست"):
+			matched = true
+		case strings.EqualFold(fields[0], "clean") && len(fields) >= 2:
 			matched = true
 		case fields[0] == "تعداد" && len(fields) >= 3 && fields[1] == "اخطار":
 			matched = true
@@ -192,6 +196,32 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 				return true, h.replyGroup(c, "⛔ فقط مالک گروه، مالک ربات و مالک سازنده می‌توانند فهرست اخطار را ببینند.")
 			}
 			return true, h.replyGroup(c, h.formatWarningList(ctx, repo))
+		case "بن":
+			if err := h.authorizeModerationListAccess(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست بن را ندارید.") }
+			return true, h.replyGroup(c, h.formatActiveBanList(ctx, repo))
+		case "سکوت":
+			if err := h.authorizeModerationListAccess(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست سکوت را ندارید.") }
+			return true, h.replyGroup(c, h.formatActiveMuteList(ctx, repo))
+		}
+	}
+	if strings.EqualFold(fields[0], "banlist") || strings.EqualFold(fields[0], "silentlist") || strings.EqualFold(fields[0], "warnlist") || strings.EqualFold(fields[0], "modlist") || strings.EqualFold(fields[0], "viplist") {
+		switch strings.ToLower(fields[0]) {
+		case "modlist":
+			items, err := repo.ListAdmins(ctx, 100); if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست مدیران ناموفق بود.") }
+			return true, h.replyGroup(c, formatMemberList("👮 فهرست مدیران", items))
+		case "viplist":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست ویژه را ندارید.") }
+			items, err := repo.ListSpecial(ctx, 100); if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست ویژه ناموفق بود.") }
+			return true, h.replyGroup(c, formatMemberList("⭐ فهرست کاربران ویژه", items))
+		case "warnlist":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست اخطار را ندارید.") }
+			return true, h.replyGroup(c, h.formatWarningList(ctx, repo))
+		case "banlist":
+			if err := h.authorizeModerationListAccess(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست بن را ندارید.") }
+			return true, h.replyGroup(c, h.formatActiveBanList(ctx, repo))
+		case "silentlist":
+			if err := h.authorizeModerationListAccess(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست سکوت را ندارید.") }
+			return true, h.replyGroup(c, h.formatActiveMuteList(ctx, repo))
 		}
 	}
 
@@ -222,6 +252,38 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست اخطار ناموفق بود.") }
 			n, _ := result.RowsAffected()
 			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست اخطار پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n, 10))))
+		case "بن":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست بن را ندارید.") }
+			n, err := h.clearActiveBans(ctx, c, repo); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست بن ناموفق بود: "+html.EscapeString(err.Error())) }
+			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست بن پاکسازی شد؛ %s کاربر آزاد شد.", persianDigits(strconv.Itoa(n))))
+		case "سکوت":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست سکوت را ندارید.") }
+			n, err := h.clearActiveMutes(ctx, c, repo); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست سکوت ناموفق بود: "+html.EscapeString(err.Error())) }
+			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست سکوت پاکسازی شد؛ %s کاربر آزاد شد.", persianDigits(strconv.Itoa(n))))
+		}
+	}
+	if strings.EqualFold(fields[0], "clean") && len(fields) >= 2 {
+		switch strings.ToLower(fields[1]) {
+		case "modlist":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست مدیران را ندارید.") }
+			result, err := db.ExecContext(ctx, "DELETE FROM admins"); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست مدیران ناموفق بود.") }
+			n,_:=result.RowsAffected(); return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست مدیران پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
+		case "viplist":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست ویژه را ندارید.") }
+			result, err := db.ExecContext(ctx, "DELETE FROM special_members"); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست ویژه ناموفق بود.") }
+			n,_:=result.RowsAffected(); return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست ویژه پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
+		case "warnlist":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست اخطار را ندارید.") }
+			result, err := db.ExecContext(ctx, "DELETE FROM warnings"); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست اخطار ناموفق بود.") }
+			n,_:=result.RowsAffected(); return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست اخطار پاکسازی شد؛ %s مورد حذف شد.", persianDigits(strconv.FormatInt(n,10))))
+		case "banlist":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست بن را ندارید.") }
+			n, err := h.clearActiveBans(ctx, c, repo); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست بن ناموفق بود: "+html.EscapeString(err.Error())) }
+			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست بن پاکسازی شد؛ %s کاربر آزاد شد.", persianDigits(strconv.Itoa(n))))
+		case "silentlist":
+			if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی پاکسازی فهرست سکوت را ندارید.") }
+			n, err := h.clearActiveMutes(ctx, c, repo); if err != nil { return true, h.replyGroup(c, "❌ پاکسازی فهرست سکوت ناموفق بود: "+html.EscapeString(err.Error())) }
+			return true, h.replyGroup(c, fmt.Sprintf("✅ فهرست سکوت پاکسازی شد؛ %s کاربر آزاد شد.", persianDigits(strconv.Itoa(n))))
 		}
 	}
 
@@ -491,4 +553,67 @@ func formatMemberList(title string, items []Member) string {
 		fmt.Fprintf(&b, "\n%s. %s", persianDigits(strconv.Itoa(i+1)), htmlEscapeMember(member))
 	}
 	return b.String()
+}
+
+func (h *Handler) authorizeModerationListAccess(ctx context.Context, groupID, actorID int64) error {
+	role, err := h.groupRole(ctx, groupID, actorID)
+	if err != nil { return err }
+	if roleRank(role) < roleRank(groupRoleAdmin) { return errors.New("moderation list access denied") }
+	return nil
+}
+
+func (h *Handler) formatActiveBanList(ctx context.Context, repo *ModerationRepository) string {
+	rows, err := repo.db.QueryContext(ctx, `SELECT l.target_id, l.target_username,
+		COALESCE((SELECT m.display_name FROM members m WHERE m.telegram_id=l.target_id LIMIT 1), ''),
+		l.action, l.created_at
+		FROM moderation_logs l
+		WHERE l.action IN ('permanent_ban','temporary_ban')
+		AND NOT EXISTS (SELECT 1 FROM moderation_logs x WHERE x.target_id=l.target_id AND x.action='unban' AND x.id>l.id)
+		AND (l.action='permanent_ban' OR EXISTS (SELECT 1 FROM scheduled_actions s WHERE s.action_type='unban' AND s.user_id=l.target_id AND s.execute_at_unix>UNIX_TIMESTAMP()))
+		AND NOT EXISTS (SELECT 1 FROM moderation_logs newer WHERE newer.target_id=l.target_id AND newer.action IN ('permanent_ban','temporary_ban') AND newer.id>l.id)
+		ORDER BY l.id DESC LIMIT 100`)
+	if err != nil { return "❌ دریافت فهرست بن ناموفق بود." }
+	defer rows.Close()
+	var b strings.Builder
+	b.WriteString("<b>⛔ فهرست کاربران مسدود</b>")
+	n:=0
+	for rows.Next() {
+		var id int64; var username, name, action string; var created time.Time
+		if rows.Scan(&id,&username,&name,&action,&created)!=nil { return "❌ خواندن فهرست بن ناموفق بود." }
+		n++; display:=strings.TrimSpace(name); if display=="" && username!="" {display="@"+strings.TrimPrefix(username,"@")}; if display=="" {display=strconv.FormatInt(id,10)}
+		fmt.Fprintf(&b,"\n%s. %s",persianDigits(strconv.Itoa(n)),html.EscapeString(display))
+	}
+	if n==0 {b.WriteString("\nفهرست خالی است.")}
+	return b.String()
+}
+
+func (h *Handler) formatActiveMuteList(ctx context.Context, repo *ModerationRepository) string {
+	if err:=repo.ensureMutePermissionTable(ctx); err!=nil { return "❌ دریافت فهرست سکوت ناموفق بود." }
+	rows,err:=repo.db.QueryContext(ctx,`SELECT s.user_id, COALESCE(m.username,''), COALESCE(m.display_name,'') FROM mute_permission_snapshots s LEFT JOIN members m ON m.telegram_id=s.user_id ORDER BY s.created_at DESC LIMIT 100`)
+	if err!=nil {return "❌ دریافت فهرست سکوت ناموفق بود."}
+	defer rows.Close()
+	var b strings.Builder; b.WriteString("<b>🔇 فهرست کاربران ساکت</b>"); n:=0
+	for rows.Next(){var id int64;var username,name string;if rows.Scan(&id,&username,&name)!=nil{return "❌ خواندن فهرست سکوت ناموفق بود."};n++;display:=strings.TrimSpace(name);if display==""&&username!=""{display="@"+strings.TrimPrefix(username,"@")};if display==""{display=strconv.FormatInt(id,10)};fmt.Fprintf(&b,"\n%s. %s",persianDigits(strconv.Itoa(n)),html.EscapeString(display))}
+	if n==0{b.WriteString("\nفهرست خالی است.")}
+	return b.String()
+}
+
+func (h *Handler) clearActiveBans(ctx context.Context, c tele.Context, repo *ModerationRepository) (int,error) {
+	rows,err:=repo.db.QueryContext(ctx,`SELECT DISTINCT l.target_id FROM moderation_logs l
+		WHERE l.action IN ('permanent_ban','temporary_ban')
+		AND NOT EXISTS (SELECT 1 FROM moderation_logs x WHERE x.target_id=l.target_id AND x.action='unban' AND x.id>l.id)
+		AND (l.action='permanent_ban' OR EXISTS (SELECT 1 FROM scheduled_actions s WHERE s.action_type='unban' AND s.user_id=l.target_id AND s.execute_at_unix>UNIX_TIMESTAMP()))`)
+	if err!=nil{return 0,err}; ids:=make([]int64,0);for rows.Next(){var id int64;if err:=rows.Scan(&id);err!=nil{rows.Close();return 0,err};ids=append(ids,id)};if err:=rows.Err();err!=nil{rows.Close();return 0,err};rows.Close()
+	count:=0;for _,id:=range ids{if err:=h.bot.Unban(c.Chat(),&tele.User{ID:id},true);err!=nil{continue};_ = repo.CancelSchedule(ctx,"unban",id);_ = repo.Log(ctx,LogEntry{ActorID:c.Sender().ID,ActorRole:"list_cleanup",Action:"unban",TargetID:id,Details:"clean ban list"});count++}
+	return count,nil
+}
+
+func (h *Handler) clearActiveMutes(ctx context.Context, c tele.Context, repo *ModerationRepository) (int,error) {
+	if err:=repo.ensureMutePermissionTable(ctx);err!=nil{return 0,err}
+	rows,err:=repo.db.QueryContext(ctx,"SELECT user_id FROM mute_permission_snapshots");if err!=nil{return 0,err}
+	ids:=make([]int64,0);for rows.Next(){var id int64;if err:=rows.Scan(&id);err!=nil{rows.Close();return 0,err};ids=append(ids,id)};if err:=rows.Err();err!=nil{rows.Close();return 0,err};rows.Close()
+	role,err:=h.groupRole(ctx,c.Chat().ID,c.Sender().ID);if err!=nil{return 0,err}
+	count:=0;for _,id:=range ids{target,findErr:=repo.FindMemberByID(ctx,id);if findErr!=nil{target=Member{TelegramID:id}};_,unmuteErr:=h.CoreSystems().Mute.Unmute(ctx,CoreRequest{GroupID:c.Chat().ID,ActorID:c.Sender().ID,ActorRole:role,Target:target});if unmuteErr==nil{count++}}
+	if role==groupRoleSuperOwner {owner,ownerErr:=h.owners.FindByGroupChatID(ctx,c.Chat().ID);if ownerErr==nil&&owner.Active{if _,unmuteErr:=h.CoreSystems().Mute.Unmute(ctx,CoreRequest{GroupID:c.Chat().ID,ActorID:c.Sender().ID,ActorRole:role,Target:Member{TelegramID:owner.TelegramID,Username:owner.Username,Name:strings.TrimSpace(owner.FirstName+" "+owner.LastName)}});unmuteErr==nil{count++}}}
+	return count,nil
 }
