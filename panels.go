@@ -1809,8 +1809,8 @@ func CreatorGroupsMenu() *tele.ReplyMarkup {
 	m.Reply(
 		m.Row(styled(m, CreatorAddOwner, tele.ButtonStyleSuccess), styled(m, CreatorListOwners, tele.ButtonStylePrimary)),
 		m.Row(styled(m, CreatorSearchOwner, tele.ButtonStylePrimary), styled(m, CreatorEnableOwner, tele.ButtonStyleSuccess)),
-		m.Row(styled(m, CreatorDisableOwner, tele.ButtonStyleDanger), styled(m, CreatorDeleteOwner, tele.ButtonStyleDanger)),
-		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)),
+		m.Row(styled(m, CreatorDisableOwner, tele.ButtonStylePrimary), styled(m, CreatorDeleteOwner, tele.ButtonStyleDanger)),
+		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStyleDanger)),
 	)
 	return m
 }
@@ -1828,14 +1828,14 @@ func CreatorMandatoryMenu() *tele.ReplyMarkup {
 
 func CreatorFlowKeyboard() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
-	m.Reply(m.Row(styled(m, CreatorBackStep, tele.ButtonStylePrimary)))
+	m.Reply(m.Row(styled(m, CreatorBackStep, tele.ButtonStyleDanger)))
 	return m
 }
 
 func CreatorBroadcastKeyboard() *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{ResizeKeyboard: true, IsPersistent: true}
 	m.Reply(
-		m.Row(styled(m, CreatorBroadcastSend, tele.ButtonStyleSuccess), styled(m, CreatorBroadcastCancel, tele.ButtonStyleDanger)),
+		m.Row(styled(m, CreatorBroadcastSend, tele.ButtonStyleSuccess), styled(m, CreatorBroadcastCancel, tele.ButtonStylePrimary)),
 		m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)),
 	)
 	return m
@@ -1846,7 +1846,7 @@ func CreatorSettingsKeyboard(maintenance bool) *tele.ReplyMarkup {
 	if maintenance {
 		m.Reply(m.Row(styled(m, CreatorMaintenanceOff, tele.ButtonStyleSuccess)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
 	} else {
-		m.Reply(m.Row(styled(m, CreatorMaintenanceOn, tele.ButtonStyleDanger)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
+		m.Reply(m.Row(styled(m, CreatorMaintenanceOn, tele.ButtonStylePrimary)), m.Row(styled(m, CreatorBackToPanel, tele.ButtonStylePrimary)))
 	}
 	return m
 }
