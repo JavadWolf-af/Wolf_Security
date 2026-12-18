@@ -124,7 +124,7 @@ func forceAddMarkup(ctx context.Context, repo *ModerationRepository) *tele.Reply
 	countLabel.Style = tele.ButtonStylePrimary
 	countMinus := m.Data("➖", "ga:forceadd:count:-1", "")
 	countPlus := m.Data("➕", "ga:forceadd:count:1", "")
-	countMinus.Style, countPlus.Style = tele.ButtonStylePrimary, tele.ButtonStylePrimary
+	
 
 	mode := advancedSetting(ctx, repo, forceAddModeKey, "all")
 	modeLabel := "حالت اجباری: همه پیام‌ها"
