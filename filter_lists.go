@@ -361,7 +361,7 @@ func (h *Handler) handleFilterWordInput(c tele.Context, flow ownerActionFlow, in
 	if err != nil {
 		return h.replyGroup(c, "✘ ذخیره عبارت ناموفق بود.")
 	}
-	return h.replyGroup(c, " عبارت « ✅"+value+"» به فهرست فیلتر اضافه شد.\nبرای افزودن مورد بعدی ارسال کنید یا /done را بفرستید.")
+	return h.replyGroup(c, "عبارت «"+value+"» به فهرست فیلتر اضافه شد. ✅\nبرای افزودن مورد بعدی ارسال کنید یا /done را بفرستید.")
 }
 
 func normalizeFilterText(value string) string {
@@ -594,7 +594,7 @@ func (h *Handler) handleExemptMemberInput(c tele.Context, flow ownerActionFlow, 
 	if err := addExemptMember(ctx, db, member, c.Sender().ID); err != nil {
 		return h.replyGroup(c, "✘ ثبت کاربر معاف ناموفق بود.")
 	}
-	return h.replyGroup(c, memberDisplay + " ✅"(member)+" به فهرست معاف اضافه شد.")
+	return h.replyGroup(c, memberDisplay(member) + " به فهرست معاف اضافه شد. ✅")
 }
 
 func listExemptMembers(ctx context.Context, db *sql.DB, limit int) ([]Member, error) {
