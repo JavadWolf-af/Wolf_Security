@@ -481,6 +481,9 @@ func (h *Handler) applyBan(ctx context.Context, groupID int64, repo *ModerationR
 			return "", fmt.Errorf(msgApplyBan01)
 		}
 	}
+	if err := h.authorizeModerationTarget(ctx, groupID, actorID, target.TelegramID); err != nil {
+		return "", err
+	}
 	if err := h.ensureTargetCanBeModerated(groupID, target.TelegramID); err != nil {
 		return "", err
 	}
@@ -528,6 +531,26 @@ func (h *Handler) applyMute(ctx context.Context, groupID int64, repo *Moderation
 		if err != nil {
 			return "", fmt.Errorf(msgApplyMute01)
 		}
+	}
+	owner, ownerErr := h.owners.FindByGroupChatID(ctx, groupID)
+	if ownerErr == nil && owner.Active && owner.TelegramID == target.TelegramID && isSuperOwnerID(actorID, h.cfg.SuperOwnerID) {
+		if err := repo.SetGroupOwnerSilence(ctx, target.TelegramID, actorID, until); err != nil {
+			return "", fmt.Errorf("ثبت سکوت ویژه مالک گروه ناموفق بود: %w", err)
+		}
+		action := "permanent_owner_message_silence"
+		details := "all owner messages are deleted while silence is active"
+		if minutes > 0 {
+			action = "temporary_owner_message_silence"
+			details = fmt.Sprintf("%d minutes; until %s", minutes, time.Unix(until, 0).Format(time.RFC3339))
+		}
+		_ = repo.Log(ctx, LogEntry{ActorID: actorID, ActorRole: role, Action: action, TargetID: target.TelegramID, Username: target.Username, Details: details})
+		if minutes > 0 {
+			return fmt.Sprintf("🔇 سکوت موقت مالک گروه فعال شد؛ پیام‌های او تا %s حذف خواهند شد.", formatJalaliDateTime(until)), nil
+		}
+		return "🔇 سکوت مالک گروه فعال شد؛ تمام پیام‌های او تا زمان رفع سکوت حذف خواهند شد.", nil
+	}
+	if err := h.authorizeModerationTarget(ctx, groupID, actorID, target.TelegramID); err != nil {
+		return "", err
 	}
 	if err := h.ensureTargetCanBeModerated(groupID, target.TelegramID); err != nil {
 		return "", err
