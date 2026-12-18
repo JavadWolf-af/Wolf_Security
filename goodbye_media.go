@@ -66,7 +66,7 @@ func goodbyeMediaSettingsMarkup(hasMedia bool) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	label := "➕ افزودن رسانه"
 	if hasMedia {
-		label = "✓ افزودن رسانه"
+		label = "✅ افزودن رسانه"
 	}
 	add := m.Data(label, "ga:goodbye:media:add", "")
 	if hasMedia {
@@ -403,16 +403,16 @@ func (h *Handler) disableGoodbye(c tele.Context) error {
 
 func goodbyeMarkup(enabled, hasMedia, autoDeleteEnabled bool, autoDeleteSeconds int) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
-	toggle := m.Data("✓ خداحافظی", "ga:goodbye:toggle", "")
+	toggle := m.Data("✅ خداحافظی", "ga:goodbye:toggle", "")
 	toggle.Style = tele.ButtonStyleSuccess
 	editLabel, editStyle := "✏️ تنظیم پیام خداحافظی", tele.ButtonStylePrimary
-	if hasMedia { editLabel, editStyle = "✓ تنظیم پیام خداحافظی", tele.ButtonStyleSuccess }
+	if hasMedia { editLabel, editStyle = "✅ تنظیم پیام خداحافظی", tele.ButtonStyleSuccess }
 	edit := m.Data(editLabel, "ga:goodbye:media:open", "")
 	edit.Style = editStyle
 	preview := m.Data("👁 مشاهده پیام خداحافظی", "ga:goodbye:preview", "")
 	preview.Style = tele.ButtonStylePrimary
 	autoLabel, autoStyle := "✖ حذف خودکار خداحافظی: غیرفعال", tele.ButtonStylePrimary
-	if autoDeleteEnabled { autoLabel, autoStyle = "✓ حذف خودکار خداحافظی: فعال", tele.ButtonStyleSuccess }
+	if autoDeleteEnabled { autoLabel, autoStyle = "✅ حذف خودکار خداحافظی: فعال", tele.ButtonStyleSuccess }
 	auto := m.Data(autoLabel, "ga:goodbye:auto-delete:toggle", "")
 	auto.Style = autoStyle
 	back := m.Data("◀ بازگشت", "ga:goodbye:intro:back", "")
