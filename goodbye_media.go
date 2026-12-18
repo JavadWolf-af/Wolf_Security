@@ -17,7 +17,7 @@ const (
 	goodbyeAutoDeleteSecondsKey = "goodbye_auto_delete_seconds"
 	defaultGoodbyeAutoDeleteSeconds = 30
 	minimumGoodbyeAutoDeleteSeconds = 10
-	defaultGoodbyeCaption = "❄️🧊 سلام {نام کاربر} عزیز!\n\n☃️ به گروه {نام گروه} خوش اومدی! 💙\n\n❄️🤍 زمستونت برفی و دلت گرم! 🤍\n\n🗓️ {تاریخ}\n⏰ {ساعت}"
+	defaultGoodbyeCaption = "❄️🧊 خداحافظ {نام کاربر} عزیز!\n\n☃️ از گروه {نام گروه} رفتی! 💙\n\n❄️🤍 زمستونت برفی و دلت گرم! 🤍\n\n🗓️ {تاریخ}\n⏰ {ساعت}"
 )
 
 func goodbyeMediaFromMessage(msg *tele.Message) (string, string) {
