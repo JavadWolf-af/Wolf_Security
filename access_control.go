@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 	"time"
@@ -175,11 +176,11 @@ func (h *Handler) groupRole(ctx context.Context, groupID, userID int64) (string,
 	if isAdmin {
 		return groupRoleAdmin, nil
 	}
-	isSpecial, err := repo.IsSpecial(ctx, userID)
-	if err != nil {
+	var specialCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix > ?)`, userID, time.Now().Unix()).Scan(&specialCount); err != nil {
 		return "", err
 	}
-	if isSpecial {
+	if specialCount > 0 {
 		return groupRoleSpecial, nil
 	}
 	return groupRoleMember, nil
