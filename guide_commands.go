@@ -28,7 +28,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	command := strings.ToLower(fields[0])
 
 	isSettings := command == "تعداد" || command == "تنظیم" || command == "setwarn" || command == "setwarnban" || command == "setwarnmute"
-	isRole := command == "تنظیم" || command == "حذف" || command == "لیست" || command == "پاکسازی" ||
+	isRole := command == "تنظیم" || command == "افزودن" || command == "حذف" || command == "لیست" || command == "پاکسازی" ||
 		command == "promote" || command == "demote" || command == "setvip" || command == "remvip" || command == "settempvip" ||
 		command == "modlist" || command == "viplist"
 	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
@@ -47,7 +47,9 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		switch {
 		case fields[0] == "تنظیم" && (fields[1] == "مدیر" || fields[1] == "ویژه"):
 			matched = true
-		case fields[0] == "حذف" && (fields[1] == "مدیر" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "اخراج" || fields[1] == "سیک" || fields[1] == "سکوت" || fields[1] == "اخطار" || fields[1] == "اخطارها"):
+		case fields[0] == "افزودن" && fields[1] == "ادمین":
+			matched = true
+		case fields[0] == "حذف" && (fields[1] == "مدیر" || fields[1] == "ادمین" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "اخراج" || fields[1] == "سیک" || fields[1] == "سکوت" || fields[1] == "اخطار" || fields[1] == "اخطارها"):
 			matched = true
 		case fields[0] == "لیست" && (fields[1] == "مدیران" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "سکوت" || fields[1] == "اخطار"):
 			matched = true
@@ -199,8 +201,11 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 
 	// Role management is deliberately separate from moderation permissions.
 	roleAction, roleKind := "", ""
-	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف") && (fields[1] == "مدیر" || fields[1] == "ویژه") {
+	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف") && (fields[1] == "مدیر" || fields[1] == "ادمین" || fields[1] == "ویژه") {
 		roleAction, roleKind = fields[0], fields[1]
+		if roleKind == "ادمین" { roleKind = "مدیر" }
+	} else if len(fields) >= 2 && fields[0] == "افزودن" && fields[1] == "ادمین" {
+		roleAction, roleKind = "تنظیم", "مدیر"
 	} else if strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") {
 		roleKind = "مدیر"; roleAction = "تنظیم"; if strings.EqualFold(fields[0], "demote") { roleAction = "حذف" }
 	} else if strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip") {
