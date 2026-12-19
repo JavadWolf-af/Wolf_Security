@@ -6,7 +6,7 @@ import (
  "strconv"
  "strings"
  "time"
- "gopkg.in/telebot.v4"
+ tele "gopkg.in/telebot.v4"
 )
 
 func (h *Handler) handleGroupSettingsCommand(c tele.Context) (bool,error) {
@@ -15,7 +15,7 @@ func (h *Handler) handleGroupSettingsCommand(c tele.Context) (bool,error) {
  if command!="تنظیمات" && !strings.EqualFold(command,"Settings") { return false,nil }
  ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second); defer cancel()
  role,err:=h.groupRole(ctx,c.Chat().ID,c.Sender().ID)
- if err!=nil || (role!=groupRoleSuperOwner && role!=groupRoleGroupOwner && role!=groupRoleBotOwner && role!=groupRoleAdmin) { return true,nil }
+ if err!=nil || (role!=groupRoleSuperOwner && role!=groupRoleGroupOwner && role!=groupRoleBotOwner && role!=groupRoleAdmin) { return false,nil }
  db,err:=h.groups.Open(ctx,c.Chat().ID); if err!=nil { return true,h.replyGroup(c,"❌ دریافت تنظیمات گروه ناموفق بود.") }
  repo:=NewModerationRepository(db)
  var b strings.Builder
