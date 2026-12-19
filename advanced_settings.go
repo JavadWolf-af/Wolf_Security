@@ -123,6 +123,7 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	addActive(violationReportEnabled(ctx, repo), "گزارش تخلف")
 	addActive(advancedSettingOn(ctx, repo, autoLockEnabledKey), "قفل خودکار")
 	addActive(advancedSettingOn(ctx, repo, limitEnabledKey), "قفل لیمیت")
+	addActive(advancedSettingOn(ctx, repo, strictEnabledKey), "سختگیرانه")
 	addActive(advancedSettingOn(ctx, repo, groupCleanupEnabledKey), "پاکسازی گروه")
 	addActive(advancedSettingOn(ctx, repo, temporaryMediaEnabledKey), "رسانه")
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
