@@ -26,6 +26,97 @@ var (
 	antiTabchiBioKeywordPattern = regexp.MustCompile(`(?i)(بیو|bio)`)
 )
 
+
+// antiTabchiCommand describes one explicit group command. Each command changes
+// exactly one setting; the main switch remains the master execution gate.
+type antiTabchiCommand struct {
+	SettingKey string
+	Label      string
+	Enabled    bool
+}
+
+func normalizeAntiTabchiCommand(raw string) string {
+	raw = normalizeTelegramDigits(strings.TrimSpace(raw))
+	raw = strings.NewReplacer(
+		"ي", "ی", "ك", "ک",
+		"\u200c", "", "\u200d", "", "\u0640", "",
+	).Replace(raw)
+	return strings.Join(strings.Fields(strings.ToLower(raw)), " ")
+}
+
+func parseAntiTabchiCommand(raw string) (antiTabchiCommand, bool) {
+	command := normalizeAntiTabchiCommand(raw)
+	commands := map[string]antiTabchiCommand{
+		"قفل تبچی": {SettingKey: antiTabchiEnabledKey, Label: "تبچی", Enabled: true},
+		"قفل تب چی": {SettingKey: antiTabchiEnabledKey, Label: "تبچی", Enabled: true},
+		"قفل تب": {SettingKey: antiTabchiEnabledKey, Label: "تبچی", Enabled: true},
+		"بازکردن تبچی": {SettingKey: antiTabchiEnabledKey, Label: "تبچی"},
+		"باز کردن تبچی": {SettingKey: antiTabchiEnabledKey, Label: "تبچی"},
+		"بازکردن تب چی": {SettingKey: antiTabchiEnabledKey, Label: "تبچی"},
+		"باز کردن تب چی": {SettingKey: antiTabchiEnabledKey, Label: "تبچی"},
+		"بازکردن تب": {SettingKey: antiTabchiEnabledKey, Label: "تبچی"},
+		"باز کردن تب": {SettingKey: antiTabchiEnabledKey, Label: "تبچی"},
+		"قفل تبلیغگر": {SettingKey: antiAdvertiserEnabledKey, Label: "تبلیغ‌گر", Enabled: true},
+		"بازکردن تبلیغگر": {SettingKey: antiAdvertiserEnabledKey, Label: "تبلیغ‌گر"},
+		"باز کردن تبلیغگر": {SettingKey: antiAdvertiserEnabledKey, Label: "تبلیغ‌گر"},
+		"قفل لینک در بیو": {SettingKey: antiBioLinkEnabledKey, Label: "لینک در بیو", Enabled: true},
+		"بازکردن لینک در بیو": {SettingKey: antiBioLinkEnabledKey, Label: "لینک در بیو"},
+		"باز کردن لینک در بیو": {SettingKey: antiBioLinkEnabledKey, Label: "لینک در بیو"},
+		"lock tabchi": {SettingKey: antiTabchiEnabledKey, Label: "تبچی", Enabled: true},
+		"unlock tabchi": {SettingKey: antiTabchiEnabledKey, Label: "تبچی"},
+		"lock advertiser": {SettingKey: antiAdvertiserEnabledKey, Label: "تبلیغ‌گر", Enabled: true},
+		"unlock advertiser": {SettingKey: antiAdvertiserEnabledKey, Label: "تبلیغ‌گر"},
+		"lock bio": {SettingKey: antiBioLinkEnabledKey, Label: "لینک در بیو", Enabled: true},
+		"unlock bio": {SettingKey: antiBioLinkEnabledKey, Label: "لینک در بیو"},
+		"lock bio link": {SettingKey: antiBioLinkEnabledKey, Label: "لینک در بیو", Enabled: true},
+		"unlock bio link": {SettingKey: antiBioLinkEnabledKey, Label: "لینک در بیو"},
+	}
+	result, ok := commands[command]
+	return result, ok
+}
+
+// handleAntiTabchiCommand is the text-command counterpart of the panel. It
+// persists only the selected switch and posts a short-lived group notice.
+func (h *Handler) handleAntiTabchiCommand(c tele.Context) (bool, error) {
+	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
+		return false, nil
+	}
+	command, matched := parseAntiTabchiCommand(c.Message().Text)
+	if !matched {
+		return false, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return true, c.Send("⛔ فقط مالک سازنده، مالک گروه و مالک ربات می‌توانند تنظیمات ضدتبچی را تغییر دهند.")
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return true, c.Send("❌ دسترسی به تنظیمات گروه ناموفق بود.")
+	}
+	repo := NewModerationRepository(db)
+	value, state := "off", "غیرفعال"
+	if command.Enabled {
+		value, state = "on", "فعال"
+	}
+	if err := repo.setGroupSetting(ctx, command.SettingKey, value); err != nil {
+		return true, c.Send("❌ ذخیره وضعیت قفل ناموفق بود.")
+	}
+	if command.SettingKey == antiTabchiEnabledKey && command.Enabled &&
+		advancedSetting(ctx, repo, antiTabchiActionKey, "") == "" {
+		if err := repo.setGroupSetting(ctx, antiTabchiActionKey, "mute"); err != nil {
+			return true, c.Send("❌ ذخیره حالت مقابله ناموفق بود.")
+		}
+	}
+	detail := "🔓 محدودیت این قابلیت برداشته شد."
+	if command.Enabled {
+		detail = "🔐 امنیت گروه با موفقیت به‌روزرسانی شد."
+	}
+	notice := "🎉 قفل " + command.Label + " " + state + " گردید 🧊\n\n" + detail + "\n\n🐺 Wolf Security"
+	return true, h.sendAntiTabchiNotice(c.Chat(), notice)
+}
+
 func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	enabled := advancedSettingOn(ctx, repo, antiTabchiEnabledKey)
@@ -35,8 +126,8 @@ func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.Rep
 	ad := m.Data("قفل تبلیغ‌گر", "ga:anti-tabchi:advertiser", "")
 	bio := m.Data("قفل لینک در بیو", "ga:anti-tabchi:bio", "")
 	if enabled { main.Text = "قفل تبچی ✅"; main.Style = tele.ButtonStyleSuccess } else { main.Style = tele.ButtonStylePrimary }
-	if adEnabled && enabled { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else if adEnabled { ad.Text = "قفل تبلیغ‌گر ⏸️"; ad.Style = tele.ButtonStylePrimary } else { ad.Style = tele.ButtonStylePrimary }
-	if bioEnabled && enabled { bio.Text = "قفل لینک در بیو ✅"; bio.Style = tele.ButtonStyleSuccess } else if bioEnabled { bio.Text = "قفل لینک در بیو ⏸️"; bio.Style = tele.ButtonStylePrimary } else { bio.Style = tele.ButtonStylePrimary }
+	if adEnabled { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else { ad.Style = tele.ButtonStylePrimary }
+	if bioEnabled { bio.Text = "قفل لینک در بیو ✅"; bio.Style = tele.ButtonStyleSuccess } else { bio.Style = tele.ButtonStylePrimary }
 	rows := []tele.Row{m.Row(main), m.Row(ad, bio)}
 	if enabled {
 		action := advancedSetting(ctx, repo, antiTabchiActionKey, "mute")
@@ -65,7 +156,8 @@ func (h *Handler) showAntiTabchi(c tele.Context) error {
 	repo := NewModerationRepository(db)
 	body := "🛡️ <b>محافظت در برابر تبچی و تبلیغات</b>\n\n" +
 		"• قفل تبچی قابلیت اصلی این بخش است.\n• قفل تبلیغ‌گر پیام‌های دارای نشانه‌های تبلیغاتی را بررسی می‌کند.\n" +
-		"• قفل لینک در بیو به واژه‌های «بیو» و «bio» در پیام گروه حساس می‌شود؛ اما تلگرام دسترسی عمومی برای خواندن بیوی اعضای گروه به ربات نمی‌دهد و در نبود اطلاعات قابل‌دسترسی، هیچ محدودیتی اعمال نمی‌شود.\n\n" +
+		"• قفل لینک در بیو به واژه‌های «بیو» و «bio» در پیام گروه حساس می‌شود؛ اما تلگرام دسترسی عمومی برای خواندن بیوی اعضای گروه به ربات نمی‌دهد و در نبود اطلاعات قابل‌دسترسی، هیچ محدودیتی اعمال نمی‌شود.\n" +
+		"• زیرقفل‌های تبلیغ‌گر و لینک در بیو مستقل ذخیره می‌شوند؛ اجرای آن‌ها به روشن بودن قفل اصلی تبچی وابسته است.\n\n" +
 		"⚔️ حالت مقابله: سکوت دائمی یا بن (اخراج).\nتنظیمات این صفحه فقط برای همین گروه ذخیره می‌شوند."
 	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode:tele.ModeHTML, ReplyMarkup:antiTabchiMarkup(ctx, repo)})
 }
@@ -81,7 +173,6 @@ func (h *Handler) handleAntiTabchiCallback(c tele.Context, data string) error {
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil { return c.Respond(&tele.CallbackResponse{Text:"خطا در پایگاه داده گروه."}) }
 	repo := NewModerationRepository(db)
-	feature := ""
 	switch data {
 	case "ga:anti-tabchi:toggle":
 		value := "on"
@@ -89,17 +180,14 @@ func (h *Handler) handleAntiTabchiCallback(c tele.Context, data string) error {
 			if err = repo.setGroupSetting(ctx, antiTabchiActionKey, "mute"); err != nil { break }
 		}
 		err = repo.setGroupSetting(ctx, antiTabchiEnabledKey, value)
-		feature = "تبچی"
 	case "ga:anti-tabchi:advertiser":
 		value := "on"
 		if advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey) { value = "off" }
 		err = repo.setGroupSetting(ctx, antiAdvertiserEnabledKey, value)
-		feature = "تبلیغ‌گر"
 	case "ga:anti-tabchi:bio":
 		value := "on"
 		if advancedSettingOn(ctx, repo, antiBioLinkEnabledKey) { value = "off" }
 		err = repo.setGroupSetting(ctx, antiBioLinkEnabledKey, value)
-		feature = "لینک در بیو"
 	case "ga:anti-tabchi:action":
 		value := "ban"
 		if advancedSetting(ctx, repo, antiTabchiActionKey, "mute") == "ban" { value = "mute" }
@@ -108,17 +196,6 @@ func (h *Handler) handleAntiTabchiCallback(c tele.Context, data string) error {
 		return c.Respond(&tele.CallbackResponse{Text:"درخواست نامعتبر است."})
 	}
 	if err != nil { return c.Respond(&tele.CallbackResponse{Text:"ذخیره تنظیمات ناموفق بود."}) }
-	if feature != "" {
-		active := false
-		switch feature {
-		case "تبچی": active = advancedSettingOn(ctx, repo, antiTabchiEnabledKey)
-		case "تبلیغ‌گر": active = advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey)
-		case "لینک در بیو": active = advancedSettingOn(ctx, repo, antiBioLinkEnabledKey)
-		}
-		state, detail := "غیرفعال", "🔓 محدودیت این قابلیت برداشته شد."
-		if active { state, detail = "فعال", "🔐 امنیت گروه با موفقیت به‌روزرسانی شد." }
-		_ = h.sendAntiTabchiNotice(c.Chat(), "🎉 قفل "+feature+" "+state+" گردید 🧊\n\n"+detail+"\n\n🐺 Wolf Security")
-	}
 	if err := c.Respond(); err != nil { return err }
 	return h.showAntiTabchi(c)
 }
