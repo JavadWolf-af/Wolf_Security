@@ -450,9 +450,6 @@ func (h *Handler) strictMemberIsExempt(ctx context.Context, repo *ModerationRepo
 	if admin, err := repo.IsAdmin(ctx, sender.ID); err == nil && admin {
 		return true
 	}
-	if member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, sender); err == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) {
-		return true
-	}
 	var count int
 	if err := repo.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix>UNIX_TIMESTAMP())`, sender.ID).Scan(&count); err == nil && count > 0 {
 		return true

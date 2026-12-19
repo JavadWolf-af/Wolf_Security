@@ -258,21 +258,8 @@ func (h *Handler) forceAddExempt(ctx context.Context, db *sql.DB, groupID int64,
 	var count int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix > ?)", user.ID, time.Now().Unix()).Scan(&count); err == nil && count > 0 { return true }
 
-	key := fmt.Sprintf("%d:%d", groupID, user.ID)
-	h.forceAddPromptMu.Lock()
-	if cached, ok := h.forceAddRoleCache[key]; ok && time.Since(cached.checkedAt) < time.Minute {
-		h.forceAddPromptMu.Unlock()
-		return cached.isAdmin
-	}
-	h.forceAddPromptMu.Unlock()
-
-	member, err := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, user)
-	isAdmin := err == nil && member != nil && (member.Role == tele.Creator || member.Role == tele.Administrator)
-	h.forceAddPromptMu.Lock()
-	if h.forceAddRoleCache == nil { h.forceAddRoleCache = make(map[string]forceAddRoleCacheEntry) }
-	h.forceAddRoleCache[key] = forceAddRoleCacheEntry{isAdmin: isAdmin, checkedAt: time.Now()}
-	h.forceAddPromptMu.Unlock()
-	return isAdmin
+	// Telegram administrator status alone does not grant a Wolf Security exemption.
+	return false
 }
 
 func (h *Handler) forceAddInviteLink(ctx context.Context, repo *ModerationRepository, groupID, inviterID int64) (string, error) {

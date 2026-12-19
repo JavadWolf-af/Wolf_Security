@@ -348,11 +348,6 @@ func (h *Handler) enforceBurstProtection(c tele.Context) (bool, error) {
 		cancel()
 		return false, nil
 	}
-	telegramMember, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender())
-	if memberErr != nil || telegramMember == nil || telegramMember.Role == tele.Creator || telegramMember.Role == tele.Administrator {
-		cancel()
-		return false, nil
-	}
 	var exemptCount int
 	query := "SELECT (SELECT COUNT(*) FROM admins WHERE telegram_id=?) + " +
 		"(SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix>UNIX_TIMESTAMP())) + " +

@@ -27,25 +27,7 @@ var temporaryMediaTypes = []struct{ Key, Label string }{
 }
 
 func (h *Handler) authorizeAdvancedSettings(ctx context.Context, groupID, userID int64) error {
-	if isSuperOwnerID(userID, h.cfg.SuperOwnerID) {
-		return nil
-	}
-	owner, err := h.owners.FindByGroupChatID(ctx, groupID)
-	if err == nil && owner.Active && owner.TelegramID == userID {
-		return nil
-	}
-	db, dbErr := h.groups.Open(ctx, groupID)
-	if dbErr != nil {
-		return dbErr
-	}
-	isBotOwner, roleErr := NewModerationRepository(db).IsBotOwner(ctx, userID)
-	if roleErr != nil {
-		return roleErr
-	}
-	if isBotOwner {
-		return nil
-	}
-	return errors.New("advanced settings are restricted to group owners, bot owners, and the bot creator")
+	return h.authorizeBotCommand(ctx, groupID, userID, botCommandCapabilityAdvancedSettings)
 }
 
 func advancedSetting(ctx context.Context, repo *ModerationRepository, key, fallback string) string {

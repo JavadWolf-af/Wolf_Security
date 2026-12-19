@@ -176,51 +176,6 @@ func (r *ModerationRepository) IsGroupOwnerSilenced(ctx context.Context, userID 
 	return true, nil
 }
 
-func (h *Handler) groupRole(ctx context.Context, groupID, userID int64) (string, error) {
-	if isSuperOwnerID(userID, h.cfg.SuperOwnerID) {
-		return groupRoleSuperOwner, nil
-	}
-	owner, err := h.owners.FindByGroupChatID(ctx, groupID)
-	if err == nil && owner.Active && owner.TelegramID == userID {
-		return groupRoleGroupOwner, nil
-	}
-	db, err := h.groups.Open(ctx, groupID)
-	if err != nil {
-		return "", err
-	}
-	repo := NewModerationRepository(db)
-	isBotOwner, err := repo.IsBotOwner(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	if isBotOwner {
-		return groupRoleBotOwner, nil
-	}
-	isAdmin, err := repo.IsAdmin(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	if isAdmin {
-		return groupRoleAdmin, nil
-	}
-	var specialCount int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix > ?)`, userID, time.Now().Unix()).Scan(&specialCount); err != nil {
-		return "", err
-	}
-	if specialCount > 0 {
-		return groupRoleSpecial, nil
-	}
-	if member, memberErr := h.bot.ChatMemberOf(&tele.Chat{ID: groupID}, &tele.User{ID: userID}); memberErr == nil {
-		if member.Role == tele.Creator {
-			return groupRoleGroupOwner, nil
-		}
-		if member.Role == tele.Administrator {
-			return groupRoleAdmin, nil
-		}
-	}
-	return groupRoleMember, nil
-}
-
 func roleRank(role string) int {
 	switch role {
 	case groupRoleSuperOwner:
@@ -247,25 +202,11 @@ func canModerateRole(actorRole, targetRole string) bool {
 }
 
 func (h *Handler) authorizeRoleManagement(ctx context.Context, groupID, actorID int64) error {
-	role, err := h.groupRole(ctx, groupID, actorID)
-	if err != nil {
-		return err
-	}
-	if role != groupRoleSuperOwner && role != groupRoleGroupOwner && role != groupRoleBotOwner {
-		return errors.New("role management is restricted to group owners, bot owners, and the bot creator")
-	}
-	return nil
+	return h.authorizeBotCommand(ctx, groupID, actorID, botCommandCapabilityRoleManagement)
 }
 
 func (h *Handler) authorizeBotOwnerManagement(ctx context.Context, groupID, actorID int64) error {
-	role, err := h.groupRole(ctx, groupID, actorID)
-	if err != nil {
-		return err
-	}
-	if role != groupRoleSuperOwner && role != groupRoleGroupOwner {
-		return errors.New("only the group owner or bot creator can appoint or remove a bot owner")
-	}
-	return nil
+	return h.authorizeBotCommand(ctx, groupID, actorID, botCommandCapabilityBotOwnerManagement)
 }
 
 func (h *Handler) authorizeModerationTarget(ctx context.Context, groupID, actorID, targetID int64) error {
@@ -283,6 +224,9 @@ func (h *Handler) authorizeModerationTarget(ctx context.Context, groupID, actorI
 			return errors.New("automatic moderation cannot target a group office-holder")
 		}
 		return nil
+	}
+	if err := h.authorizeBotCommand(ctx, groupID, actorID, botCommandCapabilityModeration); err != nil {
+		return err
 	}
 	actorRole, err := h.groupRole(ctx, groupID, actorID)
 	if err != nil {

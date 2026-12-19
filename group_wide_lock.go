@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -65,29 +64,7 @@ func parseGroupWideLockCommand(raw string) groupWideLockCommand {
 }
 
 func (h *Handler) authorizeGroupWideLockCommand(ctx context.Context, groupID, userID int64) error {
-	role, err := h.groupRole(ctx, groupID, userID)
-	if err != nil {
-		return err
-	}
-	switch role {
-	case groupRoleSuperOwner, groupRoleGroupOwner, groupRoleBotOwner:
-		return nil
-	}
-	// A registered Wolf Security admin is authorized. A Telegram admin who
-	// has not been appointed as a bot admin is exempt from the lock, but
-	// cannot control it.
-	db, err := h.groups.Open(ctx, groupID)
-	if err != nil {
-		return err
-	}
-	ok, err := NewModerationRepository(db).IsAdmin(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if ok {
-		return nil
-	}
-	return fmt.Errorf("not authorized")
+	return h.authorizeBotCommand(ctx, groupID, userID, botCommandCapabilityGroupLock)
 }
 
 func (h *Handler) handleWholeGroupLockCommand(c tele.Context) (bool, error) {
@@ -131,8 +108,8 @@ func (h *Handler) handleWholeGroupLockCommand(c tele.Context) (bool, error) {
 }
 
 // enforceWholeGroupLock removes all content from ordinary members without
-// changing Telegram chat permissions. Special members are intentionally not
-// exempt; only the five agreed office-holder categories may post.
+// changing Telegram chat permissions. Telegram administrator status alone
+// grants no exemption; only the four registered Wolf Security roles may post.
 func (h *Handler) enforceWholeGroupLock(c tele.Context) (bool, error) {
 	if c == nil || c.Chat() == nil || c.Message() == nil || c.Sender() == nil || !isGroupChat(c.Chat()) {
 		return false, nil
@@ -156,12 +133,6 @@ func (h *Handler) enforceWholeGroupLock(c tele.Context) (bool, error) {
 			_ = repo.setGroupSetting(ctx, groupWideLockExpiresKey, "0")
 			return false, nil
 		}
-	}
-	// Check Telegram's current administrator status directly as well. A
-	// special-member database role must not mask a Telegram admin exemption.
-	if member, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender()); memberErr == nil &&
-		(member.Role == tele.Administrator || member.Role == tele.Creator) {
-		return false, nil
 	}
 	role, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
 	if roleErr == nil {
