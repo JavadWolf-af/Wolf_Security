@@ -405,6 +405,12 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		}
 		return err
 	}
+	if handled, err := h.handleTextLengthChatCommand(c); handled || err != nil {
+		if handled {
+			h.scheduleGroupMessageDeletion(msg, 30*time.Second)
+		}
+		return err
+	}
 	if blocked, err := h.enforceAntiTabchi(c); blocked || err != nil {
 		return err
 	}
