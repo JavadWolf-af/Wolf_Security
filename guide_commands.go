@@ -28,9 +28,9 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	command := strings.ToLower(fields[0])
 
 	isSettings := command == "تعداد" || command == "تنظیم" || command == "setwarn" || command == "setwarnban" || command == "setwarnmute"
-	isRole := command == "تنظیم" || command == "حذف" || command == "لیست" || command == "پاکسازی" ||
+	isRole := command == "تنظیم" || command == "افزودن" || command == "حذف" || command == "لیست" || command == "پاکسازی" ||
 		command == "promote" || command == "demote" || command == "setvip" || command == "remvip" || command == "settempvip" ||
-		command == "modlist" || command == "viplist"
+		command == "modlist" || command == "viplist" || command == "addadmin" || command == "remadmin" || command == "adminlist"
 	isModeration := command == "بن" || command == "اخراج" || command == "سیک" ||
 		command == "حذف" || command == "سکوت" || command == "mute" ||
 		command == "unmute" || command == "silent" || command == "unsilent" ||
@@ -47,11 +47,13 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		switch {
 		case fields[0] == "تنظیم" && (fields[1] == "مدیر" || fields[1] == "ویژه"):
 			matched = true
-		case fields[0] == "حذف" && (fields[1] == "مدیر" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "اخراج" || fields[1] == "سیک" || fields[1] == "سکوت" || fields[1] == "اخطار" || fields[1] == "اخطارها"):
+		case fields[0] == "افزودن" && fields[1] == "ادمین":
 			matched = true
-		case fields[0] == "لیست" && (fields[1] == "مدیران" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "سکوت" || fields[1] == "اخطار"):
+		case fields[0] == "حذف" && (fields[1] == "مدیر" || fields[1] == "ادمین" || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "اخراج" || fields[1] == "سیک" || fields[1] == "سکوت" || fields[1] == "اخطار" || fields[1] == "اخطارها"):
 			matched = true
-		case strings.EqualFold(fields[0], "banlist") || strings.EqualFold(fields[0], "silentlist") || strings.EqualFold(fields[0], "warnlist") || strings.EqualFold(fields[0], "modlist") || strings.EqualFold(fields[0], "viplist"):
+		case fields[0] == "لیست" && (fields[1] == "مدیران" || (fields[1] == "ادمین" && len(fields) >= 3 && fields[2] == "ها") || fields[1] == "ویژه" || fields[1] == "بن" || fields[1] == "سکوت" || fields[1] == "اخطار"):
+			matched = true
+		case strings.EqualFold(fields[0], "banlist") || strings.EqualFold(fields[0], "silentlist") || strings.EqualFold(fields[0], "warnlist") || strings.EqualFold(fields[0], "modlist") || strings.EqualFold(fields[0], "viplist") || strings.EqualFold(fields[0], "addadmin") || strings.EqualFold(fields[0], "remadmin") || strings.EqualFold(fields[0], "adminlist"):
 			matched = true
 		case fields[0] == "پاکسازی" && (fields[1] == "لیست"):
 			matched = true
@@ -62,7 +64,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 		case fields[0] == "تنظیم" && len(fields) >= 3 && fields[1] == "اخطار":
 			matched = true
 		case strings.EqualFold(fields[0], "setwarn") || strings.EqualFold(fields[0], "setwarnban") || strings.EqualFold(fields[0], "setwarnmute") ||
-			strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip") || strings.EqualFold(fields[0], "settempvip"):
+			strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "addadmin") || strings.EqualFold(fields[0], "remadmin") || strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip") || strings.EqualFold(fields[0], "settempvip"):
 			matched = true
 		case strings.EqualFold(fields[0], "warn") || strings.EqualFold(fields[0], "mute") || strings.EqualFold(fields[0], "unmute") || strings.EqualFold(fields[0], "silent") || strings.EqualFold(fields[0], "unsilent") || strings.EqualFold(fields[0], "ban") || strings.EqualFold(fields[0], "unban") || strings.EqualFold(fields[0], "kick") || strings.EqualFold(fields[0], "unkick") || strings.EqualFold(fields[0], "remwarn") || strings.EqualFold(fields[0], "remwarns") || strings.EqualFold(fields[0], "ban+") || fields[0] == "بن+":
 			matched = true
@@ -199,10 +201,13 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 
 	// Role management is deliberately separate from moderation permissions.
 	roleAction, roleKind := "", ""
-	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف") && (fields[1] == "مدیر" || fields[1] == "ویژه") {
+	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف") && (fields[1] == "مدیر" || fields[1] == "ادمین" || fields[1] == "ویژه") {
 		roleAction, roleKind = fields[0], fields[1]
-	} else if strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") {
-		roleKind = "مدیر"; roleAction = "تنظیم"; if strings.EqualFold(fields[0], "demote") { roleAction = "حذف" }
+		if roleKind == "ادمین" { roleKind = "مدیر" }
+	} else if len(fields) >= 2 && fields[0] == "افزودن" && fields[1] == "ادمین" {
+		roleAction, roleKind = "تنظیم", "مدیر"
+	} else if strings.EqualFold(fields[0], "promote") || strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "addadmin") || strings.EqualFold(fields[0], "remadmin") {
+		roleKind = "مدیر"; roleAction = "تنظیم"; if strings.EqualFold(fields[0], "demote") || strings.EqualFold(fields[0], "remadmin") { roleAction = "حذف" }
 	} else if strings.EqualFold(fields[0], "setvip") || strings.EqualFold(fields[0], "remvip") {
 		roleKind = "ویژه"; roleAction = "تنظیم"; if strings.EqualFold(fields[0], "remvip") { roleAction = "حذف" }
 	}
@@ -255,7 +260,7 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 	// List and bulk-clear commands are restricted to the three owner roles.
 	if len(fields) >= 2 && fields[0] == "لیست" {
 		switch fields[1] {
-		case "مدیران":
+		case "مدیران", "ادمین":
 			if err := h.authorizeRoleManagement(ctx, c.Chat().ID, c.Sender().ID); err != nil {
 				return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست مدیران را ندارید.")
 			}
@@ -282,9 +287,9 @@ func (h *Handler) handleGuideModerationCommand(c tele.Context) (bool, error) {
 			return true, h.replyGroup(c, h.formatActiveMuteList(ctx, repo))
 		}
 	}
-	if strings.EqualFold(fields[0], "banlist") || strings.EqualFold(fields[0], "silentlist") || strings.EqualFold(fields[0], "warnlist") || strings.EqualFold(fields[0], "modlist") || strings.EqualFold(fields[0], "viplist") {
+	if strings.EqualFold(fields[0], "banlist") || strings.EqualFold(fields[0], "silentlist") || strings.EqualFold(fields[0], "warnlist") || strings.EqualFold(fields[0], "modlist") || strings.EqualFold(fields[0], "viplist") || strings.EqualFold(fields[0], "adminlist") {
 		switch strings.ToLower(fields[0]) {
-		case "modlist":
+		case "modlist", "adminlist":
 			if err := h.authorizeRoleManagement(ctx, c.Chat().ID, c.Sender().ID); err != nil { return true, h.replyGroup(c, "⛔ دسترسی مشاهده فهرست مدیران را ندارید.") }
 			items, err := repo.ListAdmins(ctx, 100); if err != nil { return true, h.replyGroup(c, "❌ دریافت فهرست مدیران ناموفق بود.") }
 			return true, h.replyGroup(c, formatMemberList("👮 فهرست مدیران", items))
@@ -388,7 +393,7 @@ func (h *Handler) resolveGuideTarget(ctx context.Context, repo *ModerationReposi
 	}
 	// The first two tokens are command words for multi-word Persian commands.
 	index := 1
-	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف" || fields[0] == "لیست") {
+	if len(fields) >= 2 && (fields[0] == "تنظیم" || fields[0] == "حذف" || fields[0] == "لیست" || fields[0] == "افزودن") {
 		index = 2
 	}
 	if (strings.EqualFold(fields[0], "mute") || fields[0] == "سکوت") && len(fields) >= 2 {
