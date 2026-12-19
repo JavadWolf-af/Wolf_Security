@@ -422,6 +422,12 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		if handled { h.scheduleGroupMessageDeletion(msg, 30*time.Second) }
 		return err
 	}
+	if handled, err := h.handleStrictCommand(c); handled || err != nil {
+		if handled {
+			h.scheduleGroupMessageDeletion(msg, 30*time.Second)
+		}
+		return err
+	}
 	if handled, err := h.handleGuideModerationCommand(c); handled || err != nil {
 		if handled {
 			h.scheduleGroupMessageDeletion(msg, 30*time.Second)
