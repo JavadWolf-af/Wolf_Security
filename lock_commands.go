@@ -89,6 +89,10 @@ func (h *Handler) handleGroupLockCommand(c tele.Context) (bool, error) {
 	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
 		return false, nil
 	}
+	// Whole-group lock commands share this dispatcher with individual lock commands.
+	if handled, err := h.handleWholeGroupLockCommand(c); handled || err != nil {
+		return handled, err
+	}
 	key, label, enabled, matched := parseGroupLockCommand(c.Message().Text)
 	if !matched {
 		return false, nil

@@ -87,7 +87,7 @@ func (h *Handler) authorizeGroupWideLockCommand(ctx context.Context, groupID, us
 	return fmt.Errorf("not authorized")
 }
 
-func (h *Handler) handleGroupLockCommand(c tele.Context) (bool, error) {
+func (h *Handler) handleWholeGroupLockCommand(c tele.Context) (bool, error) {
 	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
 		return false, nil
 	}
