@@ -24,3 +24,52 @@ func TestAntiTabchiScore(t *testing.T) {
 		})
 	}
 }
+
+
+func TestParseAntiTabchiCommandsChangeOnlyTheirOwnSetting(t *testing.T) {
+	tests := []struct {
+		command string
+		key     string
+		enabled bool
+	}{
+		{"قفل تبچی", antiTabchiEnabledKey, true},
+		{"قفل تب", antiTabchiEnabledKey, true},
+		{"بازکردن تبچی", antiTabchiEnabledKey, false},
+		{"قفل تبلیغ‌گر", antiAdvertiserEnabledKey, true},
+		{"قفل تبلیغگر", antiAdvertiserEnabledKey, true},
+		{"بازکردن تبلیغگر", antiAdvertiserEnabledKey, false},
+		{"قفل لینک در بیو", antiBioLinkEnabledKey, true},
+		{"بازکردن لینک در بیو", antiBioLinkEnabledKey, false},
+		{"Lock Tabchi", antiTabchiEnabledKey, true},
+		{"Unlock Tabchi", antiTabchiEnabledKey, false},
+		{"Lock Advertiser", antiAdvertiserEnabledKey, true},
+		{"Unlock Advertiser", antiAdvertiserEnabledKey, false},
+		{"Lock Bio Link", antiBioLinkEnabledKey, true},
+		{"Unlock Bio Link", antiBioLinkEnabledKey, false},
+		{"باز کردن لینک در بیو", antiBioLinkEnabledKey, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			got, ok := parseAntiTabchiCommand(tt.command)
+			if !ok {
+				t.Fatalf("command %q was not recognized", tt.command)
+			}
+			if got.SettingKey != tt.key || got.Enabled != tt.enabled {
+				t.Fatalf("command %q changed (%q, %v), want (%q, %v)", tt.command, got.SettingKey, got.Enabled, tt.key, tt.enabled)
+			}
+		})
+	}
+}
+
+func TestParseAntiTabchiCommandRejectsUnrelatedText(t *testing.T) {
+	for _, command := range []string{
+		"سلام دوستان",
+		"قفل لینک",
+		"بازکردن تبچی لطفا",
+		"Lock something",
+	} {
+		if _, ok := parseAntiTabchiCommand(command); ok {
+			t.Errorf("unrelated text %q must not match", command)
+		}
+	}
+}
