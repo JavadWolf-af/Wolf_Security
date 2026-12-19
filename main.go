@@ -328,7 +328,7 @@ func (r *ModerationRepository) AddWarning(ctx context.Context, member Member, ac
 }
 
 func (r *ModerationRepository) Schedule(ctx context.Context, actionType string, userID, actorID, executeAtUnix int64) error {
-	if actionType != "unban" && actionType != "unmute" {
+	if actionType != "unban" && actionType != "unmute" && actionType != "delete_message" {
 		return fmt.Errorf("unsupported scheduled action %q", actionType)
 	}
 	_, err := r.db.ExecContext(ctx, `INSERT INTO scheduled_actions (action_type, user_id, execute_at_unix, actor_id)
