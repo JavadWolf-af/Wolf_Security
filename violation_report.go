@@ -320,9 +320,6 @@ func (h *Handler) handleViolationReportCommand(c tele.Context) (bool, error) {
 	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
 		return true, nil
 	}
-	if member, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender()); memberErr == nil && (member.Role == tele.Creator || member.Role == tele.Administrator) {
-		return true, nil
-	}
 	if owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID); ownerErr == nil && owner.TelegramID == c.Sender().ID {
 		return true, nil
 	}
