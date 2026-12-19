@@ -112,7 +112,13 @@ func (h *Handler) handleGroupLockCommand(c tele.Context) (bool, error) {
 	if err := NewModerationRepository(db).setGroupSetting(ctx, "lock_"+key, value); err != nil {
 		return true, h.replyGroup(c, "❌ ذخیره وضعیت قفل ناموفق بود.")
 	}
-	return true, h.replyGroup(c, fmt.Sprintf("✅ قفل «%s» %s شد.", label, status))
+	message := fmt.Sprintf("🎉 قفل %s %s گردید 🧊\n", label, status)
+	if enabled {
+		message += "🔐 امنیت گروه با موفقیت به‌روزرسانی شد."
+	} else {
+		message += "🔓 محدودیت این قابلیت برداشته شد."
+	}
+	return true, h.replyGroup(c, message)
 }
 
 func containsPersianLetters(value string) bool {
