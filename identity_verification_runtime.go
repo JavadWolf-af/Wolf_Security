@@ -124,8 +124,7 @@ func (h *Handler) identityMemberExempt(ctx context.Context, db *sql.DB, groupID 
 		(SELECT COUNT(*) FROM admins WHERE telegram_id = ?) +
 		(SELECT COUNT(*) FROM special_members WHERE telegram_id = ? AND (expires_at_unix IS NULL OR expires_at_unix > ?))`,
 		user.ID, user.ID, time.Now().Unix()).Scan(&count); err == nil && count > 0 { return true }
-	member, err := h.bot.ChatMemberOf(&tele.Chat{ID:groupID}, user)
-	return err == nil && member != nil && (member.Role == tele.Creator || member.Role == tele.Administrator)
+	return false
 }
 
 func (h *Handler) handleGroupIdentityVerification(c tele.Context) (bool, error) {
