@@ -134,13 +134,13 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 		b.WriteString("هنوز مدیری در تلگرام ثبت نشده است.\n")
 	}
 
-	b.WriteString("\n﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏✎\n")
+	b.WriteString("\n﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏✎\n")
 	b.WriteString("👥 <b>مدیران ثبت‌شده در ربات</b>\n")
 	if len(botAdmins) == 0 {
 		b.WriteString("هنوز هیچ مدیری در ربات ثبت نشده است.\n")
 	} else {
 		for _, member := range botAdmins {
-			fmt.Fprintf(&b, "🤖 %s ﹏﹏﹏﹏ <code>%d</code>\n", groupListMemberLabel(member.Name, member.Username, member.TelegramID), member.TelegramID)
+			fmt.Fprintf(&b, "🤖 %s ﹏﹏ <code>%d</code>\n", groupListMemberLabel(member.Name, member.Username, member.TelegramID), member.TelegramID)
 		}
 	}
 	b.WriteString("\n🧊 <b>مدیریت هوشمند، امنیت پایدار</b> 🧊\n")
