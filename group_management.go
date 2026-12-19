@@ -389,12 +389,21 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		return err
 	}
 	if handled, err := h.handleBotOwnerCommand(c); handled || err != nil {
+		if handled {
+			h.scheduleGroupMessageDeletion(msg, 30*time.Second)
+		}
 		return err
 	}
 	if handled, err := h.handleGuideModerationCommand(c); handled || err != nil {
+		if handled {
+			h.scheduleGroupMessageDeletion(msg, 30*time.Second)
+		}
 		return err
 	}
 	if handled, err := h.handleGroupLockCommand(c); handled || err != nil {
+		if handled {
+			h.scheduleGroupMessageDeletion(msg, 30*time.Second)
+		}
 		return err
 	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
