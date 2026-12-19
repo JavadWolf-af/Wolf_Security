@@ -374,7 +374,15 @@ func (h *Handler) resolveKnownGroupUsername(
 
 func (h *Handler) handleGroupText(c tele.Context) error {
 	msg := c.Message()
-	if msg == nil || c.Chat() == nil || c.Sender() == nil || c.Sender().IsBot {
+	if msg == nil || c.Chat() == nil || c.Sender() == nil {
+		return nil
+	}
+	// Bot messages are not command inputs, but they must still pass through
+	// the Bot content lock when Telegram delivers them to this bot.
+	if c.Sender().IsBot {
+		if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
+			return err
+		}
 		return nil
 	}
 	if blocked, err := h.enforceGroupOwnerSilence(c); blocked || err != nil {
@@ -384,6 +392,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		return err
 	}
 	if handled, err := h.handleGuideModerationCommand(c); handled || err != nil {
+		return err
+	}
+	if handled, err := h.handleGroupLockCommand(c); handled || err != nil {
 		return err
 	}
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {

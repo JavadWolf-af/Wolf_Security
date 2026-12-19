@@ -30,6 +30,7 @@ var lockPages = [][]lockOption{
 	{
 		{"hyperlink", "هایپرلینک"}, {"link", "لینک"},
 		{"hashtag", "هشتگ"}, {"username", "یوزرنیم"},
+		{"english", "انگلیسی"}, {"persian", "فارسی"},
 		{"telegram_service", "سرویس تلگرام"}, {"writing", "نوشتار"},
 		{"profanity", "فحش"}, {"emoji", "ایموجی"},
 		{"glass_button", "دکمه شیشه‌ای"}, {"forward", "فوروارد"},
@@ -42,13 +43,13 @@ var lockPages = [][]lockOption{
 		{"audio", "آهنگ"}, {"file", "فایل"},
 		{"gif", "گیف"}, {"sticker", "استیکر"},
 		{"location", "مکان"}, {"contact", "مخاطب"},
-		{"animated_sticker", "استیکر متحرک"}, {"commands", "دستورات عمومی"},
+		{"animated_sticker", "استیکر متحرک"},
 		{"voice", "ویس"}, {"video_note", "فیلم سلفی"},
 	},
 	{
 		{"mention", "منشن"}, {"command", "کامند"},
 		{"spoiler", "اسپویلر"}, {"new_member", "عضو جدید"},
-		{"reply", "ریپلای"}, {"external_reply", "ریپلای خارجی"},
+		{"pin", "سنجاق"}, {"reply", "ریپلای"}, {"external_reply", "ریپلای خارجی"},
 		{"poll", "نظرسنجی"}, {"story", "استوری"},
 	},
 }
@@ -887,7 +888,7 @@ func groupMessageLockKeys(msg *tele.Message) []detectedLock {
 		}
 	}
 	if !fieldIsZero(v, "LastEdit") || !fieldIsZero(v, "EditedAt") || !fieldIsZero(v, "EditDate") {
-		if !fieldIsZero(v, "Photo") || !fieldIsZero(v, "Video") || !fieldIsZero(v, "Document") || !fieldIsZero(v, "Animation") || !fieldIsZero(v, "Audio") {
+		if !fieldIsZero(v, "Photo") || !fieldIsZero(v, "Video") || !fieldIsZero(v, "Document") || !fieldIsZero(v, "Animation") || !fieldIsZero(v, "Audio") || !fieldIsZero(v, "Voice") || !fieldIsZero(v, "VideoNote") || !fieldIsZero(v, "Sticker") {
 			add("edit_media", "ویرایش رسانه")
 		} else {
 			add("edit_message", "ویرایش پیام")
@@ -921,14 +922,14 @@ func groupMessageLockKeys(msg *tele.Message) []detectedLock {
 	if hasInlineKeyboard(v) {
 		add("glass_button", "دکمه شیشه‌ای")
 	}
+	if len(addedBotIDs(msg)) > 0 {
+		add("add_bot", "اد ربات")
+	}
 	text := msg.Text
 	if text == "" {
 		text = msg.Caption
 	}
 	lower := strings.ToLower(text)
-	if isPublicEntertainmentCommand(text) {
-		add("commands", "دستورات عمومی")
-	}
 	if msg.Sender != nil && msg.Sender.IsBot {
 		add("bot", "ربات")
 	}
@@ -943,6 +944,15 @@ func groupMessageLockKeys(msg *tele.Message) []detectedLock {
 	}
 	if hasMessageEntityType(v, "hashtag") || containsHashtag(text) {
 		add("hashtag", "هشتگ")
+	}
+	if containsEnglishLetters(text) {
+		add("english", "انگلیسی")
+	}
+	if containsPersianLetters(text) {
+		add("persian", "فارسی")
+	}
+	if isPinCommand(text) {
+		add("pin", "سنجاق")
 	}
 	if hasMessageEntityType(v, "mention") || containsTelegramUsername(text) {
 		add("username", "یوزرنیم")
@@ -1008,6 +1018,11 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 		return false, nil
 	}
 	repo := NewModerationRepository(db)
+	// All registered office-holders and special members are exempt from the
+	// group content-lock catalogue. Locks never mutate Telegram chat rights.
+	if role, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID); roleErr == nil && role != groupRoleMember {
+		return false, nil
+	}
 	if admin, e := repo.IsAdmin(ctx, c.Sender().ID); e == nil && admin {
 		return false, nil
 	}
@@ -1026,8 +1041,40 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 		}
 		return true, nil
 	}
+	// The profanity lock also consults the persistent group word list. Turning
+	// the lock off leaves that list untouched for later reactivation.
+	if isGroupLockOn(ctx, repo, "profanity") {
+		text := strings.TrimSpace(c.Message().Text)
+		if text == "" {
+			text = c.Message().Caption
+		}
+		matched, matchErr := messageContainsStoredFilterWord(ctx, repo, text)
+		if matchErr == nil && matched {
+			_ = c.Delete()
+			return true, nil
+		}
+		if matchErr != nil && h.log != nil {
+			h.log.Warn("check stored profanity words", "group_id", c.Chat().ID, "error", matchErr)
+		}
+	}
 	if len(keys) == 0 {
 		return false, nil
+	}
+	// BotAdder removes a newly-added bot from the group without changing any
+	// member permissions. It is intentionally distinct from the Bot message lock.
+	if isGroupLockOn(ctx, repo, "add_bot") {
+		if botIDs := addedBotIDs(c.Message()); len(botIDs) > 0 {
+			for _, botID := range botIDs {
+				user := &tele.User{ID: botID}
+				if banErr := h.bot.Ban(c.Chat(), &tele.ChatMember{User: user, RestrictedUntil: tele.Forever()}); banErr == nil {
+					_ = h.bot.Unban(c.Chat(), user, true)
+				} else if h.log != nil {
+					h.log.Warn("remove bot blocked by BotAdder lock", "group_id", c.Chat().ID, "bot_id", botID, "error", banErr)
+				}
+			}
+			_ = c.Delete()
+			return true, nil
+		}
 	}
 	for _, item := range keys {
 		if isGroupLockOn(ctx, repo, item.Key) {
