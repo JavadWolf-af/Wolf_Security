@@ -260,9 +260,9 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 	var response string
 	switch command.Action {
 	case "master_on", "master_off":
-		value, state := "on", "فعال"
+		value := "on"
 		if command.Action == "master_off" {
-			value, state = "off", "غیرفعال"
+			value = "off"
 		}
 		if err := repo.setGroupSetting(ctx, strictEnabledKey, value); err != nil {
 			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره وضعیت قفل سختگیرانه ناموفق بود."))
@@ -273,9 +273,9 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 			response = "🔒 قفل سختگیرانه غیرفعال شد."
 		}
 	case "type_on", "type_off":
-		value, state := "on", "فعال"
+		value := "on"
 		if command.Action == "type_off" {
-			value, state = "off", "غیرفعال"
+			value = "off"
 		}
 		if err := repo.setGroupSetting(ctx, strictTypeSettingKey(command.Key), value); err != nil {
 			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره وضعیت گزینه سختگیرانه ناموفق بود."))
