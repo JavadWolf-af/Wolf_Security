@@ -20,10 +20,10 @@ const (
 )
 
 var (
-	antiTabchiURLPattern = regexp.MustCompile(\`(?i)(?:https?://|www\.|t\.me/|telegram\.me/|@[a-z][a-z0-9_]{4,})[^\s]*\`)
-	antiTabchiInvitePattern = regexp.MustCompile(\`(?i)(t\.me/\+|t\.me/joinchat|telegram\.me/joinchat|joinchat/)\`)
-	antiTabchiPromoPattern = regexp.MustCompile(\`(?i)(تبلیغ|تبچی|عضو شو|عضویت|فروش|خرید|تخفیف|کلیک کن|ثبت.?نام|کانال ما|گروه ما|دنبال کنید|join us|subscribe|discount|promotion|buy now|follow us|از لینک|لینک بیو|bio link)\`)
-	antiTabchiBioKeywordPattern = regexp.MustCompile(\`(?i)(بیو|bio)\`)
+	antiTabchiURLPattern = regexp.MustCompile(`(?i)(?:https?://|www\.|t\.me/|telegram\.me/|@[a-z][a-z0-9_]{4,})[^\s]*`)
+	antiTabchiInvitePattern = regexp.MustCompile(`(?i)(t\.me/\+|t\.me/joinchat|telegram\.me/joinchat|joinchat/)`)
+	antiTabchiPromoPattern = regexp.MustCompile(`(?i)(تبلیغ|تبچی|عضو شو|عضویت|فروش|خرید|تخفیف|کلیک کن|ثبت.?نام|کانال ما|گروه ما|دنبال کنید|join us|subscribe|discount|promotion|buy now|follow us|از لینک|لینک بیو|bio link)`)
+	antiTabchiBioKeywordPattern = regexp.MustCompile(`(?i)(بیو|bio)`)
 )
 
 func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
@@ -133,7 +133,7 @@ func (h *Handler) sendAntiTabchiNotice(chat *tele.Chat, body string) error {
 }
 
 func (h *Handler) ensureAntiTabchiTables(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, \`CREATE TABLE IF NOT EXISTS anti_tabchi_tracked_messages (
+	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS anti_tabchi_tracked_messages (
 		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
 		user_id BIGINT NOT NULL,
 		message_id BIGINT NOT NULL,
@@ -141,7 +141,7 @@ func (h *Handler) ensureAntiTabchiTables(ctx context.Context, db *sql.DB) error 
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		UNIQUE KEY uq_anti_tabchi_message (message_id),
 		INDEX idx_anti_tabchi_user_time (user_id, created_at)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4\`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
 	return err
 }
 
@@ -170,13 +170,13 @@ func (h *Handler) trackAntiTabchiMessage(ctx context.Context, db *sql.DB, userID
 	if msg == nil { return nil }
 	body := strings.TrimSpace(msg.Text)
 	if body == "" { body = strings.TrimSpace(msg.Caption) }
-	_, err := db.ExecContext(ctx, \`INSERT INTO anti_tabchi_tracked_messages (user_id,message_id,message_text)
-		VALUES (?,?,?) ON DUPLICATE KEY UPDATE message_text=VALUES(message_text)\`, userID, msg.ID, body)
+	_, err := db.ExecContext(ctx, `INSERT INTO anti_tabchi_tracked_messages (user_id,message_id,message_text)
+		VALUES (?,?,?) ON DUPLICATE KEY UPDATE message_text=VALUES(message_text)`, userID, msg.ID, body)
 	return err
 }
 
 func (h *Handler) deleteTrackedAntiTabchiAds(ctx context.Context, db *sql.DB, chat *tele.Chat, userID int64) {
-	rows, err := db.QueryContext(ctx, \`SELECT message_id,message_text FROM anti_tabchi_tracked_messages WHERE user_id=? ORDER BY id DESC\`, userID)
+	rows, err := db.QueryContext(ctx, `SELECT message_id,message_text FROM anti_tabchi_tracked_messages WHERE user_id=? ORDER BY id DESC`, userID)
 	if err != nil { h.log.Warn("read anti-tabchi messages", "error", err); return }
 	type item struct { id int; body string }
 	var all []item
@@ -187,7 +187,7 @@ func (h *Handler) deleteTrackedAntiTabchiAds(ctx context.Context, db *sql.DB, ch
 			if err := h.bot.Delete(&tele.Message{ID:x.id,Chat:chat}); err != nil { h.log.Debug("delete anti-tabchi message", "message_id", x.id, "error", err) }
 		}
 	}
-	_, _ = db.ExecContext(ctx, \`DELETE FROM anti_tabchi_tracked_messages WHERE user_id=? AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)\`, userID)
+	_, _ = db.ExecContext(ctx, `DELETE FROM anti_tabchi_tracked_messages WHERE user_id=? AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`, userID)
 }
 
 func (h *Handler) notifyAntiTabchiOwner(ctx context.Context, chat *tele.Chat, reason string) {
@@ -198,7 +198,7 @@ func (h *Handler) notifyAntiTabchiOwner(ctx context.Context, chat *tele.Chat, re
 	if err != nil || member == nil || member.Role == tele.Left || member.Role == tele.Kicked { return }
 	name := strings.TrimSpace(owner.FirstName+" "+owner.LastName)
 	if name == "" { name = "مالک گروه" }
-	body := "⚠️ <a href=\\"tg://user?id="+strconv.FormatInt(owner.TelegramID,10)+"\\">"+html.EscapeString(name)+"</a> عزیز، ربات نتوانست تبلیغ‌گر را محدود کند. لطفاً او را دستی سکوت یا از گروه اخراج کنید.\\n\\nدلیل: "+html.EscapeString(reason)+"\\n\\n🐺 Wolf Security"
+	body := "⚠️ <a href=\"tg://user?id="+strconv.FormatInt(owner.TelegramID,10)+"\">"+html.EscapeString(name)+"</a> عزیز، ربات نتوانست تبلیغ‌گر را محدود کند. لطفاً او را دستی سکوت یا از گروه اخراج کنید.\n\nدلیل: "+html.EscapeString(reason)+"\n\n🐺 Wolf Security"
 	_ = h.sendAntiTabchiNotice(chat, body)
 }
 
@@ -234,7 +234,7 @@ func (h *Handler) enforceAntiTabchi(c tele.Context) (bool, error) {
 	name := target.Name
 	if name == "" && target.Username != "" { name = "@"+target.Username }
 	if name == "" { name = "کاربر" }
-	notice := "🛡️ امنیت گروه برقرار شد!\\n\\nکاربر <b>"+html.EscapeString(name)+"</b> به دلیل فعالیت تبلیغاتی شناسایی و محدود شد.\\n\\n🧹 محتوای تبلیغاتی پاک‌سازی شد.\\n\\n⚔️ اقدام: "+actionText+"\\n\\n🐺 Wolf Security"
+	notice := "🛡️ امنیت گروه برقرار شد!\n\nکاربر <b>"+html.EscapeString(name)+"</b> به دلیل فعالیت تبلیغاتی شناسایی و محدود شد.\n\n🧹 محتوای تبلیغاتی پاک‌سازی شد.\n\n⚔️ اقدام: "+actionText+"\n\n🐺 Wolf Security"
 	_ = h.sendAntiTabchiNotice(c.Chat(),notice)
 	return true,nil
 }
