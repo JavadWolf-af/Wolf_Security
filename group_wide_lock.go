@@ -26,6 +26,9 @@ func parseGroupWideLockCommand(raw string) groupWideLockCommand {
 	if len(fields) == 2 && fields[0] == "قفل" && fields[1] == "گروه" {
 		return groupWideLockCommand{Matched: true, Enabled: true}
 	}
+	if len(fields) == 2 && fields[0] == "lock" && fields[1] == "group" {
+		return groupWideLockCommand{Matched: true, Enabled: true}
+	}
 	if len(fields) == 2 && fields[0] == "بازکردن" && fields[1] == "گروه" {
 		return groupWideLockCommand{Matched: true, Enabled: false}
 	}
