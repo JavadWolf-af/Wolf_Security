@@ -104,7 +104,6 @@ func (h *Handler) handleAntiTabchiCallback(c tele.Context, data string) error {
 		value := "ban"
 		if advancedSetting(ctx, repo, antiTabchiActionKey, "mute") == "ban" { value = "mute" }
 		err = repo.setGroupSetting(ctx, antiTabchiActionKey, value)
-		if value == "ban" { _ = h.sendAntiTabchiNotice(c.Chat(), "⚔️ حالت مقابله روی «بن (اخراج)» تنظیم شد.") } else { _ = h.sendAntiTabchiNotice(c.Chat(), "⚔️ حالت مقابله روی «سکوت دائمی» تنظیم شد.") }
 	default:
 		return c.Respond(&tele.CallbackResponse{Text:"درخواست نامعتبر است."})
 	}
@@ -215,9 +214,10 @@ func (h *Handler) enforceAntiTabchi(c tele.Context) (bool, error) {
 	if body == "" { body = strings.TrimSpace(c.Message().Caption) }
 	if err := h.ensureAntiTabchiTables(ctx,db); err != nil { h.log.Warn("prepare anti-tabchi tracking", "error",err); return false,nil }
 	_ = h.trackAntiTabchiMessage(ctx,db,c.Sender().ID,c.Message())
-	// Bot API does not expose group members' bios to bots. Never punish based
-	// on a guessed or inaccessible bio value.
-	if advancedSettingOn(ctx,repo,antiBioLinkEnabledKey) && antiTabchiBioKeywordPattern.MatchString(body) { return false,nil }
+	// The bio keyword is recognized, but the Bot API does not expose group
+	// members' bios. Therefore the bio-specific check itself takes no action;
+	// the independent advertiser detector below may still inspect this message.
+	_ = advancedSettingOn(ctx,repo,antiBioLinkEnabledKey) && antiTabchiBioKeywordPattern.MatchString(body)
 	score, reason := antiTabchiScore(body, advancedSettingOn(ctx,repo,antiAdvertiserEnabledKey))
 	if score < 4 { return false,nil }
 	target := Member{TelegramID:c.Sender().ID,Username:c.Sender().Username,Name:strings.TrimSpace(c.Sender().FirstName+" "+c.Sender().LastName)}
@@ -226,7 +226,7 @@ func (h *Handler) enforceAntiTabchi(c tele.Context) (bool, error) {
 	if err != nil {
 		h.log.Warn("anti-tabchi moderation failed","group_id",c.Chat().ID,"user_id",target.TelegramID,"reason",reason,"error",err)
 		h.notifyAntiTabchiOwner(ctx,c.Chat(),err.Error())
-		return true,nil
+		return false,nil
 	}
 	h.deleteTrackedAntiTabchiAds(ctx,db,c.Chat(),target.TelegramID)
 	actionText := "سکوت دائمی"
