@@ -20,7 +20,7 @@ const (
 	limitModeKey          = "limit_lock_mode"
 	limitReportEveryKey   = "limit_lock_report_every_seconds"
 	defaultLimitCount     = 10
-	minimumLimitCount     = 10
+	minimumLimitCount     = 1
 	maximumLimitCount     = 100
 	defaultLimitDuration  = 5 * time.Minute
 	minimumLimitReport    = 10 * time.Second
@@ -132,6 +132,118 @@ func readLimitLockSettings(ctx context.Context, repo *ModerationRepository) limi
 		settings.ReportEvery = time.Duration(n) * time.Second
 	}
 	return settings
+}
+
+// limitLockCommand represents a text command that changes one limit setting.
+type limitLockCommand struct {
+	Action string
+	Amount int
+}
+
+func normalizeLimitLockCommand(raw string) string {
+	raw = normalizeTelegramDigits(strings.TrimSpace(raw))
+	raw = strings.NewReplacer("ي", "ی", "ك", "ک", "\u200c", "", "\u200d", "", "\u0640", "").Replace(raw)
+	return strings.Join(strings.Fields(strings.ToLower(raw)), " ")
+}
+
+func parseLimitLockCommand(raw string) (limitLockCommand, bool) {
+	command := normalizeLimitLockCommand(raw)
+	switch command {
+	case "قفل لیمیت", "limit on":
+		return limitLockCommand{Action: "enable"}, true
+	case "باز کردن لیمیت", "بازکردن لیمیت", "limit off":
+		return limitLockCommand{Action: "disable"}, true
+	}
+	for _, prefix := range []struct{ text, action string }{
+		{"تنظیم تعداد لیمیت ", "count"},
+		{"limitcount ", "count"},
+		{"تنظیم زمان لیمیت ", "time"},
+		{"limittime ", "time"},
+	} {
+		if strings.HasPrefix(command, prefix.text) {
+			value := strings.TrimSpace(strings.TrimPrefix(command, prefix.text))
+			if value == "" || strings.Contains(value, " ") { return limitLockCommand{}, false }
+			amount, err := strconv.Atoi(value)
+			if err != nil || amount < 1 { return limitLockCommand{}, false }
+			return limitLockCommand{Action: prefix.action, Amount: amount}, true
+		}
+	}
+	return limitLockCommand{}, false
+}
+
+func (h *Handler) sendLimitCommandNotice(chat *tele.Chat, message string) {
+	if h == nil || h.bot == nil || chat == nil || strings.TrimSpace(message) == "" { return }
+	sent, err := h.bot.Send(chat, message)
+	if err != nil {
+		h.log.Warn("send limit-lock command notice", "group_id", chat.ID, "error", err)
+		return
+	}
+	h.scheduleGroupMessageDeletion(sent, 30*time.Second)
+}
+
+func (h *Handler) handleLimitLockCommand(c tele.Context) (bool, error) {
+	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
+		return false, nil
+	}
+	command, matched := parseLimitLockCommand(c.Message().Text)
+	if !matched { return false, nil }
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		h.sendLimitCommandNotice(c.Chat(), "⛔ فقط مدیران مجاز، مالک گروه، مالک ربات و مالک سازنده می‌توانند تنظیمات لیمیت را تغییر دهند.")
+		return true, nil
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		h.sendLimitCommandNotice(c.Chat(), "❌ دریافت تنظیمات لیمیت ناموفق بود.")
+		return true, nil
+	}
+	repo := NewModerationRepository(db)
+	settings := readLimitLockSettings(ctx, repo)
+	var notice string
+	switch command.Action {
+	case "enable":
+		if err := repo.setGroupSetting(ctx, limitEnabledKey, "on"); err != nil {
+			h.sendLimitCommandNotice(c.Chat(), "❌ فعال‌سازی قفل لیمیت ناموفق بود.")
+			return true, nil
+		}
+		notice = "🎉 قفل لیمیت فعال گردید 🧊\n\n🔐 امنیت گروه با موفقیت به‌روزرسانی شد.\n\n🐺 Wolf Security"
+	case "disable":
+		if err := repo.setGroupSetting(ctx, limitEnabledKey, "off"); err != nil {
+			h.sendLimitCommandNotice(c.Chat(), "❌ غیرفعال‌سازی قفل لیمیت ناموفق بود.")
+			return true, nil
+		}
+		clearLimitLockGroup(c.Chat().ID)
+		notice = "🎉 قفل لیمیت غیرفعال گردید 🧊\n\n🔓 محدودیت ارسال پیام برداشته شد.\n\n🐺 Wolf Security"
+	case "count":
+		if command.Amount > maximumLimitCount {
+			h.sendLimitCommandNotice(c.Chat(), fmt.Sprintf("⚠️ تعداد پست‌های مجاز باید بین ۱ تا %s باشد.", persianDigits(strconv.Itoa(maximumLimitCount))))
+			return true, nil
+		}
+		if err := repo.setGroupSetting(ctx, limitCountKey, strconv.Itoa(command.Amount)); err != nil {
+			h.sendLimitCommandNotice(c.Chat(), "❌ ذخیره تعداد پست‌های مجاز ناموفق بود.")
+			return true, nil
+		}
+		notice = fmt.Sprintf("✅ تعداد پست‌های مجاز لیمیت روی %s عدد تنظیم شد.\n\n🐺 Wolf Security", persianDigits(strconv.Itoa(command.Amount)))
+	case "time":
+		amount, unit := command.Amount, settings.Unit
+		max := 60
+		if unit == "h" { max = 24 } else if unit == "d" { max = 2 }
+		if amount > max {
+			h.sendLimitCommandNotice(c.Chat(), fmt.Sprintf("⚠️ حداکثر زمان در واحد انتخاب‌شده %s است.", persianDigits(strconv.Itoa(max))))
+			return true, nil
+		}
+		duration := normalizeLimitDuration(unit, amount)
+		if err := repo.setGroupSetting(ctx, limitDurationKey, strconv.Itoa(int(duration.Seconds()))); err != nil {
+			h.sendLimitCommandNotice(c.Chat(), "❌ ذخیره زمان لیمیت ناموفق بود.")
+			return true, nil
+		}
+		_, unitLabel := limitDurationParts(duration, unit)
+		notice = fmt.Sprintf("✅ زمان لیمیت روی %s %s تنظیم شد.\n\n🐺 Wolf Security", persianDigits(strconv.Itoa(amount)), unitLabel)
+	}
+	h.sendLimitCommandNotice(c.Chat(), notice)
+	return true, nil
 }
 
 func limitLockMarkup(settings limitLockSettings) *tele.ReplyMarkup {
