@@ -126,8 +126,8 @@ func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.Rep
 	ad := m.Data("قفل تبلیغ‌گر", "ga:anti-tabchi:advertiser", "")
 	bio := m.Data("قفل لینک در بیو", "ga:anti-tabchi:bio", "")
 	if enabled { main.Text = "قفل تبچی ✅"; main.Style = tele.ButtonStyleSuccess } else { main.Style = tele.ButtonStylePrimary }
-	if adEnabled && enabled { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else if adEnabled { ad.Text = "قفل تبلیغ‌گر ⏸️"; ad.Style = tele.ButtonStylePrimary } else { ad.Style = tele.ButtonStylePrimary }
-	if bioEnabled && enabled { bio.Text = "قفل لینک در بیو ✅"; bio.Style = tele.ButtonStyleSuccess } else if bioEnabled { bio.Text = "قفل لینک در بیو ⏸️"; bio.Style = tele.ButtonStylePrimary } else { bio.Style = tele.ButtonStylePrimary }
+	if adEnabled { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else { ad.Style = tele.ButtonStylePrimary }
+	if bioEnabled { bio.Text = "قفل لینک در بیو ✅"; bio.Style = tele.ButtonStyleSuccess } else { bio.Style = tele.ButtonStylePrimary }
 	rows := []tele.Row{m.Row(main), m.Row(ad, bio)}
 	if enabled {
 		action := advancedSetting(ctx, repo, antiTabchiActionKey, "mute")
@@ -156,7 +156,8 @@ func (h *Handler) showAntiTabchi(c tele.Context) error {
 	repo := NewModerationRepository(db)
 	body := "🛡️ <b>محافظت در برابر تبچی و تبلیغات</b>\n\n" +
 		"• قفل تبچی قابلیت اصلی این بخش است.\n• قفل تبلیغ‌گر پیام‌های دارای نشانه‌های تبلیغاتی را بررسی می‌کند.\n" +
-		"• قفل لینک در بیو به واژه‌های «بیو» و «bio» در پیام گروه حساس می‌شود؛ اما تلگرام دسترسی عمومی برای خواندن بیوی اعضای گروه به ربات نمی‌دهد و در نبود اطلاعات قابل‌دسترسی، هیچ محدودیتی اعمال نمی‌شود.\n\n" +
+		"• قفل لینک در بیو به واژه‌های «بیو» و «bio» در پیام گروه حساس می‌شود؛ اما تلگرام دسترسی عمومی برای خواندن بیوی اعضای گروه به ربات نمی‌دهد و در نبود اطلاعات قابل‌دسترسی، هیچ محدودیتی اعمال نمی‌شود.\n" +
+		"• زیرقفل‌های تبلیغ‌گر و لینک در بیو مستقل ذخیره می‌شوند؛ اجرای آن‌ها به روشن بودن قفل اصلی تبچی وابسته است.\n\n" +
 		"⚔️ حالت مقابله: سکوت دائمی یا بن (اخراج).\nتنظیمات این صفحه فقط برای همین گروه ذخیره می‌شوند."
 	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode:tele.ModeHTML, ReplyMarkup:antiTabchiMarkup(ctx, repo)})
 }
