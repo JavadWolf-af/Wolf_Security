@@ -115,15 +115,6 @@ func (h *Handler) handleGroupLockCommand(c tele.Context) (bool, error) {
 	return true, h.replyGroup(c, fmt.Sprintf("✅ قفل «%s» %s شد.", label, status))
 }
 
-func containsEnglishLetters(value string) bool {
-	for _, r := range value {
-		if unicode.Is(unicode.Latin, r) {
-			return true
-		}
-	}
-	return false
-}
-
 func containsPersianLetters(value string) bool {
 	for _, r := range value {
 		if unicode.Is(unicode.Arabic, r) {
