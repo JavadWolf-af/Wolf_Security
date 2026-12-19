@@ -50,6 +50,7 @@ func isGroupChat(chat *tele.Chat) bool {
 
 func (h *Handler) handleEditedGroupMessage(c tele.Context) error {
 	if blocked, err := h.enforceGroupOwnerSilence(c); blocked || err != nil { return err }
+	if blocked, err := h.enforceAntiTabchi(c); blocked || err != nil { return err }
 	if blocked, err := h.handleGroupIdentityVerification(c); blocked || err != nil { return err }
 	// Telegram delivers edits through OnEdited, not OnText/OnMedia.
 	// Enforce the edit-specific lock before caching the sender.
@@ -64,6 +65,7 @@ func (h *Handler) cacheGroupSender(c tele.Context) error {
 	h.trackGroupCleanupMessage(c)
 	if blocked, err := h.handleGroupIdentityVerification(c); blocked || err != nil { return err }
 	if blocked, err := h.enforceForceAdd(c, true); blocked || err != nil { return err }
+	if blocked, err := h.enforceAntiTabchi(c); blocked || err != nil { return err }
 	if blocked, err := h.enforceGroupContentLock(c); blocked || err != nil {
 		return err
 	}
@@ -386,6 +388,9 @@ func (h *Handler) handleGroupText(c tele.Context) error {
 		return nil
 	}
 	if blocked, err := h.enforceGroupOwnerSilence(c); blocked || err != nil {
+		return err
+	}
+	if blocked, err := h.enforceAntiTabchi(c); blocked || err != nil {
 		return err
 	}
 	if handled, err := h.handleBotOwnerCommand(c); handled || err != nil {
