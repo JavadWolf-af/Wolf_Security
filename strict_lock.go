@@ -56,7 +56,7 @@ func strictPunishmentLabel(mode string) string {
 	case "permanent_mute":
 		return "سکوت"
 	case "ban":
-		return "اخراج"
+		return "بن"
 	default:
 		return "سکوت موقت"
 	}
