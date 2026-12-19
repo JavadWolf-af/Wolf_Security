@@ -35,8 +35,8 @@ func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.Rep
 	ad := m.Data("قفل تبلیغ‌گر", "ga:anti-tabchi:advertiser", "")
 	bio := m.Data("قفل لینک در بیو", "ga:anti-tabchi:bio", "")
 	if enabled { main.Text = "قفل تبچی ✅"; main.Style = tele.ButtonStyleSuccess } else { main.Style = tele.ButtonStylePrimary }
-	if adEnabled { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else { ad.Style = tele.ButtonStylePrimary }
-	if bioEnabled { bio.Text = "قفل لینک در بیو ✅"; bio.Style = tele.ButtonStyleSuccess } else { bio.Style = tele.ButtonStylePrimary }
+	if adEnabled && enabled { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else if adEnabled { ad.Text = "قفل تبلیغ‌گر ⏸️"; ad.Style = tele.ButtonStylePrimary } else { ad.Style = tele.ButtonStylePrimary }
+	if bioEnabled && enabled { bio.Text = "قفل لینک در بیو ✅"; bio.Style = tele.ButtonStyleSuccess } else if bioEnabled { bio.Text = "قفل لینک در بیو ⏸️"; bio.Style = tele.ButtonStylePrimary } else { bio.Style = tele.ButtonStylePrimary }
 	rows := []tele.Row{m.Row(main), m.Row(ad, bio)}
 	if enabled {
 		action := advancedSetting(ctx, repo, antiTabchiActionKey, "mute")
@@ -126,7 +126,7 @@ func (h *Handler) handleAntiTabchiCallback(c tele.Context, data string) error {
 
 func (h *Handler) sendAntiTabchiNotice(chat *tele.Chat, body string) error {
 	if chat == nil { return nil }
-	msg, err := h.bot.Send(chat, ensureRTL(body))
+	msg, err := h.bot.Send(chat, ensureRTL(body), &tele.SendOptions{ParseMode:tele.ModeHTML})
 	if err != nil { return err }
 	h.scheduleGroupMessageDeletion(msg, 30*time.Second)
 	return nil
@@ -218,8 +218,7 @@ func (h *Handler) enforceAntiTabchi(c tele.Context) (bool, error) {
 	// Bot API does not expose group members' bios to bots. Never punish based
 	// on a guessed or inaccessible bio value.
 	if advancedSettingOn(ctx,repo,antiBioLinkEnabledKey) && antiTabchiBioKeywordPattern.MatchString(body) { return false,nil }
-	if !advancedSettingOn(ctx,repo,antiAdvertiserEnabledKey) { return false,nil }
-	score, reason := antiTabchiScore(body,true)
+	score, reason := antiTabchiScore(body, advancedSettingOn(ctx,repo,antiAdvertiserEnabledKey))
 	if score < 4 { return false,nil }
 	target := Member{TelegramID:c.Sender().ID,Username:c.Sender().Username,Name:strings.TrimSpace(c.Sender().FirstName+" "+c.Sender().LastName)}
 	action := advancedSetting(ctx,repo,antiTabchiActionKey,"mute")
