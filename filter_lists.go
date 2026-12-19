@@ -402,9 +402,6 @@ func (h *Handler) enforceFilteredWords(c tele.Context) (bool, error) {
 	if admin, e := repo.IsAdmin(ctx, c.Sender().ID); e == nil && admin {
 		return false, nil
 	}
-	if member, e := h.bot.ChatMemberOf(c.Chat(), c.Sender()); e == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) {
-		return false, nil
-	}
 	var special int
 	if db.QueryRowContext(ctx, `SELECT COUNT(*) FROM special_members WHERE telegram_id=? AND (expires_at_unix IS NULL OR expires_at_unix>UNIX_TIMESTAMP())`, c.Sender().ID).Scan(&special) == nil && special > 0 {
 		return false, nil
