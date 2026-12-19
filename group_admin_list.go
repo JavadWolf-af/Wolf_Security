@@ -113,7 +113,7 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 	ownerShown := false
 	for _, admin := range telegramAdmins {
 		if admin.User != nil && !admin.User.IsBot && admin.Role == tele.Creator {
-			fmt.Fprintf(&b, "👑 %s ──⮜ <code>%d</code>\\n", groupListMemberLabel(telegramAdminDisplayName(admin.User), admin.User.Username, admin.User.ID), admin.User.ID)
+			fmt.Fprintf(&b, "👑 %s ──⮜ <code>%d</code>\n", groupListMemberLabel(telegramAdminDisplayName(admin.User), admin.User.Username, admin.User.ID), admin.User.ID)
 			ownerShown = true
 			break
 		}
@@ -125,7 +125,7 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 		}
 		adminIndex++
 		user := admin.User
-		fmt.Fprintf(&b, "👮 %s ──⮜ <code>%d</code>\\n", groupListMemberLabel(telegramAdminDisplayName(user), user.Username, user.ID), user.ID)
+		fmt.Fprintf(&b, "👮 %s ──⮜ <code>%d</code>\n", groupListMemberLabel(telegramAdminDisplayName(user), user.Username, user.ID), user.ID)
 	}
 	if !ownerShown {
 		b.WriteString("👑 مالک گروه در اطلاعات تلگرام در دسترس نیست.\n")
@@ -140,7 +140,7 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 		b.WriteString("هنوز هیچ مدیری در ربات ثبت نشده است.\n")
 	} else {
 		for _, member := range botAdmins {
-			fmt.Fprintf(&b, "🤖 %s ──⮜ <code>%d</code>\\n", groupListMemberLabel(member.Name, member.Username, member.TelegramID), member.TelegramID)
+			fmt.Fprintf(&b, "🤖 %s ──⮜ <code>%d</code>\n", groupListMemberLabel(member.Name, member.Username, member.TelegramID), member.TelegramID)
 		}
 	}
 	b.WriteString("\n🧊 <b>مدیریت هوشمند، امنیت پایدار</b> 🧊\n")
