@@ -13,6 +13,12 @@ func TestBotCommandRoleAccess(t *testing.T) {
 	owners := []string{groupRoleSuperOwner, groupRoleGroupOwner, groupRoleBotOwner}
 	for _, role := range owners {
 		for _, capability := range capabilities {
+			if capability == botCommandCapabilityBotOwnerManagement && role == groupRoleBotOwner {
+				if botCommandRoleAllowed(role, capability) {
+					t.Errorf("bot owner must not appoint or remove another bot owner")
+				}
+				continue
+			}
 			if !botCommandRoleAllowed(role, capability) {
 				t.Errorf("owner role %q must have capability %q", role, capability)
 			}
