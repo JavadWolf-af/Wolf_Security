@@ -215,11 +215,12 @@ func parseTextLengthChatCommand(raw string) (textLengthChatCommand, bool) {
 	return textLengthChatCommand{Action: action, Count: count}, true
 }
 
-func (h *Handler) sendTextLengthCommandNotice(chat *tele.Chat, message string) {
+func (h *Handler) sendTextLengthCommandNotice(chat *tele.Chat, replyTo *tele.Message, message string) {
 	if h == nil || h.bot == nil || chat == nil || strings.TrimSpace(message) == "" {
 		return
 	}
-	sent, err := h.bot.Send(chat, message)
+	options := &tele.SendOptions{ReplyTo: replyTo}
+	sent, err := h.bot.Send(chat, message, options)
 	if err != nil {
 		if h.log != nil {
 			h.log.Warn("send text-length command notice", "group_id", chat.ID, "error", err)
@@ -241,18 +242,18 @@ func (h *Handler) handleTextLengthChatCommand(c tele.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
-		h.sendTextLengthCommandNotice(c.Chat(), "⛔ فقط مالک سازنده، مالک گروه و مالک ربات می‌توانند محدودیت طول متن را تغییر دهند.")
+		h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "⛔ فقط مالک سازنده، مالک گروه و مالک ربات می‌توانند محدودیت طول متن را تغییر دهند.")
 		return true, nil
 	}
 	if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) {
 		if err := h.groups.Provision(ctx, c.Chat().ID); err != nil {
-			h.sendTextLengthCommandNotice(c.Chat(), "❌ آماده‌سازی تنظیمات گروه ناموفق بود.")
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ آماده‌سازی تنظیمات گروه ناموفق بود.")
 			return true, nil
 		}
 	}
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil {
-		h.sendTextLengthCommandNotice(c.Chat(), "❌ دریافت تنظیمات طول متن ناموفق بود.")
+		h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ دریافت تنظیمات طول متن ناموفق بود.")
 		return true, nil
 	}
 	repo := NewModerationRepository(db)
@@ -262,44 +263,44 @@ func (h *Handler) handleTextLengthChatCommand(c tele.Context) (bool, error) {
 	switch command.Action {
 	case "max":
 		if settings.MinEnabled && settings.MinCount > command.Count {
-			h.sendTextLengthCommandNotice(c.Chat(), textLengthRangeError)
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), textLengthRangeError)
 			return true, nil
 		}
 		if err := repo.setGroupSetting(ctx, textLengthMaxCountKey, strconv.Itoa(command.Count)); err != nil {
-			h.sendTextLengthCommandNotice(c.Chat(), "❌ ذخیره حداکثر تعداد کاراکتر ناموفق بود.")
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ ذخیره حداکثر تعداد کاراکتر ناموفق بود.")
 			return true, nil
 		}
 		if err := repo.setGroupSetting(ctx, textLengthMaxEnabledKey, "on"); err != nil {
-			h.sendTextLengthCommandNotice(c.Chat(), "❌ فعال‌سازی حداکثر کاراکتر ناموفق بود.")
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ فعال‌سازی حداکثر کاراکتر ناموفق بود.")
 			return true, nil
 		}
 		notice = fmt.Sprintf("🎉 قفل حداکثر کاراکتر روی %s فعال گردید 🧊", persianDigits(strconv.Itoa(command.Count)))
 	case "min":
 		if settings.MaxEnabled && command.Count > settings.MaxCount {
-			h.sendTextLengthCommandNotice(c.Chat(), textLengthRangeError)
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), textLengthRangeError)
 			return true, nil
 		}
 		if err := repo.setGroupSetting(ctx, textLengthMinCountKey, strconv.Itoa(command.Count)); err != nil {
-			h.sendTextLengthCommandNotice(c.Chat(), "❌ ذخیره حداقل تعداد کاراکتر ناموفق بود.")
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ ذخیره حداقل تعداد کاراکتر ناموفق بود.")
 			return true, nil
 		}
 		if err := repo.setGroupSetting(ctx, textLengthMinEnabledKey, "on"); err != nil {
-			h.sendTextLengthCommandNotice(c.Chat(), "❌ فعال‌سازی حداقل کاراکتر ناموفق بود.")
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ فعال‌سازی حداقل کاراکتر ناموفق بود.")
 			return true, nil
 		}
 		notice = fmt.Sprintf("🎉 قفل حداقل کاراکتر روی %s فعال گردید 🧊", persianDigits(strconv.Itoa(command.Count)))
 	case "unlock":
 		if err := repo.setGroupSetting(ctx, textLengthMaxEnabledKey, "off"); err != nil {
-			h.sendTextLengthCommandNotice(c.Chat(), "❌ غیرفعال‌سازی محدودیت کاراکتر ناموفق بود.")
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ غیرفعال‌سازی محدودیت کاراکتر ناموفق بود.")
 			return true, nil
 		}
 		if err := repo.setGroupSetting(ctx, textLengthMinEnabledKey, "off"); err != nil {
-			h.sendTextLengthCommandNotice(c.Chat(), "❌ غیرفعال‌سازی محدودیت کاراکتر ناموفق بود.")
+			h.sendTextLengthCommandNotice(c.Chat(), c.Message(), "❌ غیرفعال‌سازی محدودیت کاراکتر ناموفق بود.")
 			return true, nil
 		}
 		notice = "🔓 قفل حداکثر و حداقل کاراکتر غیرفعال گردید."
 	}
-	h.sendTextLengthCommandNotice(c.Chat(), notice)
+	h.sendTextLengthCommandNotice(c.Chat(), c.Message(), notice)
 	return true, nil
 }
 
