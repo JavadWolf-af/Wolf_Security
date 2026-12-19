@@ -125,6 +125,7 @@ func (h *Handler) showAdvancedSettings(c tele.Context) error {
 	addActive(advancedSettingOn(ctx, repo, limitEnabledKey), "قفل لیمیت")
 	addActive(advancedSettingOn(ctx, repo, groupCleanupEnabledKey), "پاکسازی گروه")
 	addActive(advancedSettingOn(ctx, repo, temporaryMediaEnabledKey), "رسانه")
+	addActive(advancedSettingOn(ctx, repo, strictEnabledKey), "سختگیرانه")
 	body := "〽️ <b>تنظیمات پیشرفته :</b>"
 	if len(lines) > 0 {
 		body += "\n" + strings.Join(lines, "\n")
@@ -152,7 +153,14 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	warnings.Style = tele.ButtonStylePrimary
 
 	antiTabchi := m.Data("📚 ضد تبچی", "ga:anti-tabchi:open", "")
-	strict := m.Data("✂️ سختگیرانه", "ga:strict:intro", "")
+	strictLabel := "✂️ سختگیرانه"
+	strictStyle := tele.ButtonStylePrimary
+	if advancedSettingOn(ctx, repo, strictEnabledKey) {
+		strictLabel += " ✅"
+		strictStyle = tele.ButtonStyleSuccess
+	}
+	strict := m.Data(strictLabel, "ga:strict:intro", "")
+	strict.Style = strictStyle
 	burst := m.Data("🖊️ پیام رگباری", "ga:burst:open", "")
 	autoLock := m.Data("🔒 قفل خودکار", "ga:auto:open", "")
 	groupPermissions := m.Data("⚙️ اختیارات گروه", "ga:permissions:open", "")
@@ -160,7 +168,6 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 	featureLock := m.Data("🔒 قفل امکانات", "ga:placeholder:feature-lock", "")
 	groupCleanup := m.Data("🧹 پاکسازی گروه", "ga:cleanup:open", "")
 	antiTabchi.Style = tele.ButtonStylePrimary
-	strict.Style = tele.ButtonStylePrimary
 	burst.Style = tele.ButtonStylePrimary
 	autoLock.Style = tele.ButtonStylePrimary
 	groupPermissions.Style = tele.ButtonStylePrimary
