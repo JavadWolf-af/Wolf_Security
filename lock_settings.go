@@ -1041,6 +1041,22 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 		}
 		return true, nil
 	}
+	// The profanity lock also consults the persistent group word list. Turning
+	// the lock off leaves that list untouched for later reactivation.
+	if isGroupLockOn(ctx, repo, "profanity") {
+		text := strings.TrimSpace(c.Message().Text)
+		if text == "" {
+			text = c.Message().Caption
+		}
+		matched, matchErr := messageContainsStoredFilterWord(ctx, repo, text)
+		if matchErr == nil && matched {
+			_ = c.Delete()
+			return true, nil
+		}
+		if matchErr != nil && h.log != nil {
+			h.log.Warn("check stored profanity words", "group_id", c.Chat().ID, "error", matchErr)
+		}
+	}
 	if len(keys) == 0 {
 		return false, nil
 	}
