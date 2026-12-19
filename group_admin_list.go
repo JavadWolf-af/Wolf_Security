@@ -58,10 +58,16 @@ func telegramAdminDisplayName(user *tele.User) string {
 // Telegram keeps headings, member rows, separators, and the footer right-aligned.
 func rightAlignGroupAdminList(message string) string {
 	lines := strings.Split(message, "\n")
-	for i := range lines {
-		lines[i] = "\u200f" + lines[i]
+	paragraphs := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		paragraphs = append(paragraphs, "\u200f"+line)
 	}
-	return strings.Join(lines, "\n")
+	// Use a blank line between visible rows for consistent spacing in Telegram.
+	return strings.Join(paragraphs, "\n\n")
 }
 
 func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
