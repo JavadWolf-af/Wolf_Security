@@ -233,6 +233,14 @@ func parseStrictChatCommand(raw string) (strictChatCommand, bool) {
 	return strictChatCommand{}, false
 }
 
+func strictCommandConfirmation(message string) string {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		return ""
+	}
+	return message + "\n\n🐺 WOLF SECURITY"
+}
+
 func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
 		return false, nil
@@ -245,11 +253,11 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
-		return true, h.replyGroup(c, "⛔ فقط مالک سازنده، مالک گروه و مالک ربات می‌توانند تنظیمات سختگیرانه را تغییر دهند.")
+		return true, h.replyGroup(c, strictCommandConfirmation("⛔ فقط مالک سازنده، مالک گروه و مالک ربات می‌توانند تنظیمات سختگیرانه را تغییر دهند.")
 	}
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil {
-		return true, h.replyGroup(c, "❌ دسترسی به تنظیمات گروه ناموفق بود.")
+		return true, h.replyGroup(c, strictCommandConfirmation("❌ دسترسی به تنظیمات گروه ناموفق بود.")
 	}
 	repo := NewModerationRepository(db)
 
@@ -261,7 +269,7 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 			value, state = "off", "غیرفعال"
 		}
 		if err := repo.setGroupSetting(ctx, strictEnabledKey, value); err != nil {
-			return true, h.replyGroup(c, "❌ ذخیره وضعیت قفل سختگیرانه ناموفق بود.")
+			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره وضعیت قفل سختگیرانه ناموفق بود.")
 		}
 		response = "🔒 قفل سختگیرانه " + state + " شد."
 	case "type_on", "type_off":
@@ -270,7 +278,7 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 			value, state = "off", "غیرفعال"
 		}
 		if err := repo.setGroupSetting(ctx, strictTypeSettingKey(command.Key), value); err != nil {
-			return true, h.replyGroup(c, "❌ ذخیره وضعیت گزینه سختگیرانه ناموفق بود.")
+			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره وضعیت گزینه سختگیرانه ناموفق بود.")
 		}
 		label := command.Key
 		for _, item := range strictMessageTypes {
@@ -282,18 +290,18 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 		response = fmt.Sprintf("🔒 قفل سختگیرانه %s %s شد.", label, state)
 	case "punishment":
 		if err := repo.setGroupSetting(ctx, strictPunishmentKey, command.Mode); err != nil {
-			return true, h.replyGroup(c, "❌ ذخیره حالت مجازات سختگیرانه ناموفق بود.")
+			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره حالت مجازات سختگیرانه ناموفق بود.")
 		}
 		if command.Mode == "temporary_mute" {
 			if err := repo.setGroupSetting(ctx, strictTemporaryMuteMinutesKey, strconv.Itoa(command.MuteMinutes)); err != nil {
-				return true, h.replyGroup(c, "❌ ذخیره مدت سکوت سختگیرانه ناموفق بود.")
+				return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره مدت سکوت سختگیرانه ناموفق بود.")
 			}
 			response = fmt.Sprintf("🔇 حالت مجازات سختگیرانه روی سکوت موقت و مدت آن روی %s دقیقه تنظیم شد.", persianDigits(strconv.Itoa(command.MuteMinutes)))
 		} else {
 			response = "⛔ حالت مجازات سختگیرانه روی بن تنظیم شد."
 		}
 	}
-	return true, h.replyGroup(c, response)
+	return true, h.replyGroup(c, strictCommandConfirmation(response)
 }
 
 func (h *Handler) strictSettings(c tele.Context) (context.Context, context.CancelFunc, *ModerationRepository, error) {
