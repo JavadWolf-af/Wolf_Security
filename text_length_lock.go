@@ -183,18 +183,13 @@ type textLengthChatCommand struct {
 
 func normalizeTextLengthChatCommand(raw string) string {
 	raw = strings.TrimSpace(normalizeTelegramDigits(strings.ToLower(raw)))
-	raw = strings.NewReplacer("\\u200c", "", "\\u200d", "", "\\u200f", "", "\\u200e", "", "ي", "ی", "ك", "ک", "ـ", "").Replace(raw)
+	raw = strings.NewReplacer("\u200c", "", "\u200d", "", "\u200f", "", "\u200e", "", "ي", "ی", "ك", "ک", "ـ", "").Replace(raw)
 	return strings.Join(strings.Fields(raw), " ")
 }
 
 func parseTextLengthChatCommand(raw string) (textLengthChatCommand, bool) {
 	command := normalizeTextLengthChatCommand(raw)
 	fields := strings.Fields(command)
-	if len(fields) == 2 && (fields[0] == "بازکردن" || fields[0] == "باز" && fields[1] == "کردن") {
-		if fields[len(fields)-1] == "کاراکتر" {
-			return textLengthChatCommand{Action: "unlock"}, true
-		}
-	}
 	if command == "باز کردن کاراکتر" || command == "بازکردن کاراکتر" || command == "unlock char" {
 		return textLengthChatCommand{Action: "unlock"}, true
 	}
