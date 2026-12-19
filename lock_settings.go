@@ -994,6 +994,9 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 	if h.bot.Me != nil && c.Sender().ID == h.bot.Me.ID {
 		return false, nil
 	}
+	if blocked, err := h.enforceWholeGroupLock(c); blocked || err != nil {
+		return blocked, err
+	}
 	if blocked, err := h.enforceStrictContent(c); blocked || err != nil {
 		return blocked, err
 	}
