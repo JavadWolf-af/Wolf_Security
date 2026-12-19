@@ -1194,39 +1194,19 @@ func (h *Handler) handleAdvancedCallback(c tele.Context, data string) error {
 }
 
 func (h *Handler) handleTemporaryMedia(c tele.Context) error {
-	msg := c.Message()
-	if msg == nil || !isGroupChat(c.Chat()) || c.Sender() == nil || c.Sender().IsBot { return nil }
-	kind := ""
-	switch {
-	case msg.Animation != nil: kind = "gif"
-	case msg.Sticker != nil: kind = "sticker"
-	case msg.Video != nil: kind = "video"
-	case msg.Photo != nil: kind = "photo"
-	case msg.Document != nil: kind = "file"
-	case msg.Audio != nil: kind = "audio"
-	}
-	if kind == "" { return nil }
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
-	db, err := h.groups.Open(ctx, c.Chat().ID); if err != nil { return nil }
-	repo := NewModerationRepository(db)
-	if !advancedSettingOn(ctx, repo, temporaryMediaEnabledKey) { return nil }
-	if !advancedSettingOn(ctx, repo, "temporary_media_"+kind) && !advancedSettingOn(ctx, repo, temporaryMediaAllKey) { return nil }
-	mode := advancedSetting(ctx, repo, temporaryMediaUserModeKey, "ordinary")
-	if mode != "all" {
-		member, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender())
-		if memberErr == nil && (member.Role == tele.Creator || member.Role == tele.Administrator) { return nil }
-		var count int
-		if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM admins WHERE telegram_id = ?) + (SELECT COUNT(*) FROM special_members WHERE telegram_id = ?)`, c.Sender().ID, c.Sender().ID).Scan(&count); err == nil && count > 0 { return nil }
-		owner, ownerErr := h.owners.FindByGroupChatID(ctx, c.Chat().ID)
-		if ownerErr == nil && owner.TelegramID == c.Sender().ID { return nil }
-		if isSuperOwnerID(c.Sender().ID, h.cfg.SuperOwnerID) { return nil }
-	}
-	minutes, _ := strconv.Atoi(advancedSetting(ctx, repo, temporaryMediaMinutesKey, "20"))
-	if minutes < 1 { minutes = 20 }
-	if err := repo.Schedule(ctx, "delete_message", int64(msg.ID), c.Sender().ID, time.Now().Add(time.Duration(minutes)*time.Minute).Unix()); err != nil {
-		h.log.Warn("schedule temporary media deletion", "group_id", c.Chat().ID, "message_id", msg.ID, "error", err)
-	}
-	return nil
+ msg:=c.Message(); if msg==nil || !isGroupChat(c.Chat()) || c.Sender()==nil || c.Sender().IsBot{return nil}
+ kind:=""
+ switch {case msg.Animation!=nil:kind="gif";case msg.Sticker!=nil:kind="sticker";case msg.Video!=nil:kind="video";case msg.Photo!=nil:kind="photo";case msg.Document!=nil:kind="file";case msg.Audio!=nil:kind="audio";case msg.Voice!=nil:kind="voice";case msg.VideoNote!=nil:kind="video_note"}
+ if kind==""{return nil}
+ ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second);defer cancel()
+ db,e:=h.groups.Open(ctx,c.Chat().ID);if e!=nil{return nil}
+ role,e:=h.groupRole(ctx,c.Chat().ID,c.Sender().ID);if e!=nil || role!=groupRoleMember{return nil}
+ repo:=NewModerationRepository(db)
+ if !advancedSettingOn(ctx,repo,temporaryMediaEnabledKey){return nil}
+ if !advancedSettingOn(ctx,repo,"temporary_media_"+kind)&&!advancedSettingOn(ctx,repo,temporaryMediaAllKey){return nil}
+ minutes,_:=strconv.Atoi(advancedSetting(ctx,repo,temporaryMediaMinutesKey,"20"));if minutes<1{minutes=20}
+ if e:=repo.Schedule(ctx,"delete_message",int64(msg.ID),c.Sender().ID,time.Now().Add(time.Duration(minutes)*time.Minute).Unix());e!=nil{h.log.Warn("schedule temporary media deletion","group_id",c.Chat().ID,"message_id",msg.ID,"error",e)}
+ return nil
 }
 
 var _ = sql.ErrNoRows
