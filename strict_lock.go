@@ -56,7 +56,7 @@ func strictPunishmentLabel(mode string) string {
 	case "permanent_mute":
 		return "سکوت"
 	case "ban":
-		return "اخراج"
+		return "بن"
 	default:
 		return "سکوت موقت"
 	}
@@ -134,6 +134,174 @@ func strictIntroMarkup() *tele.ReplyMarkup {
 	back.Style = tele.ButtonStyleDanger
 	m.Inline(m.Row(open), m.Row(back))
 	return m
+}
+
+type strictChatCommand struct {
+	Action      string
+	Key         string
+	Mode        string
+	MuteMinutes int
+}
+
+var strictChatMessageTypes = []struct {
+	Key     string
+	Persian []string
+	English []string
+}{
+	{"link", []string{"لینک"}, []string{"link"}},
+	{"forward", []string{"فوروارد", "فروارد"}, []string{"forward"}},
+	{"gif", []string{"گیف"}, []string{"gif"}},
+	{"id", []string{"آیدی", "ایدی"}, []string{"id"}},
+	{"sticker", []string{"استیکر"}, []string{"sticker"}},
+	{"video_note", []string{"فیلم سلفی"}, []string{"videonote", "video note"}},
+	{"animated_sticker", []string{"استیکر متحرک"}, []string{"animatedsticker", "animated sticker"}},
+	{"voice", []string{"ویس"}, []string{"voice"}},
+	{"profanity", []string{"فحاشی", "فحش"}, []string{"profanity", "badword"}},
+	{"audio", []string{"آهنگ"}, []string{"audio"}},
+	{"english", []string{"انگلیسی"}, []string{"english"}},
+	{"photo", []string{"عکس"}, []string{"photo"}},
+	{"file", []string{"فایل"}, []string{"file", "document"}},
+}
+
+func normalizeStrictChatCommand(raw string) string {
+	raw = strings.TrimSpace(normalizeTelegramDigits(strings.ToLower(raw)))
+	raw = strings.NewReplacer("\u200c", "", "\u200f", "", "\u200e", "", "ـ", "", "ي", "ی", "ك", "ک").Replace(raw)
+	return strings.Join(strings.Fields(raw), " ")
+}
+
+func parseStrictChatCommand(raw string) (strictChatCommand, bool) {
+	command := normalizeStrictChatCommand(raw)
+	switch command {
+	case "قفل سختگیرانه", "قفل سخت گیرانه", "strict on":
+		return strictChatCommand{Action: "master_on"}, true
+	case "بازکردن سختگیرانه", "باز کردن سختگیرانه", "بازکردن سخت گیرانه", "باز کردن سخت گیرانه", "strict off":
+		return strictChatCommand{Action: "master_off"}, true
+	case "وضعیت سختگیرانه سکوت", "strictmode mute":
+		return strictChatCommand{Action: "punishment", Mode: "temporary_mute", MuteMinutes: 30}, true
+	case "وضعیت سختگیرانه بن", "strictmode ban":
+		return strictChatCommand{Action: "punishment", Mode: "ban"}, true
+	}
+
+	fields := strings.Fields(command)
+	if len(fields) == 4 && fields[0] == "وضعیت" && fields[1] == "سختگیرانه" && fields[2] == "سکوت" {
+		minutes, err := strconv.Atoi(fields[3])
+		if err == nil && minutes >= 1 && minutes <= maxStrictDurationMinutes {
+			return strictChatCommand{Action: "punishment", Mode: "temporary_mute", MuteMinutes: minutes}, true
+		}
+		return strictChatCommand{}, false
+	}
+	if len(fields) == 2 && fields[0] == "strictmute" {
+		minutes, err := strconv.Atoi(fields[1])
+		if err == nil && minutes >= 1 && minutes <= maxStrictDurationMinutes {
+			return strictChatCommand{Action: "punishment", Mode: "temporary_mute", MuteMinutes: minutes}, true
+		}
+		return strictChatCommand{}, false
+	}
+
+	typePrefixes := []struct {
+		Prefix string
+		Action string
+	}{
+		{"قفل سختگیرانه ", "type_on"},
+		{"قفل سخت گیرانه ", "type_on"},
+		{"باز کردن قفل سختگیرانه ", "type_off"},
+		{"بازکردن قفل سختگیرانه ", "type_off"},
+		{"باز کردن قفل سخت گیرانه ", "type_off"},
+		{"بازکردن قفل سخت گیرانه ", "type_off"},
+		{"lock strict ", "type_on"},
+		{"unlock strict ", "type_off"},
+	}
+	for _, prefix := range typePrefixes {
+		if !strings.HasPrefix(command, prefix.Prefix) {
+			continue
+		}
+		target := strings.TrimSpace(strings.TrimPrefix(command, prefix.Prefix))
+		for _, item := range strictChatMessageTypes {
+			for _, alias := range item.Persian {
+				if target == normalizeStrictChatCommand(alias) {
+					return strictChatCommand{Action: prefix.Action, Key: item.Key}, true
+				}
+			}
+			for _, alias := range item.English {
+				if target == normalizeStrictChatCommand(alias) {
+					return strictChatCommand{Action: prefix.Action, Key: item.Key}, true
+				}
+			}
+		}
+		return strictChatCommand{}, false
+	}
+	return strictChatCommand{}, false
+}
+
+func strictCommandConfirmation(message string) string {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		return ""
+	}
+	return message + "\n\n🐺 WOLF SECURITY"
+}
+
+func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
+	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
+		return false, nil
+	}
+	command, matched := parseStrictChatCommand(c.Message().Text)
+	if !matched {
+		return false, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return true, h.replyGroup(c, strictCommandConfirmation("⛔ فقط مالک سازنده، مالک گروه و مالک ربات می‌توانند تنظیمات سختگیرانه را تغییر دهند."))
+	}
+	db, err := h.groups.Open(ctx, c.Chat().ID)
+	if err != nil {
+		return true, h.replyGroup(c, strictCommandConfirmation("❌ دسترسی به تنظیمات گروه ناموفق بود."))
+	}
+	repo := NewModerationRepository(db)
+
+	var response string
+	switch command.Action {
+	case "master_on", "master_off":
+		value, state := "on", "فعال"
+		if command.Action == "master_off" {
+			value, state = "off", "غیرفعال"
+		}
+		if err := repo.setGroupSetting(ctx, strictEnabledKey, value); err != nil {
+			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره وضعیت قفل سختگیرانه ناموفق بود."))
+		}
+		response = "🔒 قفل سختگیرانه " + state + " شد."
+	case "type_on", "type_off":
+		value, state := "on", "فعال"
+		if command.Action == "type_off" {
+			value, state = "off", "غیرفعال"
+		}
+		if err := repo.setGroupSetting(ctx, strictTypeSettingKey(command.Key), value); err != nil {
+			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره وضعیت گزینه سختگیرانه ناموفق بود."))
+		}
+		label := command.Key
+		for _, item := range strictMessageTypes {
+			if item.Key == command.Key {
+				label = item.Label
+				break
+			}
+		}
+		response = fmt.Sprintf("🔒 قفل سختگیرانه %s %s شد.", label, state)
+	case "punishment":
+		if err := repo.setGroupSetting(ctx, strictPunishmentKey, command.Mode); err != nil {
+			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره حالت مجازات سختگیرانه ناموفق بود."))
+		}
+		if command.Mode == "temporary_mute" {
+			if err := repo.setGroupSetting(ctx, strictTemporaryMuteMinutesKey, strconv.Itoa(command.MuteMinutes)); err != nil {
+				return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره مدت سکوت سختگیرانه ناموفق بود."))
+			}
+			response = fmt.Sprintf("🔇 حالت مجازات سختگیرانه روی سکوت موقت تنظیم شد.\n⏱ مدت سکوت: %s دقیقه", persianDigits(strconv.Itoa(command.MuteMinutes)))
+		} else {
+			response = "⛔ حالت مجازات سختگیرانه روی بن تنظیم شد."
+		}
+	}
+	return true, h.replyGroup(c, strictCommandConfirmation(response))
 }
 
 func (h *Handler) strictSettings(c tele.Context) (context.Context, context.CancelFunc, *ModerationRepository, error) {
