@@ -124,6 +124,19 @@ func containsPersianLetters(value string) bool {
 	return false
 }
 
+// messageContainsStoredFilterWord reads the group's persistent word list. The
+// caller gates this check with lock_profanity, so disabling that lock never
+// deletes or deactivates any stored words.
+func messageContainsStoredFilterWord(ctx context.Context, repo *ModerationRepository, message string) (bool, error) {
+	if repo == nil || repo.db == nil || strings.TrimSpace(message) == "" {
+		return false, nil
+	}
+	var count int
+	err := repo.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_filter_words
+		WHERE is_active=1 AND word<>'' AND LOCATE(LOWER(word), LOWER(?))>0`, message).Scan(&count)
+	return count > 0, err
+}
+
 // Pin is a command-only lock. It intentionally does not inspect Telegram
 // pinned-message service events, so linked-channel auto-unpin behavior remains
 // a separate feature.
