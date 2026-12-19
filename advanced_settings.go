@@ -178,7 +178,7 @@ func advancedSettingsMarkup(ctx context.Context, repo *ModerationRepository) *te
 
 	// Enforce a single button style across the advanced settings page.
 	// Enabled states must never turn any button green or add a check mark.
-	for _, button := range []*tele.Btn{
+	for _, button := range []tele.Btn{
 		welcome, goodbye, identity, forceAdd, mandatory,
 		antiTabchi, strict, warnings, violationReport, textLimit,
 		autoLock, limitLock, groupCleanup, media, treason,
