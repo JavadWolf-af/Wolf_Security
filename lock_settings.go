@@ -1029,9 +1029,6 @@ func (h *Handler) enforceGroupContentLock(c tele.Context) (bool, error) {
 	if admin, e := repo.IsAdmin(ctx, c.Sender().ID); e == nil && admin {
 		return false, nil
 	}
-	if member, e := h.bot.ChatMemberOf(c.Chat(), c.Sender()); e == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) {
-		return false, nil
-	}
 	if blocked, err := h.enforceMediaCommandLocks(ctx, repo, c); blocked || err != nil { return blocked, err }
 	if blocked, err := h.enforceLimitLock(ctx, repo, c); blocked || err != nil {
 		return blocked, err
