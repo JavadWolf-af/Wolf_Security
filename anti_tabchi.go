@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"fmt"
 	"html"
 	"regexp"
 	"strconv"
@@ -17,60 +15,36 @@ import (
 const (
 	antiTabchiEnabledKey = "anti_tabchi_enabled"
 	antiTabchiActionKey = "anti_tabchi_action"
-	antiTabchiTriggerKey = "anti_tabchi_trigger"
 	antiAdvertiserEnabledKey = "anti_advertiser_enabled"
 	antiBioLinkEnabledKey = "anti_bio_link_enabled"
-	antiTabchiIdentifyEnabledKey = "anti_tabchi_identify_enabled"
-	antiTabchiIdentifySecondsKey = "anti_tabchi_identify_seconds"
 )
 
 var (
-	antiTabchiURLPattern = regexp.MustCompile(`(?i)(?:https?://|www\.|t\.me/|telegram\.me/|@[a-z][a-z0-9_]{4,})[^\s]*`)
-	antiTabchiInvitePattern = regexp.MustCompile(`(?i)(t\.me/\+|t\.me/joinchat|telegram\.me/joinchat|joinchat/)`)
-	antiTabchiPromoPattern = regexp.MustCompile(`(?i)(تبلیغ|تبچی|عضو شو|عضویت|فروش|خرید|تخفیف|کلیک کن|ثبت.?نام|کانال ما|گروه ما|دنبال کنید|join us|subscribe|discount|promotion|buy now|follow us)`)
+	antiTabchiURLPattern = regexp.MustCompile(\`(?i)(?:https?://|www\.|t\.me/|telegram\.me/|@[a-z][a-z0-9_]{4,})[^\s]*\`)
+	antiTabchiInvitePattern = regexp.MustCompile(\`(?i)(t\.me/\+|t\.me/joinchat|telegram\.me/joinchat|joinchat/)\`)
+	antiTabchiPromoPattern = regexp.MustCompile(\`(?i)(تبلیغ|تبچی|عضو شو|عضویت|فروش|خرید|تخفیف|کلیک کن|ثبت.?نام|کانال ما|گروه ما|دنبال کنید|join us|subscribe|discount|promotion|buy now|follow us|از لینک|لینک بیو|bio link)\`)
+	antiTabchiBioKeywordPattern = regexp.MustCompile(\`(?i)(بیو|bio)\`)
 )
 
 func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.ReplyMarkup {
 	m := &tele.ReplyMarkup{}
 	enabled := advancedSettingOn(ctx, repo, antiTabchiEnabledKey)
-	advertiser := advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey)
-	bio := advancedSettingOn(ctx, repo, antiBioLinkEnabledKey)
-	toggle := m.Data("قفل تبچی", "ga:anti-tabchi:toggle", "")
-	if enabled { toggle.Text = "قفل تبچی ✅"; toggle.Style = tele.ButtonStyleSuccess } else { toggle.Style = tele.ButtonStylePrimary }
+	adEnabled := advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey)
+	bioEnabled := advancedSettingOn(ctx, repo, antiBioLinkEnabledKey)
+	main := m.Data("قفل تبچی", "ga:anti-tabchi:toggle", "")
 	ad := m.Data("قفل تبلیغ‌گر", "ga:anti-tabchi:advertiser", "")
-	if advertiser { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else { ad.Style = tele.ButtonStylePrimary }
-	bioBtn := m.Data("قفل لینک در بیو", "ga:anti-tabchi:bio", "")
-	if bio { bioBtn.Text = "قفل لینک در بیو ✅"; bioBtn.Style = tele.ButtonStyleSuccess } else { bioBtn.Style = tele.ButtonStylePrimary }
-	rows := []tele.Row{m.Row(toggle), m.Row(ad), m.Row(bioBtn)}
+	bio := m.Data("قفل لینک در بیو", "ga:anti-tabchi:bio", "")
+	if enabled { main.Text = "قفل تبچی ✅"; main.Style = tele.ButtonStyleSuccess } else { main.Style = tele.ButtonStylePrimary }
+	if adEnabled { ad.Text = "قفل تبلیغ‌گر ✅"; ad.Style = tele.ButtonStyleSuccess } else { ad.Style = tele.ButtonStylePrimary }
+	if bioEnabled { bio.Text = "قفل لینک در بیو ✅"; bio.Style = tele.ButtonStyleSuccess } else { bio.Style = tele.ButtonStylePrimary }
+	rows := []tele.Row{m.Row(main), m.Row(ad, bio)}
 	if enabled {
 		action := advancedSetting(ctx, repo, antiTabchiActionKey, "mute")
-		actionLabel := "حالت مقابله : سکوت"
-		if action == "ban" { actionLabel = "حالت مقابله : بن" }
-		actionBtn := m.Data(actionLabel, "ga:anti-tabchi:action", "")
-		actionBtn.Style = tele.ButtonStylePrimary
-		trigger := advancedSetting(ctx, repo, antiTabchiTriggerKey, "message")
-		triggerLabel := "زمان مقابله : بعد از ارسال پیام"
-		if trigger == "join" { triggerLabel = "زمان مقابله : به‌محض ورود" }
-		triggerBtn := m.Data(triggerLabel, "ga:anti-tabchi:trigger", "")
-		triggerBtn.Style = tele.ButtonStylePrimary
-		identify := m.Data("ارسال پیام شناسایی : غیرفعال", "ga:anti-tabchi:identify", "")
-		if advancedSettingOn(ctx, repo, antiTabchiIdentifyEnabledKey) {
-			identify.Text = "ارسال پیام شناسایی : فعال"
-			identify.Style = tele.ButtonStyleSuccess
-		} else { identify.Style = tele.ButtonStylePrimary }
-		rows = append(rows, m.Row(actionBtn), m.Row(triggerBtn), m.Row(identify))
-		if advancedSettingOn(ctx, repo, antiTabchiIdentifyEnabledKey) {
-			seconds, _ := strconv.Atoi(advancedSetting(ctx, repo, antiTabchiIdentifySecondsKey, "30"))
-			if seconds < 10 { seconds = 30 }
-			label := m.Data("زمان پیام شناسایی : "+persianDigits(strconv.Itoa(seconds))+" ثانیه", "ga:anti-tabchi:identify:noop", "")
-			label.Style = tele.ButtonStylePrimary
-			rows = append(rows, m.Row(label), m.Row(
-				m.Data("❮❮", "ga:anti-tabchi:identify:-30", ""),
-				m.Data("❮", "ga:anti-tabchi:identify:-10", ""),
-				m.Data("❯", "ga:anti-tabchi:identify:10", ""),
-				m.Data("❯❯", "ga:anti-tabchi:identify:30", ""),
-			))
-		}
+		label := "⚔️ حالت مقابله: سکوت دائمی"
+		if action == "ban" { label = "⚔️ حالت مقابله: بن (اخراج)" }
+		btn := m.Data(label, "ga:anti-tabchi:action", "")
+		btn.Style = tele.ButtonStylePrimary
+		rows = append(rows, m.Row(btn))
 	}
 	back := m.Data("بازگشت ⤷", "ga:anti-tabchi:back", "")
 	back.Style = tele.ButtonStyleDanger
@@ -81,79 +55,93 @@ func antiTabchiMarkup(ctx context.Context, repo *ModerationRepository) *tele.Rep
 
 func (h *Handler) showAntiTabchi(c tele.Context) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
-	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text:"دسترسی ندارید."}) }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text:"دسترسی ندارید."})
+	}
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil { return c.Respond(&tele.CallbackResponse{Text:"خطا در دریافت تنظیمات گروه."}) }
 	repo := NewModerationRepository(db)
-	body := "• در این بخش می‌توانید با تشخیص هوشمند پیام‌های تبلیغاتی و رفتارهای تکراری، از گروه محافظت کنید.\n\n⋆ لینک دعوت گروه‌ها و کانال‌ها\n⋆ پیام‌های تبلیغاتی و لینک‌دار\n⋆ ارسال پیام‌های مشابه و پشت‌سرهم\n\n• تلگرام اجازه خواندن بیوی اعضا را به ربات نمی‌دهد؛ گزینه لینک در بیو فقط محدودیت‌های قابل‌دسترسی پیام‌ها را پوشش می‌دهد."
+	body := "🛡️ <b>محافظت در برابر تبچی و تبلیغات</b>\n\n" +
+		"• قفل تبچی قابلیت اصلی این بخش است.\n• قفل تبلیغ‌گر پیام‌های دارای نشانه‌های تبلیغاتی را بررسی می‌کند.\n" +
+		"• قفل لینک در بیو به واژه‌های «بیو» و «bio» در پیام گروه حساس می‌شود؛ اما تلگرام دسترسی عمومی برای خواندن بیوی اعضای گروه به ربات نمی‌دهد و در نبود اطلاعات قابل‌دسترسی، هیچ محدودیتی اعمال نمی‌شود.\n\n" +
+		"⚔️ حالت مقابله: سکوت دائمی یا بن (اخراج).\nتنظیمات این صفحه فقط برای همین گروه ذخیره می‌شوند."
 	return c.Edit(panelWidthText(body), &tele.SendOptions{ParseMode:tele.ModeHTML, ReplyMarkup:antiTabchiMarkup(ctx, repo)})
 }
 
 func (h *Handler) handleAntiTabchiCallback(c tele.Context, data string) error {
 	if c.Chat() == nil || c.Sender() == nil { return nil }
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second); defer cancel()
-	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil { return c.Respond(&tele.CallbackResponse{Text:"دسترسی ندارید."}) }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := h.authorizeAdvancedSettings(ctx, c.Chat().ID, c.Sender().ID); err != nil {
+		return c.Respond(&tele.CallbackResponse{Text:"دسترسی ندارید."})
+	}
 	if data == "ga:anti-tabchi:back" { return h.showAdvancedSettings(c) }
 	db, err := h.groups.Open(ctx, c.Chat().ID)
 	if err != nil { return c.Respond(&tele.CallbackResponse{Text:"خطا در پایگاه داده گروه."}) }
 	repo := NewModerationRepository(db)
-	alert := ""
+	feature := ""
 	switch data {
 	case "ga:anti-tabchi:toggle":
-		value := "on"; if advancedSettingOn(ctx, repo, antiTabchiEnabledKey) { value = "off" }
+		value := "on"
+		if advancedSettingOn(ctx, repo, antiTabchiEnabledKey) { value = "off" } else if advancedSetting(ctx, repo, antiTabchiActionKey, "") == "" {
+			if err = repo.setGroupSetting(ctx, antiTabchiActionKey, "mute"); err != nil { break }
+		}
 		err = repo.setGroupSetting(ctx, antiTabchiEnabledKey, value)
-		if value == "on" {
-			for key, fallback := range map[string]string{antiTabchiActionKey:"mute", antiTabchiTriggerKey:"message", antiTabchiIdentifySecondsKey:"30"} {
-				if advancedSetting(ctx, repo, key, "") == "" { if e := repo.setGroupSetting(ctx,key,fallback); e != nil { err=e; break } }
-			}
-			alert = "قفل تبچی فعال شد. پیام‌های مشکوک و تبلیغاتی با چند معیار بررسی می‌شوند."
-		} else { alert = "قفل تبچی غیرفعال شد." }
+		feature = "تبچی"
 	case "ga:anti-tabchi:advertiser":
-		value := "on"; if advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey) { value = "off" }
+		value := "on"
+		if advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey) { value = "off" }
 		err = repo.setGroupSetting(ctx, antiAdvertiserEnabledKey, value)
-		if value == "on" { alert = "قفل تبلیغ‌گر فعال شد. لینک‌های دعوت و پیام‌های دارای نشانه‌های تبلیغاتی بررسی می‌شوند." } else { alert = "قفل تبلیغ‌گر غیرفعال شد." }
+		feature = "تبلیغ‌گر"
 	case "ga:anti-tabchi:bio":
-		value := "on"; if advancedSettingOn(ctx, repo, antiBioLinkEnabledKey) { value = "off" }
+		value := "on"
+		if advancedSettingOn(ctx, repo, antiBioLinkEnabledKey) { value = "off" }
 		err = repo.setGroupSetting(ctx, antiBioLinkEnabledKey, value)
-		if value == "on" { alert = "این گزینه فعال شد؛ اما تلگرام دسترسی خواندن بیوی اعضا را به ربات نمی‌دهد. لینک‌های قابل مشاهده در پیام‌ها بررسی می‌شوند." } else { alert = "قفل لینک در بیو غیرفعال شد." }
+		feature = "لینک در بیو"
 	case "ga:anti-tabchi:action":
-		value := "ban"; if advancedSetting(ctx, repo, antiTabchiActionKey, "mute") == "ban" { value = "mute" }
+		value := "ban"
+		if advancedSetting(ctx, repo, antiTabchiActionKey, "mute") == "ban" { value = "mute" }
 		err = repo.setGroupSetting(ctx, antiTabchiActionKey, value)
-		if value == "ban" { alert = "حالت مقابله روی بن قرار گرفت." } else { alert = "حالت مقابله روی سکوت قرار گرفت." }
-	case "ga:anti-tabchi:trigger":
-		value := "join"; if advancedSetting(ctx, repo, antiTabchiTriggerKey, "message") == "join" { value = "message" }
-		err = repo.setGroupSetting(ctx, antiTabchiTriggerKey, value)
-		if value == "join" { alert = "زمان مقابله روی بررسی از زمان ورود تنظیم شد. تشخیص نهایی پس از مشاهده نخستین پیام ممکن است." } else { alert = "زمان مقابله روی بعد از ارسال پیام تنظیم شد." }
-	case "ga:anti-tabchi:identify":
-		value := "on"; if advancedSettingOn(ctx, repo, antiTabchiIdentifyEnabledKey) { value = "off" }
-		err = repo.setGroupSetting(ctx, antiTabchiIdentifyEnabledKey, value)
-		if value == "on" { alert = "ارسال پیام شناسایی فعال شد." } else { alert = "ارسال پیام شناسایی غیرفعال شد." }
+		if value == "ban" { _ = h.sendAntiTabchiNotice(c.Chat(), "⚔️ حالت مقابله روی «بن (اخراج)» تنظیم شد.") } else { _ = h.sendAntiTabchiNotice(c.Chat(), "⚔️ حالت مقابله روی «سکوت دائمی» تنظیم شد.") }
 	default:
-		if strings.HasPrefix(data, "ga:anti-tabchi:identify:") {
-			raw := strings.TrimPrefix(data, "ga:anti-tabchi:identify:")
-			if raw == "noop" { return c.Respond() }
-			delta, parseErr := strconv.Atoi(raw)
-			if parseErr != nil || (delta != -30 && delta != -10 && delta != 10 && delta != 30) { return c.Respond(&tele.CallbackResponse{Text:"مقدار زمان نامعتبر است."}) }
-			value, _ := strconv.Atoi(advancedSetting(ctx, repo, antiTabchiIdentifySecondsKey, "30"))
-			value += delta; if value < 10 { return c.Respond(&tele.CallbackResponse{Text:"حداقل زمان پیام شناسایی ۱۰ ثانیه است.", ShowAlert:true}) }; if value > 300 { value=300 }
-			err = repo.setGroupSetting(ctx, antiTabchiIdentifySecondsKey, strconv.Itoa(value))
-		} else { return c.Respond(&tele.CallbackResponse{Text:"درخواست نامعتبر است."}) }
+		return c.Respond(&tele.CallbackResponse{Text:"درخواست نامعتبر است."})
 	}
 	if err != nil { return c.Respond(&tele.CallbackResponse{Text:"ذخیره تنظیمات ناموفق بود."}) }
-	if alert != "" { if err := c.Respond(&tele.CallbackResponse{Text:alert, ShowAlert:true}); err != nil { return err } } else if err := c.Respond(&tele.CallbackResponse{}); err != nil { return err }
+	if feature != "" {
+		active := false
+		switch feature {
+		case "تبچی": active = advancedSettingOn(ctx, repo, antiTabchiEnabledKey)
+		case "تبلیغ‌گر": active = advancedSettingOn(ctx, repo, antiAdvertiserEnabledKey)
+		case "لینک در بیو": active = advancedSettingOn(ctx, repo, antiBioLinkEnabledKey)
+		}
+		state, detail := "غیرفعال", "🔓 محدودیت این قابلیت برداشته شد."
+		if active { state, detail = "فعال", "🔐 امنیت گروه با موفقیت به‌روزرسانی شد." }
+		_ = h.sendAntiTabchiNotice(c.Chat(), "🎉 قفل "+feature+" "+state+" گردید 🧊\n\n"+detail+"\n\n🐺 Wolf Security")
+	}
+	if err := c.Respond(); err != nil { return err }
 	return h.showAntiTabchi(c)
 }
 
+func (h *Handler) sendAntiTabchiNotice(chat *tele.Chat, body string) error {
+	if chat == nil { return nil }
+	msg, err := h.bot.Send(chat, ensureRTL(body))
+	if err != nil { return err }
+	h.scheduleGroupMessageDeletion(msg, 30*time.Second)
+	return nil
+}
+
 func (h *Handler) ensureAntiTabchiTables(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS anti_tabchi_message_events (
+	_, err := db.ExecContext(ctx, \`CREATE TABLE IF NOT EXISTS anti_tabchi_tracked_messages (
 		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
 		user_id BIGINT NOT NULL,
-		message_hash CHAR(64) NOT NULL,
+		message_id BIGINT NOT NULL,
+		message_text TEXT NOT NULL,
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		INDEX idx_anti_tabchi_user_time (user_id, created_at),
-		INDEX idx_anti_tabchi_hash_time (message_hash, created_at)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+		UNIQUE KEY uq_anti_tabchi_message (message_id),
+		INDEX idx_anti_tabchi_user_time (user_id, created_at)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4\`)
 	return err
 }
 
@@ -161,51 +149,93 @@ func antiTabchiScore(text string, advertiserLock bool) (int, string) {
 	normalized := normalizeFilterText(text)
 	if normalized == "" { return 0, "" }
 	score, reason := 0, ""
-	if antiTabchiInvitePattern.MatchString(normalized) { score += 4; reason = "لینک دعوت" }
+	if antiTabchiInvitePattern.MatchString(normalized) { score, reason = 4, "لینک دعوت" }
 	urls := antiTabchiURLPattern.FindAllString(normalized, -1)
 	if len(urls) >= 2 { score += 2; reason = "چند لینک در یک پیام" }
 	if len(urls) > 0 && antiTabchiPromoPattern.MatchString(normalized) { score += 3; reason = "محتوای تبلیغاتی لینک‌دار" }
-	if advertiserLock && len(urls) > 0 { score += 2; if reason == "" { reason = "ارسال لینک" } }
+	if advertiserLock && len(urls) > 0 { score += 2; if reason == "" { reason = "ارسال لینک در حالت قفل تبلیغ‌گر" } }
 	return score, reason
 }
 
-func (h *Handler) enforceAntiTabchi(c tele.Context) (bool, error) {
-	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) || c.Sender().IsBot { return false,nil }
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second); defer cancel()
-	if isSuperOwnerID(c.Sender().ID,h.cfg.SuperOwnerID) { return false,nil }
-	if owner, e := h.owners.FindByGroupChatID(ctx,c.Chat().ID); e == nil && owner.Active && owner.TelegramID == c.Sender().ID { return false,nil }
-	db, err := h.groups.Open(ctx,c.Chat().ID); if err != nil { return false,nil }
-	repo := NewModerationRepository(db)
-	if !advancedSettingOn(ctx,repo,antiTabchiEnabledKey) && !advancedSettingOn(ctx,repo,antiAdvertiserEnabledKey) && !advancedSettingOn(ctx,repo,antiBioLinkEnabledKey) { return false,nil }
-	if admin, e := repo.IsAdmin(ctx,c.Sender().ID); e == nil && admin { return false,nil }
-	if member, e := h.bot.ChatMemberOf(c.Chat(),c.Sender()); e == nil && (member.Role == tele.Administrator || member.Role == tele.Creator) { return false,nil }
-	msg := c.Message()
-	body := strings.TrimSpace(msg.Text); if body == "" { body = strings.TrimSpace(msg.Caption) }
-	if body == "" { return false,nil }
-	if err := h.ensureAntiTabchiTables(ctx,db); err != nil { h.log.Warn("prepare anti-tabchi table","error",err); return false,nil }
-	score, reason := antiTabchiScore(body,advancedSettingOn(ctx,repo,antiAdvertiserEnabledKey) || advancedSettingOn(ctx,repo,antiBioLinkEnabledKey))
-	hash := fmt.Sprintf("%x",sha256.Sum256([]byte(normalizeFilterText(body))))
-	var repeats int
-	_ = db.QueryRowContext(ctx,`SELECT COUNT(*) FROM anti_tabchi_message_events WHERE user_id=? AND message_hash=? AND created_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)`,c.Sender().ID,hash).Scan(&repeats)
-	_, _ = db.ExecContext(ctx,`INSERT INTO anti_tabchi_message_events (user_id,message_hash) VALUES (?,?)`,c.Sender().ID,hash)
-	if repeats >= 2 { if score < 4 { score = 4 }; reason = "ارسال پیام تکراری" }
-	_, _ = db.ExecContext(ctx,`DELETE FROM anti_tabchi_message_events WHERE created_at < DATE_SUB(NOW(), INTERVAL 1 DAY)`)
-	if advancedSetting(ctx,repo,antiTabchiTriggerKey,"message") == "join" {
-		var joined time.Time
-		if e := db.QueryRowContext(ctx,`SELECT updated_at FROM members WHERE telegram_id=?`,c.Sender().ID).Scan(&joined); e == nil && time.Since(joined) > 10*time.Minute {
-			// In join-trigger mode, only the first ten minutes after joining are scored.
-			score = 0
+func (h *Handler) antiTabchiExempt(ctx context.Context, groupID, userID int64, repo *ModerationRepository) bool {
+	if isSuperOwnerID(userID, h.cfg.SuperOwnerID) { return true }
+	if owner, err := h.owners.FindByGroupChatID(ctx, groupID); err == nil && owner.Active && owner.TelegramID == userID { return true }
+	if ok, err := repo.IsBotOwner(ctx, userID); err == nil && ok { return true }
+	if ok, err := repo.IsAdmin(ctx, userID); err == nil && ok { return true }
+	// Special users are intentionally subject to anti-tabchi enforcement.
+	return false
+}
+
+func (h *Handler) trackAntiTabchiMessage(ctx context.Context, db *sql.DB, userID int64, msg *tele.Message) error {
+	if msg == nil { return nil }
+	body := strings.TrimSpace(msg.Text)
+	if body == "" { body = strings.TrimSpace(msg.Caption) }
+	_, err := db.ExecContext(ctx, \`INSERT INTO anti_tabchi_tracked_messages (user_id,message_id,message_text)
+		VALUES (?,?,?) ON DUPLICATE KEY UPDATE message_text=VALUES(message_text)\`, userID, msg.ID, body)
+	return err
+}
+
+func (h *Handler) deleteTrackedAntiTabchiAds(ctx context.Context, db *sql.DB, chat *tele.Chat, userID int64) {
+	rows, err := db.QueryContext(ctx, \`SELECT message_id,message_text FROM anti_tabchi_tracked_messages WHERE user_id=? ORDER BY id DESC\`, userID)
+	if err != nil { h.log.Warn("read anti-tabchi messages", "error", err); return }
+	type item struct { id int; body string }
+	var all []item
+	for rows.Next() { var x item; if rows.Scan(&x.id,&x.body)==nil { all=append(all,x) } }
+	_ = rows.Close()
+	for _, x := range all {
+		if score, _ := antiTabchiScore(x.body,true); score >= 4 {
+			if err := h.bot.Delete(&tele.Message{ID:x.id,Chat:chat}); err != nil { h.log.Debug("delete anti-tabchi message", "message_id", x.id, "error", err) }
 		}
 	}
+	_, _ = db.ExecContext(ctx, \`DELETE FROM anti_tabchi_tracked_messages WHERE user_id=? AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)\`, userID)
+}
+
+func (h *Handler) notifyAntiTabchiOwner(ctx context.Context, chat *tele.Chat, reason string) {
+	if chat == nil { return }
+	owner, err := h.owners.FindByGroupChatID(ctx, chat.ID)
+	if err != nil || !owner.Active || owner.TelegramID <= 0 { return }
+	member, err := h.bot.ChatMemberOf(chat, &tele.User{ID:owner.TelegramID})
+	if err != nil || member == nil || member.Role == tele.Left || member.Role == tele.Kicked { return }
+	name := strings.TrimSpace(owner.FirstName+" "+owner.LastName)
+	if name == "" { name = "مالک گروه" }
+	body := "⚠️ <a href=\\"tg://user?id="+strconv.FormatInt(owner.TelegramID,10)+"\\">"+html.EscapeString(name)+"</a> عزیز، ربات نتوانست تبلیغ‌گر را محدود کند. لطفاً او را دستی سکوت یا از گروه اخراج کنید.\\n\\nدلیل: "+html.EscapeString(reason)+"\\n\\n🐺 Wolf Security"
+	_ = h.sendAntiTabchiNotice(chat, body)
+}
+
+func (h *Handler) enforceAntiTabchi(c tele.Context) (bool, error) {
+	if c == nil || c.Chat()==nil || c.Sender()==nil || c.Message()==nil || !isGroupChat(c.Chat()) || c.Sender().IsBot { return false,nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	db, err := h.groups.Open(ctx,c.Chat().ID)
+	if err != nil { return false,nil }
+	repo := NewModerationRepository(db)
+	if !advancedSettingOn(ctx,repo,antiTabchiEnabledKey) { return false,nil }
+	if h.antiTabchiExempt(ctx,c.Chat().ID,c.Sender().ID,repo) { return false,nil }
+	body := strings.TrimSpace(c.Message().Text)
+	if body == "" { body = strings.TrimSpace(c.Message().Caption) }
+	if err := h.ensureAntiTabchiTables(ctx,db); err != nil { h.log.Warn("prepare anti-tabchi tracking", "error",err); return false,nil }
+	_ = h.trackAntiTabchiMessage(ctx,db,c.Sender().ID,c.Message())
+	// Bot API does not expose group members' bios to bots. Never punish based
+	// on a guessed or inaccessible bio value.
+	if advancedSettingOn(ctx,repo,antiBioLinkEnabledKey) && antiTabchiBioKeywordPattern.MatchString(body) { return false,nil }
+	if !advancedSettingOn(ctx,repo,antiAdvertiserEnabledKey) { return false,nil }
+	score, reason := antiTabchiScore(body,true)
 	if score < 4 { return false,nil }
-	_ = c.Delete()
 	target := Member{TelegramID:c.Sender().ID,Username:c.Sender().Username,Name:strings.TrimSpace(c.Sender().FirstName+" "+c.Sender().LastName)}
 	action := advancedSetting(ctx,repo,antiTabchiActionKey,"mute")
-	var result string
-	if action == "ban" { result,err = h.applyBan(ctx,c.Chat().ID,repo,0,"anti_tabchi",target,0) } else { result,err = h.applyMute(ctx,c.Chat().ID,repo,0,"anti_tabchi",target,30) }
-	if err != nil { h.log.Warn("anti-tabchi moderation failed","group_id",c.Chat().ID,"user_id",target.TelegramID,"reason",reason,"error",err); return true,nil }
-	notice, sendErr := h.bot.Send(c.Chat(), "🛡️ پیام مشکوک حذف شد و اقدام حفاظتی انجام شد. دلیل: "+html.EscapeString(reason), &tele.SendOptions{ParseMode:tele.ModeHTML})
-	if sendErr == nil { h.scheduleGroupMessageDeletion(notice,30*time.Second) }
-	_ = result
+	if action == "ban" { _,err = h.applyBan(ctx,c.Chat().ID,repo,0,"anti_tabchi",target,0) } else { _,err = h.applyMute(ctx,c.Chat().ID,repo,0,"anti_tabchi",target,0) }
+	if err != nil {
+		h.log.Warn("anti-tabchi moderation failed","group_id",c.Chat().ID,"user_id",target.TelegramID,"reason",reason,"error",err)
+		h.notifyAntiTabchiOwner(ctx,c.Chat(),err.Error())
+		return true,nil
+	}
+	h.deleteTrackedAntiTabchiAds(ctx,db,c.Chat(),target.TelegramID)
+	actionText := "سکوت دائمی"
+	if action == "ban" { actionText = "اخراج از گروه" }
+	name := target.Name
+	if name == "" && target.Username != "" { name = "@"+target.Username }
+	if name == "" { name = "کاربر" }
+	notice := "🛡️ امنیت گروه برقرار شد!\\n\\nکاربر <b>"+html.EscapeString(name)+"</b> به دلیل فعالیت تبلیغاتی شناسایی و محدود شد.\\n\\n🧹 محتوای تبلیغاتی پاک‌سازی شد.\\n\\n⚔️ اقدام: "+actionText+"\\n\\n🐺 Wolf Security"
+	_ = h.sendAntiTabchiNotice(c.Chat(),notice)
 	return true,nil
 }
