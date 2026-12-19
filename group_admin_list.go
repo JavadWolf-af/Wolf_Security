@@ -54,6 +54,16 @@ func telegramAdminDisplayName(user *tele.User) string {
 	return strings.TrimSpace(strings.TrimSpace(user.FirstName) + " " + strings.TrimSpace(user.LastName))
 }
 
+// rightAlignGroupAdminList adds a right-to-left mark to every paragraph so
+// Telegram keeps headings, member rows, separators, and the footer right-aligned.
+func rightAlignGroupAdminList(message string) string {
+	lines := strings.Split(message, "\n")
+	for i := range lines {
+		lines[i] = "\u200f" + lines[i]
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 	if c == nil || c.Chat() == nil || c.Sender() == nil || c.Message() == nil || !isGroupChat(c.Chat()) {
 		return false, nil
@@ -91,24 +101,25 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 
 	var b strings.Builder
 	b.WriteString("❄️ <b>فهرست مدیران گروه</b> ❄️\n")
-	b.WriteString("🐺 WOLF SECURITY\n\n")
 	b.WriteString("👥 <b>مدیران ثبت‌شده در تلگرام:</b>\n")
 
+	// Always render the group owner first, independently of Telegram's order.
 	ownerShown := false
+	for _, admin := range telegramAdmins {
+		if admin.User != nil && !admin.User.IsBot && admin.Role == tele.Creator {
+			fmt.Fprintf(&b, "👑 %s\n", groupListMemberLabel(telegramAdminDisplayName(admin.User), admin.User.Username, admin.User.ID))
+			ownerShown = true
+			break
+		}
+	}
 	adminIndex := 0
 	for _, admin := range telegramAdmins {
-		if admin.User == nil {
-			continue
-		}
-		user := admin.User
-		label := groupListMemberLabel(telegramAdminDisplayName(user), user.Username, user.ID)
-		if admin.Role == tele.Creator {
-			fmt.Fprintf(&b, "👑 %s\n", label)
-			ownerShown = true
+		if admin.User == nil || admin.User.IsBot || admin.Role == tele.Creator {
 			continue
 		}
 		adminIndex++
-		fmt.Fprintf(&b, "👮 %s\n", label)
+		user := admin.User
+		fmt.Fprintf(&b, "👮 %s\n", groupListMemberLabel(telegramAdminDisplayName(user), user.Username, user.ID))
 	}
 	if !ownerShown {
 		b.WriteString("👑 مالک گروه در اطلاعات تلگرام در دسترس نیست.\n")
@@ -118,7 +129,7 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 	}
 
 	b.WriteString("\n━━━━━━━━━━━━━━━━━━━━\n")
-	b.WriteString("👥 <b>مدیران ثبت‌شده در ربات Wolf Security:</b>\n")
+	b.WriteString("👥 <b>مدیران ثبت‌شده در ربات</b>\n")
 	if len(botAdmins) == 0 {
 		b.WriteString("هنوز هیچ مدیری در ربات ثبت نشده است.\n")
 	} else {
@@ -126,9 +137,10 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 			fmt.Fprintf(&b, "🤖 %s\n", groupListMemberLabel(member.Name, member.Username, member.TelegramID))
 		}
 	}
-	b.WriteString("\n🧊 <b>مدیریت هوشمند، امنیت پایدار</b> 🧊")
+	b.WriteString("\n🧊 <b>مدیریت هوشمند، امنیت پایدار</b> 🧊\n")
+	b.WriteString("\n🐺 <b>WOLF SECURITY</b>")
 
-	sent, err := h.bot.Send(c.Chat(), ensureRTL(b.String()), &tele.SendOptions{ParseMode: tele.ModeHTML})
+	sent, err := h.bot.Send(c.Chat(), rightAlignGroupAdminList(ensureRTL(b.String())), &tele.SendOptions{ParseMode: tele.ModeHTML})
 	if err != nil {
 		return true, err
 	}
