@@ -234,11 +234,7 @@ func parseStrictChatCommand(raw string) (strictChatCommand, bool) {
 }
 
 func strictCommandConfirmation(message string) string {
-	message = strings.TrimSpace(message)
-	if message == "" {
-		return ""
-	}
-	return message + "\n\n🐺 WOLF SECURITY"
+	return strings.TrimSpace(message)
 }
 
 func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
@@ -271,7 +267,11 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 		if err := repo.setGroupSetting(ctx, strictEnabledKey, value); err != nil {
 			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره وضعیت قفل سختگیرانه ناموفق بود."))
 		}
-		response = "🔒 قفل سختگیرانه " + state + " شد."
+		if command.Action == "master_on" {
+			response = "🎉 قفل سختگیرانه فعال گردید 🧊"
+		} else {
+			response = "🔒 قفل سختگیرانه غیرفعال شد."
+		}
 	case "type_on", "type_off":
 		value, state := "on", "فعال"
 		if command.Action == "type_off" {
@@ -287,7 +287,11 @@ func (h *Handler) handleStrictCommand(c tele.Context) (bool, error) {
 				break
 			}
 		}
-		response = fmt.Sprintf("🔒 قفل سختگیرانه %s %s شد.", label, state)
+		if command.Action == "type_on" {
+			response = fmt.Sprintf("🎉 قفل سختگیرانه %s فعال گردید 🧊", label)
+		} else {
+			response = fmt.Sprintf("🔒 قفل سختگیرانه %s غیرفعال شد.", label)
+		}
 	case "punishment":
 		if err := repo.setGroupSetting(ctx, strictPunishmentKey, command.Mode); err != nil {
 			return true, h.replyGroup(c, strictCommandConfirmation("❌ ذخیره حالت مجازات سختگیرانه ناموفق بود."))
