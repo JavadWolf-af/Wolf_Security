@@ -154,6 +154,12 @@ func (h *Handler) enforceWholeGroupLock(c tele.Context) (bool, error) {
 			return false, nil
 		}
 	}
+	// Check Telegram's current administrator status directly as well. A
+	// special-member database role must not mask a Telegram admin exemption.
+	if member, memberErr := h.bot.ChatMemberOf(c.Chat(), c.Sender()); memberErr == nil &&
+		(member.Role == tele.Administrator || member.Role == tele.Creator) {
+		return false, nil
+	}
 	role, roleErr := h.groupRole(ctx, c.Chat().ID, c.Sender().ID)
 	if roleErr == nil {
 		switch role {
