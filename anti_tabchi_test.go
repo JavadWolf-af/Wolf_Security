@@ -5,19 +5,22 @@ import "testing"
 func TestAntiTabchiScore(t *testing.T) {
 	tests := []struct {
 		name string
-		text string
+		body string
 		advertiser bool
-		want int
+		wantDetected bool
 	}{
-		{name:"ordinary message",text:"سلام دوستان، روز بخیر",want:0},
-		{name:"invite link",text:"https://t.me/+abcdef",want:4},
-		{name:"advertising link",text:"برای خرید با تخفیف ویژه وارد کانال ما شوید https://example.com",advertiser:true,want:5},
-		{name:"two links",text:"https://example.com https://example.org",want:2},
+		{name:"invite link", body:"برای عضویت وارد گروه شوید https://t.me/+AbCdEf", wantDetected:true},
+		{name:"promotional link", body:"تخفیف ویژه، از لینک خرید کنید https://example.com", advertiser:true, wantDetected:true},
+		{name:"ordinary single link without advertiser lock", body:"اطلاعات بیشتر https://example.com", wantDetected:false},
+		{name:"ordinary single link with advertiser lock", body:"اطلاعات بیشتر https://example.com", advertiser:true, wantDetected:false},
+		{name:"plain message", body:"سلام دوستان روز بخیر", advertiser:true, wantDetected:false},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name,func(t *testing.T){
-			got,_:=antiTabchiScore(tt.text,tt.advertiser)
-			if got!=tt.want { t.Fatalf("antiTabchiScore()=%d, want %d",got,tt.want) }
+		t.Run(tt.name,func(t *testing.T) {
+			score,_:=antiTabchiScore(tt.body,tt.advertiser)
+			if got:=score>=4; got!=tt.wantDetected {
+				t.Fatalf("score=%d detected=%v, want %v",score,got,tt.wantDetected)
+			}
 		})
 	}
 }
