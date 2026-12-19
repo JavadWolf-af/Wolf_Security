@@ -97,7 +97,7 @@ func (h *Handler) handleGroupAdminListCommand(c tele.Context) (bool, error) {
 	ownerShown := false
 	adminIndex := 0
 	for _, admin := range telegramAdmins {
-		if admin == nil || admin.User == nil {
+		if admin.User == nil {
 			continue
 		}
 		user := admin.User
