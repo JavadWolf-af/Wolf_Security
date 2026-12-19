@@ -725,9 +725,6 @@ func (h *Handler) ensureTargetCanBeModerated(groupID, targetID int64) error {
 	if member.Role == tele.Left || member.Role == tele.Kicked || (member.Role == tele.Restricted && !member.Member) {
 		return errors.New(msgTargetNotInGroup)
 	}
-	if member.Role == tele.Creator || member.Role == tele.Administrator {
-		return errors.New(msgEnsureTargetCanBeModerated02)
-	}
 	return nil
 }
 
