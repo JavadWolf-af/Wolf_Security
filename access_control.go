@@ -225,6 +225,9 @@ func (h *Handler) authorizeModerationTarget(ctx context.Context, groupID, actorI
 		}
 		return nil
 	}
+	if err := h.authorizeBotCommand(ctx, groupID, actorID, botCommandCapabilityModeration); err != nil {
+		return err
+	}
 	actorRole, err := h.groupRole(ctx, groupID, actorID)
 	if err != nil {
 		return err
