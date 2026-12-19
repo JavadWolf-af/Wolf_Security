@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"time"
-
-	tele "gopkg.in/telebot.v4"
 )
 
 type botCommandCapability string
@@ -65,6 +63,9 @@ func (h *Handler) groupRole(ctx context.Context, groupID, userID int64) (string,
 // owner roles have full access; registered bot admins receive only the
 // capabilities explicitly granted here until their detailed policy is set.
 func botCommandRoleAllowed(role string, capability botCommandCapability) bool {
+	if capability == botCommandCapabilityBotOwnerManagement {
+		return role == groupRoleSuperOwner || role == groupRoleGroupOwner
+	}
 	switch role {
 	case groupRoleSuperOwner, groupRoleGroupOwner, groupRoleBotOwner:
 		return true
@@ -93,8 +94,3 @@ func (h *Handler) authorizeBotCommand(ctx context.Context, groupID, userID int64
 	return nil
 }
 
-// telegramGroupAdmin is intentionally informational only. Do not use it to
-// authorize commands or exempt a sender from Wolf Security locks.
-func telegramGroupAdmin(member *tele.ChatMember) bool {
-	return member != nil && (member.Role == tele.Administrator || member.Role == tele.Creator)
-}
