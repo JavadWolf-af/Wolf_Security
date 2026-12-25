@@ -1,1 +1,94 @@
+name: Wolf Security Build and Release
 
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Test, Build and Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          # go mod tidy creates go.sum when it is missing.
+          # Disable caching here so a missing go.sum cannot break cache setup.
+          cache: false
+
+      - name: Verify modular project layout
+        run: |
+          set -euo pipefail
+          test -f cmd/wolf_security/main.go
+          test -f internal/app/app_runtime.go
+          test -f internal/app/messages_aliases.go
+          test -f management/messages.go
+          test -f group/messages.go
+          test -f features/messages.go
+          test -f entertainment/messages.go
+          test -f guide/messages.go
+          test -f core/messages.go
+          test -f wolf_security_logo.jpg
+          test -f go.mod
+          test -f .env.example
+          test -f update.sh
+          test -x deploy/upgrade_from_source.sh
+          test -f INSTALL_FROM_ZIP.fa.md
+          test -f MIGRATION_MANIFEST.csv
+          bash -n install.sh update.sh deploy/upgrade_from_source.sh
+
+      - name: Resolve dependencies and generate go.sum
+        run: go mod tidy
+
+      - name: Verify downloaded modules
+        run: go mod verify
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Build Linux AMD64 binary and package
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          go build -trimpath -ldflags='-s -w' -o dist/wolf_security ./cmd/wolf_security
+          cp .env.example dist/.env.example
+          install -m 0755 update.sh dist/update
+          tar -C dist -czf wolf_security_linux_amd64.tar.gz wolf_security .env.example update
+          sha256sum wolf_security_linux_amd64.tar.gz > checksums.txt
+          test -s wolf_security_linux_amd64.tar.gz
+          test -s checksums.txt
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Wolf Security v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            wolf_security_linux_amd64.tar.gz
+            checksums.txt
