@@ -1,0 +1,6 @@
+.env
+*.log
+/storage/**
+!/storage/groups/.gitkeep
+/bin/
+/dist/

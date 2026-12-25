@@ -1,0 +1,113 @@
+original_path,original_size_bytes,original_sha256,new_path,operation
+.env.example,1075,8b41c1101683d5bb25cf85465c978394253bad3244d23d0127d5a203ff29ed49,.env.example,preserved unchanged
+.github/workflows/build.yaml,2377,350d635215690b79603db8fe2901e94143f32490b70b6a50c5dff668a5455682,.github/workflows/build.yaml,updated build/run paths for cmd/wolf_security
+.gitignore,62,23784f781f28a785bbcfa62814337d6850d88c7d8e12b2d7945afda98b233749,.gitignore,preserved unchanged
+FILTER-LISTS-IMPLEMENTATION.md,1815,952f2037cc946cb970f4dcff2cbdcbce8486c5966cb8bf9b989f82f236782757,FILTER-LISTS-IMPLEMENTATION.md,preserved unchanged
+LISTS-IMPLEMENTATION.md,1890,8196c34d951e901330e4ebed41f53f12529f6dfd1858a531c0cf90a38f776d40,LISTS-IMPLEMENTATION.md,preserved unchanged
+LOCKS-IMPLEMENTATION.md,4002,fd3b1a8bbcaaa42cb789e3f5d4a397a7caa6e4619b87f5f75d23580a35ae77e4,LOCKS-IMPLEMENTATION.md,preserved unchanged
+README.md,15531,837fa18e3f7cca9f9403cb5afafbdefc24d05988e12abce935fe1e1525d693be,README.md,updated build/run paths for cmd/wolf_security
+access_control.go,19316,d8114c2de9aabd8d042c4b1d9c2aa800fcf25ad37973b857f4bf9234760d85d6,internal/app/management_owners_access.go,merged into grouped source file; declarations preserved
+access_control_test.go,1376,12b19cea93ecde2f1afec649c2d0426da585c7a745d1ce381a46be801adf4e61,internal/app/access_control_test.go,moved; package name changed main -> app; test logic preserved
+advanced_settings.go,61070,753263e9df72e9baa262953107d24ed0ade4664452cf2b13b8712a3fdfea41ea,internal/app/group_advanced_settings.go,merged into grouped source file; declarations preserved
+anti_tabchi.go,16682,ed3b57937ab3a99746609220baff95b8254988cdc4e3009b40a1fc1858ef893b,internal/app/group_moderation.go,merged into grouped source file; declarations preserved
+anti_tabchi_test.go,2818,ba1f4ec17c9baac178f27f531bf23302d84e00ea97713c8dd93c9fe55f913bcb,internal/app/anti_tabchi_test.go,moved; package name changed main -> app; test logic preserved
+anti_treason.go,11556,4cb4bb7ce722c056c7a6aa6e4a788077c6400e29aaf8a29b7caba7a0426ee905,internal/app/group_moderation.go,merged into grouped source file; declarations preserved
+auto_answer.go,16741,965c451732cf56704a4b90327e2ad2f448ab8cb233ed20347930f910b5bc0fa6,internal/app/features_auto_answer_filters.go,merged into grouped source file; declarations preserved
+auto_answer_test.go,6500,92b8a7eaccc120be1d903f2eedb57cb4236390ff26343c974fc01e4b2cc0fa4b,internal/app/auto_answer_test.go,moved; package name changed main -> app; test logic preserved
+auto_lock.go,30863,e5220386ae1d22782f25b5efe87758e6b15ec2f7a0b1aee375817701316e8a02,internal/app/group_automatic_locks.go,merged into grouped source file; declarations preserved
+auto_lock_commands_test.go,854,3fab3a48a46e6dc0d011949caecc30a4f279e93d044c6818e895da04b0338512,internal/app/auto_lock_commands_test.go,moved; package name changed main -> app; test logic preserved
+auto_lock_runtime.go,13559,ca7aa4b9a37a5e8ec554735eb3b9bdce3f461c6b1b264ce6edf0a6ee2ec3ab0f,internal/app/group_automatic_locks.go,merged into grouped source file; declarations preserved
+auto_lock_runtime_test.go,3836,4fb821e3fef3cdfcd915fd6b9d8b44585e36ba283ebccd85d582cfb4797fb142,internal/app/auto_lock_runtime_test.go,moved; package name changed main -> app; test logic preserved
+auto_lock_test.go,4881,afcbc696bfdae6880b94311fd02efc231a92822c8b79874fec4d3d207a02bdba,internal/app/auto_lock_test.go,moved; package name changed main -> app; test logic preserved
+burst.go,19980,aea04b9bc5b066cbd0156d06d4bcd69b39f21a3ad1985a4212033544c746e526,internal/app/group_automatic_locks.go,merged into grouped source file; declarations preserved
+burst_commands_test.go,2235,759a3605566f90f7e56a0509d7c47aee208220d13d3861c1758e9d88b28d52ee,internal/app/burst_commands_test.go,moved; package name changed main -> app; test logic preserved
+command_access.go,20530,7b6c2b7bb08b794f48a9dcaa10778bdd9008980e1e82a54eafbd0a51644f6d18,internal/app/management_owners_access.go,merged into grouped source file; declarations preserved
+command_access_test.go,10532,9abb4a8a27ff237a76e1d62a6896e47bad95588603dd4ecaddb09381f115db31,internal/app/command_access_test.go,moved; package name changed main -> app; test logic preserved
+core_systems.go,18414,d981c1240b14cc4a060be3ce58adab7fc4a94a2b052e6788185c745de061ab50,internal/app/core_systems.go,merged into grouped source file; declarations preserved
+entertainment/font.go,1883,b2c8f966143d20d20ef209f463dc37d01e29ccfb8aa10eb4e7bc3b8cf1e09587,entertainment/font_media.go,merged into grouped source file; declarations preserved
+entertainment/meaning.go,2727,ff3295cce73532f8084f0e71f3850b65531d42ffcb530e61123241307570cb30,entertainment/services_meaning.go,merged into grouped source file; declarations preserved
+entertainment/media.go,3085,3d4581b382d39dd46e7e18d8715b14995439faf768dc0d97b83a72199cc81435,entertainment/font_media.go,merged into grouped source file; declarations preserved
+entertainment/media_test.go,347,f4b9080e5032f8e7fd6ce563378eb2335d466407c9f455b15911fdb64d83bdcf,entertainment/media_test.go,preserved unchanged
+entertainment/messages.go,13955,e2ff538953bedebe3de09dfd20f0e424f5695a8fbd789d87ec70ad89f2bc1192,entertainment/messages.go,retained existing local messages; app entertainment messages added as exported constants
+entertainment/services.go,18859,936da71fa0cbab452019878fd7936738c7446d90ec2b5bd0b80ea2e8f1b083f0,entertainment/services_meaning.go,merged into grouped source file; declarations preserved
+entertainment/services_test.go,2858,b097df87c2b2f2b3d3b747adb8a4f91a12f25bd9400304030a8a28c0038a3b07,entertainment/services_test.go,preserved unchanged
+entertainment_commands.go,56815,8dd8b0b501a6826633e1426a6a7a4f0a88e159cd0663ea5d79dcc1d6524188e8,internal/app/entertainment_commands.go,merged into grouped source file; declarations preserved
+entertainment_commands_test.go,2431,e4c6c042281eb6ea7198d1fbe21433ef94cb11b69a7c66f6961153e2b9b03fae,internal/app/entertainment_commands_test.go,moved; package name changed main -> app; test logic preserved
+exempt.go,8678,95c196d362c46ae1ae5165894bc81a949b582255d15f7437958e5c690f1ff2cd,internal/app/management_exempt_admins.go,merged into grouped source file; declarations preserved
+exempt_commands_test.go,712,5ee15f746fb003a86753208267e94cbef6a0941cb9db251b82a330cfc94823f1,internal/app/exempt_commands_test.go,moved; package name changed main -> app; test logic preserved
+filter_lists.go,31156,15c6f6121bd25fc465b0eeca9697a69622f996b465237bcc91e0844350086d57,internal/app/features_auto_answer_filters.go,merged into grouped source file; declarations preserved
+filter_lists_test.go,2589,468b0a49817e15ed67b7ca4f32035061319ae3ea48cb447c97ade6c5272c8119,internal/app/filter_lists_test.go,moved; package name changed main -> app; test logic preserved
+filter_private.go,8629,06529bf5df286252e3ba0bb4e071efe08344e34dfd0fc6b017af334ad5605b42,internal/app/features_auto_answer_filters.go,merged into grouped source file; declarations preserved
+font_command.go,984,05abb1e1b30043ccac0f7e12a844f2cf49eeb8c65282b4f036d3c6f1c9d0b9af,internal/app/entertainment_commands.go,merged into grouped source file; declarations preserved
+font_command_test.go,1649,adbc2ed83703191145bb9637e28f9c754da8b603905c3640028d90eeb4dc04ea,internal/app/font_command_test.go,moved; package name changed main -> app; test logic preserved
+force_add.go,24139,11ddc0e1bdc0519920313f89dcd19f659db42ce230ea7ed97096db5cf1b9d590,internal/app/features_membership.go,merged into grouped source file; declarations preserved
+go.mod,165,78df898e854c98ce7e696d705d2e33634e9eaeaf3d504d3eba8501525b84be31,go.mod,preserved unchanged
+go.sum,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,go.sum,preserved unchanged
+goodbye_media.go,19988,8a5e366bb22e30758f13657d61d36187c8167113ca74959f19248af501f6da52,internal/app/features_welcome_media.go,merged into grouped source file; declarations preserved
+group_admin_list.go,5301,2b8f6b02dec3e8a1d9f3eacbf19469bfeb3c41cfc5df3c7b4e17dff7ddac6e1d,internal/app/management_exempt_admins.go,merged into grouped source file; declarations preserved
+group_admin_list_test.go,2171,02d6b8cbd563db93b81514d2ba25e8f7d894f70908d88df469851ae38f238ac9,internal/app/group_admin_list_test.go,moved; package name changed main -> app; test logic preserved
+group_cleanup.go,23229,36703adf1617d5e036d312a46980823448400df5961b3a8da06740ad0dd96691,internal/app/group_cleanup.go,merged into grouped source file; declarations preserved
+group_cleanup_commands.go,28739,420ab40a29566b31c20e3b0b06da3ed77c56603e4a076f21f764853cf4a5a27f,internal/app/group_cleanup.go,merged into grouped source file; declarations preserved
+group_cleanup_commands_test.go,12215,9f029e617f0281ea425c0d6418fdd7ca3c2c79bf3e4cf0b25984c6f980c72e61,internal/app/group_cleanup_commands_test.go,moved; package name changed main -> app; test logic preserved
+group_cleanup_test.go,1910,d3c81a18b07c4799de683a82bef4519dfc6b70b27824a44702fce37f8a359546,internal/app/group_cleanup_test.go,moved; package name changed main -> app; test logic preserved
+group_management.go,35484,56e3222ef965475c1228542a7923f332d67ea3062c0bb876baa3b83b23f09672,internal/app/management_group_lifecycle.go,merged into grouped source file; declarations preserved
+group_mandatory_membership.go,26856,544d2e7ad96667982c2ade656986eee823f77f4e78ad08b9014ebd1acc333bc3,internal/app/features_membership.go,merged into grouped source file; declarations preserved
+group_mandatory_membership_test.go,3307,e45784bfd9cdf3e7bc72171f1736ad201fed5567fbaadfd48efa2204696db7f2,internal/app/group_mandatory_membership_test.go,moved; package name changed main -> app; test logic preserved
+group_permissions.go,6192,9ad33760d484e6c1b21877bad17482a3f0cd975d81c2549e7810455f34015950,internal/app/group_permissions.go,merged into grouped source file; declarations preserved
+group_settings_summary.go,3162,cdb8bd4385d64cfd5b82b093e62576a5e55c5253af4873c8070adbd5ab9f5117,internal/app/group_permissions.go,merged into grouped source file; declarations preserved
+group_stats.go,40388,5fd52e545a89169bb4968ba17bcbcdfecff617de050d4a1ad4f4bc6f0ee1e3d4,internal/app/group_statistics.go,merged into grouped source file; declarations preserved
+group_stats_test.go,7223,985295993d78c49f37160954a76ed5dd26f22697578a8b4a10f795e0673e581f,internal/app/group_stats_test.go,moved; package name changed main -> app; test logic preserved
+group_wide_lock.go,5607,dcacf28dc6d15b39ab36588a0ea8345e57e7adea6dd89817c37372620228df59,internal/app/group_locks.go,merged into grouped source file; declarations preserved
+group_wide_lock_test.go,1781,aaf47b81e76bb099ac446118c68e6afcb489a58aa0d819a5eb3e1449231f27c4,internal/app/group_wide_lock_test.go,moved; package name changed main -> app; test logic preserved
+guide.go,7264,661d1cb5132650b3c9f596f30dc2143096c283daf3d609fa86efa8b5a9715ae2,internal/app/guide.go,merged into grouped source file; declarations preserved
+guide_commands.go,56523,ead03b8b484ba8114f61ae3bf477393e156ddf5bf636347da95cf63a21d6c4e4,internal/app/guide.go,merged into grouped source file; declarations preserved
+guide_commands_test.go,4638,7d1564623c33609c135bf2a6ae48b4dc1e19424e8e6f4f370b335bb4c9692fc0,internal/app/guide_commands_test.go,moved; package name changed main -> app; test logic preserved
+guide_test.go,4203,c15b861941f824f7af76cb5cab55aa7e3e1540edc380f1ea538f3effe3e325f0,internal/app/guide_test.go,moved; package name changed main -> app; test logic preserved
+identity_verification.go,5697,79173196824350cd6c44f1be7b7a083fb1cedf9635d349732cc75ccdae12bbee,internal/app/features_identity.go,merged into grouped source file; declarations preserved
+identity_verification_runtime.go,19695,24caae29dc2de9a006a419d0c850c6d056b61bd1c9a0d8aaf24ebc73f727ad75,internal/app/features_identity.go,merged into grouped source file; declarations preserved
+install.sh,12937,99687d0a59511b8140182bd43d5acc6edb228b2104bc3751fe47c4d498377e96,install.sh,preserved unchanged
+limit_lock.go,25331,f5c16213a9970b635c52e68948e88b7b85a014c85fdc78f07555550317e68e15,internal/app/group_locks.go,merged into grouped source file; declarations preserved
+limit_lock_test.go,3400,6f4663d76f3d30cba9edbfadd3a24a27a52562e7ffe3f0f83f23a40a02a352dc,internal/app/limit_lock_test.go,moved; package name changed main -> app; test logic preserved
+lock_commands.go,10315,5f254b8287e70052313ce41a8ac59b22322559115036a905bb76322abef78e43,internal/app/group_locks.go,merged into grouped source file; declarations preserved
+lock_commands_test.go,2534,d16f2cc72369580332ea524c6b881634e0afa68225d8846718b65dd4f34a3d01,internal/app/lock_commands_test.go,moved; package name changed main -> app; test logic preserved
+lock_settings.go,49293,7bf552022419a4980ccb7c65006331973e9c9d6f93b6adf8ee61b2f3c1942454,internal/app/group_lock_settings.go,merged into grouped source file; declarations preserved
+logo_embed.go,94,6e2453a0ade93668bb5fea38a8691e1047dd56a744c105a91175f364d7dbedb7,internal/app/core_utils.go,embed directive moved; image copied into internal/app; original image retained
+main.go,54361,e41870774271d125bfcec9552864ffa52af61fad27e71274544e6839599d668a,internal/app/app_runtime.go; internal/app/core_database.go; internal/app/core_utils.go,"split into runtime, database/models and common utilities; main renamed to Run"
+media_lock.go,5866,1c773577aa5cf554ce97612a568c2cae5861a14222b945fc809f4d3fa1c5ae5f,internal/app/group_media_locks.go,merged into grouped source file; declarations preserved
+media_lock_test.go,1377,4aa665f6afbefa47f24085acc5481bcb91197d8ca4175e5ecc4737c2a7d7279d,internal/app/media_lock_test.go,moved; package name changed main -> app; test logic preserved
+messages.go,419604,6fce8944bf1a58a4590c6c1473a479e059d948d245397445293f5ba3e2b0a35a,management/messages.go; group/messages.go; features/messages.go; entertainment/messages.go; guide/messages.go; core/messages.go; internal/app/messages_aliases.go,split into six section catalogs; original identifiers retained through aliases
+messages_catalog_test.go,1473,cd66863f8bc3c6a97d59720eab34916ef62b4fed3f289c32400ca6a54e9635bd,internal/app/messages_catalog_test.go,moved; package name changed main -> app; test logic preserved
+moderation.go,20356,d36a88368f70b3ce8af2172cd0c552356742583e974837bdaf807ce702b48c05,internal/app/group_moderation.go,merged into grouped source file; declarations preserved
+mtproto.go,7226,fdd8e78ea63d437cbeaec56c60faf2fa26649ab8870230a7dfd877a374d39d20,internal/app/core_systems.go,merged into grouped source file; declarations preserved
+mtproto_test.go,2834,7458bbd5e7797b15dae916a58ca4adb302c5a2ecc1bf92c6beda5355a5dbd550,internal/app/mtproto_test.go,moved; package name changed main -> app; test logic preserved
+mysql_init.sql,683,3aa75c1569669e001c5dfd8ce97e24a015a29b2275a4ecebb8bce85a8f1e9544,mysql_init.sql,preserved unchanged
+panels.go,72580,8db4a4a705a3b5c03389041221d914586e78fe5ede193994f10619a2d38dfc29,internal/app/management_panels.go,merged into grouped source file; declarations preserved
+strict_lock.go,24663,c0ddc64229bc3aaa0fb626192d6d9a6b844528b79f36c1f8083670977296236f,internal/app/group_media_locks.go,merged into grouped source file; declarations preserved
+strict_lock_test.go,2036,ca7ccfe4002e29e10e8f57b05a53135055b8ea6b829d0b4c673cd7e000516933,internal/app/strict_lock_test.go,moved; package name changed main -> app; test logic preserved
+tests_test.go,23517,84a63c4072b3c8e760ed18f234609b35155e585aeea3a6464fa8e44909ca748d,internal/app/tests_test.go,moved; package name changed main -> app; test logic preserved
+text_length_lock.go,14344,8b0d6fcb5baa2776daaf91ee74e39751c9a7cea31073285665c51cae8849e090,internal/app/group_locks.go,merged into grouped source file; declarations preserved
+text_length_lock_test.go,1334,5f83318a80c7a28f57d789a5ae403f40d79921e03748ce6372ed92cc485c04b5,internal/app/text_length_lock_test.go,moved; package name changed main -> app; test logic preserved
+update.sh,2317,f5898f1b02c434bc9125e8a668618493a5293e4f01128492a6250038563fd5cd,update.sh,preserved unchanged
+user_panel.go,46168,f38771bbe3d299ee86ddff628af439c3af8e66f351ef8944eeaddd26f4e3da15,internal/app/management_user_panel.go,merged into grouped source file; declarations preserved
+user_panel_locks_test.go,1006,47a0bb9e0685f9e9a860292b113b42560b930dd3b9022a9b334da815c389f1a9,internal/app/user_panel_locks_test.go,moved; package name changed main -> app; test logic preserved
+user_panel_telegram_admin.go,8306,ce8c5653ac4a69db99c5459c640e335f0fcbd97f0e3d1b46310bca9070370ad6,internal/app/management_exempt_admins.go,merged into grouped source file; declarations preserved
+violation_report.go,15602,ca6eb986e980ceeea6b3fb89468eec3310d08d63d5af534a718d691a7f662ea8,internal/app/features_reports.go,merged into grouped source file; declarations preserved
+welcome_media.go,19758,640c8b8dc6812708211e199fc2e795a5b90feea9511a84bfd30a75bad4c274fd,internal/app/features_welcome_media.go,merged into grouped source file; declarations preserved
+welcome_media_test.go,6389,742dea8308abcf06ab0cf55e1c17abf87c851941eece8fecb86b6a7b86606117,internal/app/welcome_media_test.go,moved; package name changed main -> app; test logic preserved
+wolf_security_logo.jpg,158709,50ff6fc07441c72e8044f65f3d1f7e75f85a86d23a88175397a1aa397c0b0ae4,wolf_security_logo.jpg,preserved unchanged
+[GENERATED],,,cmd/wolf_security/main.go,thin executable entry point calling internal/app.Run
+[GENERATED],,,ARCHITECTURE.md,architecture and package-boundary explanation
+[GENERATED],,,INSTALL_FROM_ZIP.fa.md,Persian source ZIP installation instructions
+[GENERATED],,,REFACTOR_VERIFICATION.fa.md,verification results and test limitation report
+[GENERATED],,,deploy/upgrade_from_source.sh,"safe source upgrade script with tests, backup, rollback"
+[GENERATED],,,MIGRATION_MANIFEST.csv,complete 96-file source-to-destination manifest
+[GENERATED],,,management/README.md,management section documentation
+[GENERATED],,,group/README.md,group features section documentation
+[GENERATED],,,features/README.md,bot features section documentation
+[GENERATED],,,guide/README.md,guide section documentation
+[GENERATED],,,core/README.md,core and infrastructure section documentation
+[GENERATED],,,entertainment/README.md,entertainment section documentation
+[GENERATED],,,entertainment/font_media.go,consolidated entertainment implementation file
+[GENERATED],,,entertainment/services_meaning.go,consolidated entertainment implementation file
+[GENERATED],,,internal/app/group_media_locks.go,separate group media and strict lock implementation file
+[GENERATED],,,internal/app/wolf_security_logo.jpg,copy of original embedded image for package-relative go:embed
